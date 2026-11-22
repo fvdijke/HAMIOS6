@@ -45,6 +45,7 @@ class Alert:
 class AlertCenter(QObject):
     """Alle meldingen (bel in de bovenbalk). Nieuwste eerst, max. cfg.alert_max."""
     changed = Signal()
+    added = Signal(object)          # Alert — naar de meldingenlijst
 
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
@@ -60,6 +61,12 @@ class AlertCenter(QObject):
                 return
         self.items.insert(0, Alert(icon, text, color, source, now))
         del self.items[max(1, int(getattr(self._cfg, "alert_max", 50))):]
+        self.unread += 1
+        self.added.emit(self.items[0])
+        self.changed.emit()
+
+    def bump(self):
+        """Melding die elders in de lijst is gezet (NOAA, drempels): alleen tellen."""
         self.unread += 1
         self.changed.emit()
 
@@ -82,6 +89,7 @@ class Core(QObject):
     map_style_changed   = Signal(str)
     spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
     sats_changed        = Signal()           # selectie/TLE van satellieten gewijzigd
+    language_changed    = Signal(str)        # HUD-teksten volgen na een herstart
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
@@ -90,6 +98,8 @@ class Core(QObject):
         self.solar: dict = {}
         self.advice = None
         self.alerts = AlertCenter(cfg, self)
+        self._last_cat = tuple(getattr(cfg, k, None) for k in self._CAT_KEYS)
+        self._last_lang = getattr(cfg, "language", "en")
 
         # ── kaart ──────────────────────────────────────────────────────────────
         self.map = StyledMapView(self.current_map_style())
@@ -154,7 +164,7 @@ class Core(QObject):
         self.wspr.start()
         self._propmap_timer.start(10 * 60_000)
         self.apply_config()
-        QTimer.singleShot(6000, self._check_tle_age)
+        QTimer.singleShot(6000, self, self._check_tle_age)
         if hasattr(self.map, "download_missing_maps"):
             self.map.download_missing_maps()
 
@@ -268,7 +278,7 @@ class Core(QObject):
         self.map.set_qth(lat, lon)
         self.map._sat_layer.set_qth(lat, lon)
         self.wspr.set_qth(lat, lon)
-        QTimer.singleShot(0, self.refresh_propmap)
+        QTimer.singleShot(0, self, self.refresh_propmap)
         self.qth_changed.emit(lat, lon)
 
     def refresh_propmap(self, force: bool = False):
@@ -505,3 +515,30 @@ class Core(QObject):
         dlg.destroyed.connect(lambda *_: setattr(self, "_sat_dlg", None))
         self._sat_dlg = dlg
         dlg.show()
+
+    # ── instellingen (v5-instellingenvenster) ───────────────────────────────
+    _CAT_KEYS = ("cat_enabled", "cat_port", "cat_baud", "cat_databits", "cat_parity", "cat_stopbits",
+                 "cat_rtscts", "cat_dtr", "cat_rts", "cat_radio_type", "cat_civ_addr")
+
+    def apply_settings(self, new_cfg):
+        """Het v5-venster geeft (mogelijk) een nieuw config-object door: neem de
+        waarden over in het gedeelde object, zodat elk scherm ze ziet."""
+        from dataclasses import fields
+        from modules.i18n import set_language
+        c = self.cfg
+        if new_cfg is not c:
+            for f in fields(c):
+                if hasattr(new_cfg, f.name):
+                    setattr(c, f.name, getattr(new_cfg, f.name))
+        lang = getattr(c, "language", "en")
+        if lang != self._last_lang:              # alleen als de instelling zelf wijzigt
+            self._last_lang = lang
+            set_language(lang)
+            self.language_changed.emit(lang)
+        self.apply_config()
+        self.data_mgr.set_interval(int(getattr(c, "refresh_interval", 5)))
+        cat_now = tuple(getattr(c, k, None) for k in self._CAT_KEYS)
+        if self.cat is not None and cat_now != getattr(self, "_last_cat", cat_now):
+            self.cat.apply_config(c)
+        self._last_cat = cat_now
+        self._advice_soon()

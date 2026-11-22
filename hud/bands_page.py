@@ -406,7 +406,7 @@ class BandsPage(QWidget):
         self._toast_timer = QTimer(self)
         self._toast_timer.setSingleShot(True)
         self._toast_timer.timeout.connect(lambda: self.toast.setText(""))
-        QTimer.singleShot(0, self.recalc)
+        QTimer.singleShot(0, self, self.recalc)
 
     # ── berekenen ─────────────────────────────────────────────────────────────
     def recalc(self):

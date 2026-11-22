@@ -33,6 +33,10 @@ class HudMapTests(unittest.TestCase):
             p = mock.patch.object(mod, "save_config", lambda *a, **k: None)
             p.start()
             self.addCleanup(p.stop)
+        # geen netwerk in tests: NOAA-ophaalronde uitzetten
+        p = mock.patch("modules.charts.NoaaDataManager.refresh", lambda self: None)
+        p.start()
+        self.addCleanup(p.stop)
         self.cfg = AppConfig()
         self.cat = CatController(self.cfg)
         self.core = Core(self.cfg, self.cat)
@@ -44,8 +48,16 @@ class HudMapTests(unittest.TestCase):
 
     def tearDown(self):
         self.win.close()
-        self.win.deleteLater()
+        # kern en venster echt opruimen: anders leven timers en signalen door
+        # in volgende tests (netwerk, verwijderde schermen)
+        self.core.data_mgr.stop()
+        for obj in (self.win, self.core, self.cat):
+            obj.deleteLater()
+        from PySide6.QtCore import QCoreApplication, QEvent
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         _app.processEvents()
+        import gc
+        gc.collect()
 
     def test_map_view_uses_real_map(self):
         self.assertEqual(self.win.current, "map")

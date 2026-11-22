@@ -98,7 +98,7 @@ class LightningCard(_Card):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self._timer.start(10_000)
-        QTimer.singleShot(3000, self.refresh)
+        QTimer.singleShot(3000, self, self.refresh)
 
     def refresh(self):
         s = self._core.lightning_summary()
@@ -152,7 +152,7 @@ class NextPassCard(_Card):
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._show)
         self._tick.start(30_000)
-        QTimer.singleShot(4000, self.recalc)
+        QTimer.singleShot(4000, self, self.recalc)
 
     def recalc(self):
         _PassThread(self._core.sat_source, self._ready.emit).start()

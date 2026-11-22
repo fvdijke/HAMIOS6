@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtWidgets import QApplication
 
 import hud.console_page
+import hud.settings_sheet
 import hud.core
 import hud.map_page
 import hud.window
@@ -36,6 +37,10 @@ class HudPagesTests(unittest.TestCase):
             p = mock.patch.object(mod, "save_config", lambda *a, **k: None)
             p.start()
             self.addCleanup(p.stop)
+        # geen netwerk in tests: NOAA-ophaalronde uitzetten
+        p = mock.patch("modules.charts.NoaaDataManager.refresh", lambda self: None)
+        p.start()
+        self.addCleanup(p.stop)
         self.cfg = AppConfig()
         self.cat = CatController(self.cfg)
         self.core = Core(self.cfg, self.cat)
@@ -46,8 +51,16 @@ class HudPagesTests(unittest.TestCase):
 
     def tearDown(self):
         self.win.close()
-        self.win.deleteLater()
+        # kern en venster echt opruimen: anders leven timers en signalen door
+        # in volgende tests (netwerk, verwijderde schermen)
+        self.core.data_mgr.stop()
+        for obj in (self.win, self.core, self.cat):
+            obj.deleteLater()
+        from PySide6.QtCore import QCoreApplication, QEvent
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         _app.processEvents()
+        import gc
+        gc.collect()
 
     def test_bands_page_fills_radar_and_rows(self):
         self.win.dock.select("bands")
@@ -118,6 +131,47 @@ class HudPagesTests(unittest.TestCase):
             self.win.dock.select(v)
             for b in self.win.dock.buttons.values():
                 self.assertGreaterEqual(b.width(), b.sizeHint().width() - 1, (v, b.text()))
+
+    def test_settings_sheet_opens_with_hud_tab_and_applies(self):
+        self.win.open_settings()
+        sheet = self.win.settings
+        self.assertFalse(sheet.isHidden())
+        tabs = sheet.dlg._tabs
+        self.assertIn("HAMIOS 6", tabs.tabText(0))
+        self.assertGreaterEqual(tabs.count(), 9)               # 8 v5-tabbladen + HAMIOS 6
+        # het v5-venster geeft een nieuw object door: waarden komen in het gedeelde cfg
+        from dataclasses import replace
+        new = replace(self.cfg, callsign="PA0TST", grat_step=10)
+        self.core.apply_settings(new)
+        self.assertIs(self.core.cfg, self.cfg)
+        self.assertEqual(self.cfg.callsign, "PA0TST")
+        sheet.close_sheet()
+        self.assertTrue(sheet.isHidden())
+
+    def test_cat_reconnects_only_when_cat_settings_change(self):
+        from dataclasses import replace
+        with mock.patch.object(self.cat, "apply_config") as ap:
+            self.core.apply_settings(replace(self.cfg, grat_step=20))
+            ap.assert_not_called()
+            self.core.apply_settings(replace(self.cfg, cat_port="COM7"))
+            ap.assert_called_once()
+
+    def test_alerts_popup_counts_and_lists(self):
+        pop = self.win.alerts_popup
+        self.core.alerts.add("⚡", "Lightning test", "#fff", "src")
+        self.assertEqual(self.core.alerts.unread, 1)
+        pop.aw.add_alert("☀", "K-storm test", "#fff", "noaa")     # zoals het v5-paneel zelf doet
+        self.assertEqual(self.core.alerts.unread, 2)
+        self.win.topbar.bell.click()
+        self.assertFalse(pop.isHidden())
+        self.assertEqual(self.core.alerts.unread, 0)
+
+    def test_menu_actions_exist(self):
+        import os
+        from modules._appdir import APP_DIR
+        self.assertTrue(callable(self.win.open_help))
+        self.assertTrue(callable(self.win.open_antenna_designer))
+        self.assertEqual(set(self.win.current_layout_dict()), {"__window__", "__hud__"})
 
     def test_dock_shrinks_between_views(self):
         self.win.dock.select("map")

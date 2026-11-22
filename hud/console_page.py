@@ -490,7 +490,7 @@ class ConsolePage(QWidget):
         self.btn_log = PanelButton("console", t("con.cat_log"), checkable=False)
         self.btn_log.clicked.connect(self._open_log)
         self._log_win = None
-        QTimer.singleShot(0, self.recalc)
+        QTimer.singleShot(0, self, self.recalc)
 
     def dock_buttons(self):
         return [self.btn_log]

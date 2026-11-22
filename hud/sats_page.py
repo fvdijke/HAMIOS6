@@ -75,7 +75,7 @@ class SatsPage(QWidget):
         # Op het Sats-scherm wil je de satellieten zien
         if not getattr(self._core.cfg, "sat_visible", False):
             self.btn_layer.setChecked(True)
-        QTimer.singleShot(0, self._refresh)
+        QTimer.singleShot(0, self, self._refresh)
 
     def _refresh(self):
         sel = list(getattr(self._core.cfg, "sat_selected", []) or [])

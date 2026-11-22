@@ -60,3 +60,7 @@ config/hamios_verify.json
 config/hamios_tz_cache.json
 config/*.tmp
 *.part
+config/hamios_transmitters.json
+config/hamios_eibi*
+config/hamios_spy_stations.json
+config/hamios_tle*.json

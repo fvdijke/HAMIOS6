@@ -77,8 +77,17 @@ class HudWindow(QMainWindow):
         self.dock.view_selected.connect(self.show_view)
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
         self.topbar.alerts_requested.connect(self._on_alerts)
+        self.topbar.settings_requested.connect(self._open_menu)
 
+        self.settings = self.alerts_popup = None
+        self._antenna_proc = None
         if core is not None:
+            from .alerts_popup import AlertsPopup
+            from .settings_sheet import SettingsSheet
+            self.settings = SettingsSheet(core, self, root)
+            self.settings.closed.connect(self._layout)
+            self.alerts_popup = AlertsPopup(core, root)
+            core.language_changed.connect(self._on_language)
             core.advice_updated.connect(self._on_advice)
             core.alerts.changed.connect(lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
@@ -151,8 +160,108 @@ class HudWindow(QMainWindow):
         self.topbar.set_summary("  ·  ".join([text] + events))
 
     def _on_alerts(self):
-        if self.core is not None:
-            self.core.alerts.mark_read()       # meldingen-scherm: fase 4
+        if self.alerts_popup is not None:
+            self.alerts_popup.toggle()
+            self._layout()
+
+    # ── menu achter het tandwiel ──────────────────────────────────────────────
+    def _open_menu(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QMenu
+        from .strings import t
+        m = QMenu(self)
+        m.setStyleSheet(
+            f"QMenu {{ background: rgba(12,16,22,0.97); color: {S.TEXT};"
+            f" border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px; }}"
+            f"QMenu::item {{ padding: 8px 22px 8px 14px; border-radius: 6px; }}"
+            f"QMenu::item:selected {{ background: rgba(255,154,31,0.18); color: {S.ACCENT}; }}"
+            f"QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.1); margin: 4px 8px; }}")
+        m.setFont(S.ui_font(13))
+        m.addAction(t("menu.settings"), self.open_settings)
+        m.addAction(t("menu.help"), self.open_help)
+        m.addAction(t("menu.antenna"), self.open_antenna_designer)
+        m.addSeparator()
+        m.addAction(t("menu.fullscreen"),
+                    lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen())
+        g = self.topbar.gear
+        m.exec(g.mapToGlobal(QPoint(g.width() - m.sizeHint().width(), g.height() + 6)))
+
+    def open_settings(self):
+        if self.settings is not None:
+            if self.alerts_popup is not None:
+                self.alerts_popup.hide()
+            self.settings.open_sheet()
+            self._layout()
+
+    def open_help(self):
+        from modules.help_dialog import HelpDialog
+        dlg = getattr(self, "_help", None)
+        if dlg is None or not dlg.isVisible():
+            dlg = HelpDialog(self)
+            dlg.setWindowFlag(Qt.WindowType.Window, True)
+            self._help = dlg
+        dlg.show()
+        dlg.raise_()
+
+    def open_antenna_designer(self):
+        """De HAM Antenna Designer (eigen programma, eigen venster), zoals in v5."""
+        import os
+        import subprocess
+        import sys
+        from modules._appdir import APP_DIR
+        from modules.i18n import get_language
+        if self._antenna_proc is not None and self._antenna_proc.poll() is None:
+            return
+        base = getattr(sys, "_MEIPASS", APP_DIR)
+        exe = os.path.join(base, "tools", "HAM_Antenna_Designer.exe")
+        try:
+            self._antenna_proc = subprocess.Popen([exe, "--lang", get_language()],
+                                                  cwd=os.path.dirname(exe))
+        except OSError as e:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "HAM Antenna Designer", tr("ant.start_failed", exe=exe, e=e))
+
+    def _on_language(self, _lang: str):
+        from PySide6.QtWidgets import QMessageBox
+        from .strings import t
+        yes = QMessageBox.StandardButton.Yes
+        if QMessageBox.question(self, t("lang.title"), t("lang.restart"),
+                                yes | QMessageBox.StandardButton.No) == yes:
+            self.restart_app()
+
+    def restart_app(self):
+        """Netjes afsluiten en opnieuw starten (taal, thema)."""
+        import os
+        import sys
+        from PySide6.QtCore import QProcess, QProcessEnvironment
+        from PySide6.QtWidgets import QApplication
+        self.close()
+        if getattr(sys, "frozen", False):
+            prog, args = sys.executable, sys.argv[1:]
+        else:
+            prog, args = sys.executable, [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+        proc = QProcess()
+        proc.setProgram(prog)
+        proc.setArguments(args)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("PYINSTALLER_RESET_ENVIRONMENT", "1")
+        proc.setProcessEnvironment(env)
+        proc.startDetached()
+        QApplication.quit()
+
+    # ── profielen (v5-instellingen → Lay-out) ─────────────────────────────────
+    def current_layout_dict(self) -> dict:
+        g = self.geometry()
+        return {"__window__": [g.x(), g.y(), g.width(), g.height()],
+                "__hud__": {"view": self.current}}
+
+    def apply_layout_dict(self, layout: dict):
+        win = layout.get("__window__")
+        if win and len(win) >= 4:
+            self.setGeometry(*(int(v) for v in win[:4]))
+        view = (layout.get("__hud__") or {}).get("view")
+        if view in self.views:
+            self.dock.select(view)
 
     def _on_map_style(self, style: str):
         a = MS.GLASS_ALPHA.get(style, 200)
@@ -181,8 +290,15 @@ class HudWindow(QMainWindow):
         top = m + S.TOPBAR_H + m
         bottom = r.height() - m - S.DOCK_H - m
         self.stack.setGeometry(QRect(m, top, r.width() - 2 * m, max(100, bottom - top)))
-        for w in (self.stack, self.topbar, self.catbar, self.dock):
-            w.raise_()
+        if self.settings is not None and not self.settings.isHidden():
+            self.settings.setGeometry(QRect(m, top, r.width() - 2 * m, r.height() - top - m))
+        if self.alerts_popup is not None and not self.alerts_popup.isHidden():
+            pw = 440
+            right = r.width() - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
+            self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
+        for w in (self.stack, self.topbar, self.catbar, self.dock, self.settings, self.alerts_popup):
+            if w is not None:
+                w.raise_()
 
     def closeEvent(self, ev):
         self.cat.stop()

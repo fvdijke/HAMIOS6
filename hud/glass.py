@@ -245,7 +245,29 @@ def _icon_brief():
     return _poly(p, (7, 17), (12, 17))
 
 
+def _icon_close():
+    p = _poly(_p(), (6, 6), (18, 18))
+    return _poly(p, (18, 6), (6, 18))
+
+
+def _icon_help():
+    p = _circle(_p(), 12, 12, 9)
+    p.moveTo(9.5, 9.5)
+    p.quadTo(9.5, 7, 12, 7)
+    p.quadTo(14.5, 7, 14.5, 9.5)
+    p.quadTo(14.5, 11.5, 12, 12.5)
+    p.lineTo(12, 14)
+    return _poly(p, (12, 17), (12, 17.2))
+
+
+def _icon_antenna():
+    p = _poly(_p(), (12, 22), (12, 10))
+    _poly(p, (5, 3), (12, 10), (19, 3))
+    return _poly(p, (8, 6), (16, 6))
+
+
 ICONS = {
+    "close": _icon_close, "help": _icon_help, "antenna": _icon_antenna,
     "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),
