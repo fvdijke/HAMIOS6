@@ -25,17 +25,20 @@ HAMIOS6/
 ## Tests
 
 ```bash
-set QT_QPA_PLATFORM=offscreen
-py -3.10 -m unittest discover -s tests
+py -3.10 run_tests.py
 ```
+
+`run_tests.py` points `HAMIOS6_HOME` at a temporary folder before anything is
+loaded, so tests never touch your real settings. The window tests refuse to run
+without it.
 
 ## Status
 
 | Phase | Content | State |
 |---|---|---|
 | 0 | Foundation: HUD shell, six views, CAT bar, own config + v5 import | done |
-| 1 | Map view | — |
-| 2 | Bands + Console | — |
+| 1 | Map view | done |
+| 2 | Bands + Console | done |
 | 3 | Sats, Listen, Space | — |
 | 4 | Settings, alerts, profiles, themes, help, EN/NL | — |
 | 5 | Beta release | — |

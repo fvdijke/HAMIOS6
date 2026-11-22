@@ -20,6 +20,11 @@ import sys
 
 def _get_app_dir() -> str:
     """Bepaal app directory met fallback voor restrictieve permissions."""
+    # HAMIOS 6: omleiden (tests, schermafbeeldingen) — raakt dan nooit de echte config
+    home = os.environ.get("HAMIOS6_HOME", "").strip()
+    if home:
+        os.makedirs(home, exist_ok=True)
+        return home
     if getattr(sys, 'frozen', False):
         # PyInstaller exe: probeer eerst exe-directory
         exe_dir = os.path.dirname(sys.executable)

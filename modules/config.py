@@ -149,10 +149,14 @@ def load_config() -> AppConfig:
                     default = getattr(cfg, k)
                     try:
                         setattr(cfg, k, type(default)(v))
-                    except (TypeError, ValueError):
-                        setattr(cfg, k, v)
-    except Exception:
-        pass
+                    except Exception:
+                        # HAMIOS 6: één rare waarde mag de rest niet wissen
+                        try:
+                            setattr(cfg, k, v)
+                        except Exception:
+                            pass
+    except Exception as e:
+        print(f"Config lezen mislukt: {e}")
     return cfg
 
 

@@ -96,6 +96,12 @@ class HudWindow(QMainWindow):
         if self.core is not None and key == "map":
             from .map_page import MapPage
             return MapPage(self.core)
+        if self.core is not None and key == "bands":
+            from .bands_page import BandsPage
+            return BandsPage(self.core)
+        if self.core is not None and key == "console":
+            from .console_page import ConsolePage
+            return ConsolePage(self.core)
         return create_view(key)
 
     # ── schermen ──────────────────────────────────────────────────────────────

@@ -6,6 +6,11 @@ import unittest
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+if not os.environ.get("HAMIOS6_HOME"):
+    # Deze test maakt vensters en de kern aan; zonder omleiding kan er naar de
+    # echte config geschreven worden. Draai de tests via run_tests.py.
+    raise unittest.SkipTest("run via run_tests.py (sets HAMIOS6_HOME)")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PySide6.QtWidgets import QApplication

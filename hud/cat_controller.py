@@ -26,6 +26,7 @@ from .bands import BandStack, band_of
 
 class CatController(QObject):
     freq_changed  = Signal(int)        # Hz (>0)
+    mode_changed  = Signal(str)        # laatst gezette werkmode (CAT leest de mode niet terug)
     state_changed = Signal(str)        # zie module-docstring
     _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
     _connect_done = Signal(bool, str)
@@ -36,6 +37,7 @@ class CatController(QObject):
         self._cat = _cat_mod.CatInterface(cfg)
         _cat_mod.set_instance(self._cat)
         self._freq: int = 0
+        self.mode: str = ""
         self._state = "off"
         self.stack = BandStack()
         self._from_thread.connect(self._on_poll)
@@ -105,6 +107,26 @@ class CatController(QObject):
             self.stack.remember(self._freq)
             self._update_freq(int(freq_hz))
         return ok
+
+    def set_mode(self, mode: str) -> bool:
+        """Werkmode (USB, LSB, CW, AM, FM, FT8 …) → radiomode via CAT."""
+        if not self._cat.connected:
+            return False
+        from modules.panels5 import _cat_mode_for
+        radio_mode = _cat_mode_for(mode, self._freq or 14_000_000, self._cfg) or mode
+        ok, _ = self._cat.set_mode(radio_mode)
+        if ok:
+            self.mode = mode.upper()
+            self.mode_changed.emit(self.mode)
+        return ok
+
+    def note_tuned(self, hz: int, mode: str | None = None):
+        """Iemand anders (advies, spots) heeft afgestemd: meteen tonen."""
+        self.stack.remember(self._freq)
+        self._update_freq(int(hz))
+        if mode:
+            self.mode = mode.upper()
+            self.mode_changed.emit(self.mode)
 
     def band_step(self, direction: int) -> bool:
         self.stack.remember(self._freq)

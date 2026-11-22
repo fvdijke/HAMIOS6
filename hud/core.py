@@ -80,6 +80,7 @@ class Core(QObject):
     propagation_updated = Signal()
     qth_changed         = Signal(float, float)
     map_style_changed   = Signal(str)
+    spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
@@ -121,7 +122,10 @@ class Core(QObject):
         self.verifier = Verifier()
         self.map._psk.reports_updated.connect(self._on_psk)
         self.psk_reports: list = []
-        self.map._dx_spots.spots_updated.connect(lambda _s: self._advice_soon())
+        from .bands_model import SpotHistory
+        self.spot_history = SpotHistory()
+        self.dx_spots: list = []
+        self.map._dx_spots.spots_updated.connect(self._on_spots)
 
         self._advice_timer = QTimer(self)
         self._advice_timer.setSingleShot(True)
@@ -283,7 +287,13 @@ class Core(QObject):
         if cat is None or not getattr(cat, "connected", False):
             return None, ""
         ok, msg = _cat_send(int(hz), mode)
+        if ok and self.cat is not None:
+            self.cat.note_tuned(int(hz), mode)
         return ok, msg
+
+    def snr_db(self) -> float:
+        from modules.panels5 import _station_snr
+        return float(_station_snr(self.cfg))
 
     def show_rec(self, rec) -> tuple[bool | None, str]:
         """Aanbeveling gekozen: pad op de kaart, en afstemmen als CAT verbonden is."""
@@ -319,6 +329,12 @@ class Core(QObject):
         self.psk_reports = list(reps)
         from modules.panels5 import _station_snr
         self.verifier.add_psk(reps, (self.cfg.qth_lat, self.cfg.qth_lon), _station_snr(self.cfg))
+        self._advice_soon()
+
+    def _on_spots(self, spots: list):
+        self.dx_spots = list(spots)
+        self.spot_history.add(spots)
+        self.spots_updated.emit(self.dx_spots)
         self._advice_soon()
 
     def _on_propagation(self):

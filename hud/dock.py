@@ -153,4 +153,8 @@ class Dock(GlassPanel):
         has = bool(widgets)
         self._sep.setVisible(has)
         self.panel_area.setVisible(has)
+        self._panel_lay.invalidate()
+        self.panel_area.adjustSize()
+        self.layout().invalidate()
+        self.layout().activate()
         self.adjustSize()
