@@ -1,0 +1,239 @@
+"""
+HAMIOS 6 — bouwstenen van de glaslook.
+
+GlassPanel tekent een afgerond, halfdoorzichtig paneel met een dunne rand.
+Omdat child-widgets in Qt over het getekende ouder-venster heen komen, schijnt
+de kaart (of de vervaagde kaart) erdoorheen — zo ontstaat de HUD-look zonder
+dure live-blur.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath, QFont
+from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QSizePolicy
+
+from . import style as S
+
+
+class GlassPanel(QWidget):
+    def __init__(self, parent=None, radius: int = S.RADIUS,
+                 fill: QColor = S.GLASS_FILL, stroke: QColor = S.GLASS_STROKE):
+        super().__init__(parent)
+        self._radius = radius
+        self._fill = fill
+        self._stroke = stroke
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, self._radius, self._radius)
+        p.fillPath(path, self._fill)
+        p.setPen(QPen(self._stroke, 1))
+        p.drawPath(path)
+
+
+def label(text: str = "", font: QFont | None = None, color: str = S.TEXT,
+          parent=None) -> QLabel:
+    lb = QLabel(text, parent)
+    lb.setFont(font or S.ui_font(14))
+    lb.setStyleSheet(f"color: {color}; background: transparent;")
+    return lb
+
+
+def caps_label(text: str, parent=None) -> QLabel:
+    """Kleine kapitalen-kop zoals 'SPACE WEATHER' in de mock-ups."""
+    f = S.ui_font(11, QFont.Weight.DemiBold)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.1)
+    return label(text.upper(), f, S.MUTED, parent)
+
+
+class IconMark(QWidget):
+    """Alleen een icoon (geen knop), bv. het bliksem-merkteken in de bovenbalk."""
+
+    def __init__(self, name: str, size: int, color: str, parent=None):
+        super().__init__(parent)
+        self._path = icon(name)
+        self._color = color
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        s = self.width() / 24
+        p.scale(s, s)
+        pen = QPen(QColor(self._color), 2.0)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPath(self._path)
+
+
+class IconButton(QPushButton):
+    """Vierkante knop met een eenvoudig lijn-icoon (QPainterPath in 24×24)."""
+
+    def __init__(self, path: QPainterPath, tooltip: str, size: int = 38,
+                 accent: bool = False, parent=None):
+        super().__init__(parent)
+        self._path = path
+        self._accent = accent
+        self._badge = ""
+        self.setFixedSize(size, size)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFlat(True)
+        self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+
+    def set_badge(self, text: str):
+        self._badge = text
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        bg = QColor(S.ACCENT) if self._accent else QColor(S.FIELD_FILL)
+        if self.underMouse() and not self._accent:
+            bg = QColor(255, 255, 255, 30)
+        path = QPainterPath()
+        path.addRoundedRect(r, S.RADIUS_SMALL, S.RADIUS_SMALL)
+        p.fillPath(path, bg)
+        if not self._accent:
+            p.setPen(QPen(S.FIELD_STROKE, 1))
+            p.drawPath(path)
+        # icoon in het midden, 24×24 ontwerpraster geschaald naar ~45%
+        s = self.width() * 0.45 / 24
+        p.translate(self.width() / 2 - 12 * s, self.height() / 2 - 12 * s)
+        p.scale(s, s)
+        pen = QPen(QColor(S.ACCENT_INK if self._accent else S.TEXT), 1.9 / 1.0)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(self._path)
+        p.resetTransform()
+        if self._badge:
+            p.setFont(S.ui_font(11, QFont.Weight.Bold))
+            w = max(18, p.fontMetrics().horizontalAdvance(self._badge) + 8)
+            br = QRectF(self.width() - w + 4, -4, w, 18)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(S.ACCENT))
+            p.drawRoundedRect(br, 9, 9)
+            p.setPen(QColor(S.ACCENT_INK))
+            p.drawText(br, Qt.AlignmentFlag.AlignCenter, self._badge)
+
+
+def _p() -> QPainterPath:
+    return QPainterPath()
+
+
+def _poly(path: QPainterPath, *pts):
+    path.moveTo(*pts[0])
+    for pt in pts[1:]:
+        path.lineTo(*pt)
+    return path
+
+
+def _circle(path: QPainterPath, cx, cy, r):
+    path.addEllipse(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+    return path
+
+
+def _icon_bolt():
+    p = _poly(_p(), (13, 2), (4, 14), (11, 14), (10, 22), (19, 10), (12, 10))
+    p.closeSubpath()
+    return p
+
+
+def _icon_search():
+    p = _circle(_p(), 11, 11, 7)
+    return _poly(p, (20, 20), (16, 16))
+
+
+def _icon_bell():
+    p = _p()
+    p.moveTo(6, 16)
+    p.lineTo(6, 9)
+    p.arcTo(QRectF(6, 3, 12, 12), 180, -180)
+    p.lineTo(18, 16)
+    p.lineTo(20, 17)
+    p.lineTo(4, 17)
+    p.lineTo(6, 16)
+    return _poly(p, (10, 21), (14, 21))
+
+
+def _icon_gear():
+    p = _circle(_p(), 12, 12, 3)
+    _circle(p, 12, 12, 7.5)
+    for a, b in (((12, 1.5), (12, 4.5)), ((12, 19.5), (12, 22.5)), ((1.5, 12), (4.5, 12)),
+                 ((19.5, 12), (22.5, 12)), ((4.6, 4.6), (6.7, 6.7)), ((17.3, 17.3), (19.4, 19.4)),
+                 ((4.6, 19.4), (6.7, 17.3)), ((17.3, 6.7), (19.4, 4.6))):
+        _poly(p, a, b)
+    return p
+
+
+def _icon_map():
+    p = _poly(_p(), (3, 6), (9, 3), (15, 6), (21, 3), (21, 18), (15, 21), (9, 18), (3, 21))
+    p.closeSubpath()
+    _poly(p, (9, 3), (9, 18))
+    return _poly(p, (15, 6), (15, 21))
+
+
+def _icon_bands():
+    p = _p()
+    p.arcMoveTo(QRectF(3, 3, 18, 18), 0)
+    p.arcTo(QRectF(3, 3, 18, 18), 0, 270)
+    p.arcMoveTo(QRectF(7, 7, 10, 10), 0)
+    p.arcTo(QRectF(7, 7, 10, 10), 0, 270)
+    return _poly(p, (12, 12), (18, 6))
+
+
+def _icon_console():
+    p = _p()
+    p.addRect(QRectF(4, 7, 16, 12))
+    _poly(p, (8, 3), (12, 7), (16, 3))
+    _poly(p, (8, 13), (9, 13))
+    return _poly(p, (12, 13), (16, 13))
+
+
+def _icon_sats():
+    p = _poly(_p(), (14, 4), (20, 10), (16, 14), (10, 8))
+    p.closeSubpath()
+    _poly(p, (8, 10), (14, 16))
+    _poly(p, (4, 20), (8, 16))
+    return _poly(p, (3, 14), (10, 21))
+
+
+def _icon_listen():
+    p = _p()
+    p.moveTo(3, 14)
+    p.arcTo(QRectF(3, 3, 18, 18), 180, -180)
+    p.addRect(QRectF(3, 14, 3, 6))
+    p.addRect(QRectF(18, 14, 3, 6))
+    return p
+
+
+def _icon_space():
+    p = _circle(_p(), 12, 12, 4)
+    for a, b in (((12, 3), (12, 5)), ((12, 19), (12, 21)), ((3, 12), (5, 12)), ((19, 12), (21, 12)),
+                 ((5.6, 5.6), (7, 7)), ((17, 17), (18.4, 18.4)), ((5.6, 18.4), (7, 17)), ((17, 7), (18.4, 5.6))):
+        _poly(p, a, b)
+    return p
+
+
+ICONS = {
+    "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
+    "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),
+    "right": lambda: _poly(_p(), (9, 5), (16, 12), (9, 19)),
+    "expand": lambda: _poly(_poly(_poly(_p(), (14, 4), (20, 4), (20, 10)), (20, 4), (12, 12)),
+                            (10, 20), (4, 20), (4, 14)),
+    "map": _icon_map, "bands": _icon_bands, "console": _icon_console,
+    "sats": _icon_sats, "listen": _icon_listen, "space": _icon_space,
+}
+
+
+def icon(name: str) -> QPainterPath:
+    return ICONS[name]()

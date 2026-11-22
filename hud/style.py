@@ -1,0 +1,82 @@
+"""
+HAMIOS 6 — stijl van de Focus HUD (kleuren, maten, lettertypen).
+
+Alle waarden komen uit de goedgekeurde mock-ups (Design-canvas "HAMIOS 6
+interface concepts"). Widgets lezen hier hun kleuren; nergens anders staan
+hex-waarden, zodat thema's later op één plek kunnen ingrijpen.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QColor, QFont, QFontDatabase
+
+# ── Kleuren ───────────────────────────────────────────────────────────────────
+BG          = "#04060a"     # achter de kaart
+TEXT        = "#e6edf3"
+TEXT_2      = "#c3ccd5"     # secundaire tekst
+MUTED       = "#8b98a5"     # labels, eenheden
+ACCENT      = "#ff9a1f"     # HAMIOS-oranje
+ACCENT_INK  = "#1a0f00"     # tekst óp een oranje vlak
+CYAN        = "#3fd0ff"
+CYAN_LIGHT  = "#9be7ff"
+GREEN       = "#6fe3a1"
+GREEN_DOT   = "#3ddc84"
+AMBER       = "#ffd08a"
+RED         = "#ff8a8a"
+
+GLASS_FILL   = QColor(9, 13, 19, 190)     # rgba(9,13,19,0.74)
+GLASS_STROKE = QColor(255, 255, 255, 20)  # rgba(255,255,255,0.08)
+GLASS_HOVER  = QColor(255, 255, 255, 13)
+FIELD_FILL   = QColor(255, 255, 255, 13)  # zoekveld, knoppen
+FIELD_STROKE = QColor(255, 255, 255, 26)
+
+# Openheid van een band (gesloten → uitstekend), ook voor de band radar
+OPENNESS = ["#2b3643", "#1f5a73", "#2fa6c9", "#8fe8ff"]
+
+# ── Maten (px) ────────────────────────────────────────────────────────────────
+MARGIN       = 24     # afstand tot de vensterrand
+GAP          = 16     # ruimte tussen panelen
+RADIUS       = 16     # glaspanelen
+RADIUS_SMALL = 10     # knoppen, velden
+TOPBAR_H     = 56
+CATBAR_W     = 364
+DOCK_H       = 72
+
+
+# ── Lettertypen ───────────────────────────────────────────────────────────────
+# Voorkeur zoals in de mock-ups; zit het lettertype niet op het systeem, dan
+# een Windows-standaard die er dicht bij ligt (fonts bundelen: fase 4).
+_UI      = ["Inter", "Segoe UI Variable Text", "Segoe UI"]
+_MONO    = ["JetBrains Mono", "Cascadia Mono", "Consolas"]
+_DISPLAY = ["Space Grotesk", "Bahnschrift", "Segoe UI Semibold", "Segoe UI"]
+
+_cache: dict[str, str] = {}
+
+
+def _pick(key: str, choices: list[str]) -> str:
+    if key not in _cache:
+        have = set(QFontDatabase.families())
+        _cache[key] = next((c for c in choices if c in have), choices[-1])
+    return _cache[key]
+
+
+def ui_font(px: int = 14, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    f = QFont(_pick("ui", _UI))
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    return f
+
+
+def mono_font(px: int = 14, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    f = QFont(_pick("mono", _MONO))
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    f.setStyleHint(QFont.StyleHint.Monospace)
+    return f
+
+
+def display_font(px: int = 18, weight: QFont.Weight = QFont.Weight.Bold) -> QFont:
+    f = QFont(_pick("display", _DISPLAY))
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    return f

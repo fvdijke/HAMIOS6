@@ -1,0 +1,41 @@
+# HAMIOS 6 (beta)
+
+The next HAMIOS: the same propagation, DX, satellite, lightning and CAT functions as HAMIOS 5.9.1, in a new "Focus HUD" interface (full-screen map, glass panels, six views in a dock).
+
+HAMIOS 6 runs **next to** HAMIOS 5. It has its own folder, its own settings and its own EXE. On first start it can copy your HAMIOS 5 settings; HAMIOS 5 itself is never changed.
+
+## Run from source
+
+```bash
+py -3.10 HAMIOS6.py
+```
+
+Requires PySide6 (and optionally pyserial, websocket-client, as in v5).
+
+## Layout
+
+```
+HAMIOS6/
+├── HAMIOS6.py      entry point
+├── hud/            new v6 interface (Focus HUD)
+├── modules/        calculation and data modules, copied from HAMIOS 5.9.1
+└── tests/          v5 tests + v6 tests (offscreen)
+```
+
+## Tests
+
+```bash
+set QT_QPA_PLATFORM=offscreen
+py -3.10 -m unittest discover -s tests
+```
+
+## Status
+
+| Phase | Content | State |
+|---|---|---|
+| 0 | Foundation: HUD shell, six views, CAT bar, own config + v5 import | done |
+| 1 | Map view | — |
+| 2 | Bands + Console | — |
+| 3 | Sats, Listen, Space | — |
+| 4 | Settings, alerts, profiles, themes, help, EN/NL | — |
+| 5 | Beta release | — |

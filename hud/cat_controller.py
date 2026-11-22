@@ -1,0 +1,134 @@
+"""
+HAMIOS 6 — CAT-besturing voor de HUD.
+
+Wikkelt de (ongewijzigde) v5-CatInterface in een QObject. De poll-thread van
+CatInterface roept een callback aan; via een Qt-signaal komt dat veilig op de
+GUI-thread. Elk scherm praat met de radio via deze ene controller.
+
+Status (signaal state_changed):
+    "off"         CAT staat uit in de instellingen
+    "connecting"  verbinden loopt (in een achtergrond-thread)
+    "online"      frequentie ontvangen
+    "offline"     poort open, radio antwoordt niet
+    "lost"        verbinding verbroken / openen mislukt
+"""
+
+from __future__ import annotations
+
+import threading
+
+from PySide6.QtCore import QObject, Signal
+
+from modules import cat_interface as _cat_mod
+
+from .bands import BandStack, band_of
+
+
+class CatController(QObject):
+    freq_changed  = Signal(int)        # Hz (>0)
+    state_changed = Signal(str)        # zie module-docstring
+    _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
+    _connect_done = Signal(bool, str)
+
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self._cfg = cfg
+        self._cat = _cat_mod.CatInterface(cfg)
+        _cat_mod.set_instance(self._cat)
+        self._freq: int = 0
+        self._state = "off"
+        self.stack = BandStack()
+        self._from_thread.connect(self._on_poll)
+        self._connect_done.connect(self._on_connected)
+
+    # ── eigenschappen ─────────────────────────────────────────────────────────
+    @property
+    def freq(self) -> int:
+        return self._freq
+
+    @property
+    def band(self) -> str:
+        return band_of(self._freq)
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    @property
+    def radio_name(self) -> str:
+        rtype = getattr(self._cfg, "cat_radio_type", "") or ""
+        # "Yaesu (FT-950/2000/DX/3000/5000)" → "Yaesu FT-950"
+        if "(" in rtype:
+            brand, models = rtype.split("(", 1)
+            first = models.split("/")[0].strip(" )")
+            return f"{brand.strip()} {first}".strip()
+        return rtype.strip()
+
+    # ── verbinden ─────────────────────────────────────────────────────────────
+    def start(self):
+        """Verbind als CAT aan staat; blokkeert de GUI niet."""
+        if not getattr(self._cfg, "cat_enabled", False):
+            self._set_state("off")
+            return
+        self._set_state("connecting")
+        self._cat._cfg = self._cfg
+        self._cat._freq_callback = self._from_thread.emit
+
+        def work():
+            try:
+                ok, msg = self._cat.connect()
+            except Exception as e:          # pragma: no cover - hardwarefout
+                ok, msg = False, str(e)
+            self._connect_done.emit(ok, msg)
+
+        threading.Thread(target=work, daemon=True, name="cat-connect").start()
+
+    def stop(self):
+        try:
+            self._cat.disconnect()
+        except Exception:
+            pass
+        self._set_state("off")
+
+    def apply_config(self, cfg):
+        """Na wijzigen van de instellingen: opnieuw verbinden indien nodig."""
+        self._cfg = cfg
+        self.stop()
+        self.start()
+
+    # ── afstemmen ─────────────────────────────────────────────────────────────
+    def tune(self, freq_hz: int) -> bool:
+        if not self._cat.connected:
+            return False
+        ok, _ = self._cat.set_freq_hz(int(freq_hz))
+        if ok:
+            self.stack.remember(self._freq)
+            self._update_freq(int(freq_hz))
+        return ok
+
+    def band_step(self, direction: int) -> bool:
+        self.stack.remember(self._freq)
+        return self.tune(self.stack.step(self._freq, direction))
+
+    # ── intern ────────────────────────────────────────────────────────────────
+    def _on_connected(self, ok: bool, _msg: str):
+        self._set_state("connecting" if ok else "lost")
+
+    def _on_poll(self, value):
+        if value is None:
+            self._set_state("lost")
+        elif value == -1:
+            self._set_state("offline")
+        elif value and value > 0:
+            self._update_freq(int(value))
+            self._set_state("online")
+
+    def _update_freq(self, hz: int):
+        if hz != self._freq:
+            self._freq = hz
+            self.freq_changed.emit(hz)
+
+    def _set_state(self, st: str):
+        if st != self._state:
+            self._state = st
+            self.state_changed.emit(st)

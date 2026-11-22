@@ -1,0 +1,117 @@
+"""
+HAMIOS 6 — dock onderaan: wisselen tussen de zes schermen.
+
+Links de schermknoppen (Map · Bands · Console · Sats · Listen · Space), rechts
+een vak voor de paneelknoppen die bij het actieve scherm horen.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QRectF, Signal, QSize
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QFrame, QWidget
+
+from . import style as S
+from .glass import GlassPanel, icon
+from .strings import t
+
+VIEWS = ["map", "bands", "console", "sats", "listen", "space"]
+
+
+class ViewButton(QPushButton):
+    def __init__(self, key: str, parent=None):
+        super().__init__(parent)
+        self.key = key
+        self._icon = icon(key)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFont(S.ui_font(13, QFont.Weight.DemiBold))
+        self.setText(t(f"view.{key}"))
+        self.setAccessibleName(self.text())
+        self.setFixedHeight(48)
+        self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+
+    def sizeHint(self) -> QSize:
+        w = self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(12 + 18 + 7 + w + 12, 48)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on = self.isChecked()
+        if on or self.underMouse():
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(self.rect()), 10, 10)
+            p.fillPath(path, QColor(S.ACCENT) if on else QColor(255, 255, 255, 18))
+        fg = QColor(S.ACCENT_INK if on else S.TEXT_2)
+        # icoon 18×18
+        p.save()
+        p.translate(12, (self.height() - 18) / 2)
+        p.scale(18 / 24, 18 / 24)
+        pen = QPen(fg, 1.8 * 24 / 18)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPath(self._icon)
+        p.restore()
+        p.setPen(fg)
+        p.setFont(self.font())
+        p.drawText(QRectF(12 + 18 + 7, 0, self.width(), self.height()),
+                   Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+
+
+class Dock(GlassPanel):
+    view_selected = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent, radius=18)
+        self.setFixedHeight(S.DOCK_H)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(6)
+
+        seg = GlassPanel(radius=14, fill=QColor(255, 255, 255, 10), stroke=QColor(0, 0, 0, 0))
+        sl = QHBoxLayout(seg)
+        sl.setContentsMargins(4, 4, 4, 4)
+        sl.setSpacing(2)
+        self.buttons: dict[str, ViewButton] = {}
+        for key in VIEWS:
+            b = ViewButton(key)
+            b.clicked.connect(lambda _=False, k=key: self.select(k))
+            sl.addWidget(b)
+            self.buttons[key] = b
+        lay.addWidget(seg)
+
+        self._sep = QFrame()
+        self._sep.setFixedSize(1, 36)
+        self._sep.setStyleSheet("background: rgba(255,255,255,0.10);")
+        lay.addWidget(self._sep)
+
+        self.panel_area = QWidget()
+        self.panel_area.setStyleSheet("background: transparent;")
+        self._panel_lay = QHBoxLayout(self.panel_area)
+        self._panel_lay.setContentsMargins(0, 0, 0, 0)
+        self._panel_lay.setSpacing(4)
+        lay.addWidget(self.panel_area)
+        self.set_panel_buttons([])
+        self.current = ""
+
+    def select(self, key: str):
+        for k, b in self.buttons.items():
+            b.setChecked(k == key)
+        if key != self.current:
+            self.current = key
+            self.view_selected.emit(key)
+
+    def set_panel_buttons(self, widgets: list[QWidget]):
+        """Vervang de paneelknoppen rechts (per scherm anders)."""
+        while self._panel_lay.count():
+            w = self._panel_lay.takeAt(0).widget()
+            if w:
+                w.setParent(None)
+        for w in widgets:
+            self._panel_lay.addWidget(w)
+        has = bool(widgets)
+        self._sep.setVisible(has)
+        self.panel_area.setVisible(has)
+        self.adjustSize()
