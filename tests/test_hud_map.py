@@ -1,0 +1,95 @@
+"""Rooktest van de Map view met de echte kern (offscreen, zonder start(): geen netwerk)."""
+
+import os
+import sys
+import unittest
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from PySide6.QtWidgets import QApplication
+
+import hud.core
+import hud.map_page
+import hud.window
+from modules.config import AppConfig
+from hud.cat_controller import CatController
+from hud.core import Core
+from hud.window import HudWindow
+
+_app = QApplication.instance() or QApplication([])
+
+
+class HudMapTests(unittest.TestCase):
+
+    def setUp(self):
+        for mod in (hud.core, hud.window, hud.map_page):     # nooit de echte config schrijven
+            p = mock.patch.object(mod, "save_config", lambda *a, **k: None)
+            p.start()
+            self.addCleanup(p.stop)
+        self.cfg = AppConfig()
+        self.cat = CatController(self.cfg)
+        self.core = Core(self.cfg, self.cat)
+        self.win = HudWindow(self.cfg, cat=self.cat, core=self.core)
+        self.win.resize(1600, 1000)
+        self.win.show()
+        _app.processEvents()
+        self.page = self.win.views["map"]
+
+    def tearDown(self):
+        self.win.close()
+        self.win.deleteLater()
+        _app.processEvents()
+
+    def test_map_view_uses_real_map(self):
+        self.assertEqual(self.win.current, "map")
+        self.assertTrue(self.win.map.isVisible())
+        self.assertTrue(self.win.backdrop.isHidden())
+        self.win.dock.select("bands")
+        self.assertTrue(self.win.map.isHidden())
+        self.assertEqual(self.win.backdrop.mode, "blur")
+        self.win.dock.select("sats")                      # Sats toont ook de echte kaart
+        self.assertTrue(self.win.map.isVisible())
+
+    def test_dock_has_map_buttons_only_on_map(self):
+        self.win.dock.select("map")
+        self.assertTrue(self.win.dock.panel_area.isVisibleTo(self.win.dock))
+        self.win.dock.select("listen")
+        self.assertFalse(self.win.dock.panel_area.isVisibleTo(self.win.dock))
+
+    def test_layer_toggle_updates_cfg_and_map(self):
+        self.page.btn_layers.setChecked(True)
+        self.assertFalse(self.page.layers.isHidden())
+        cb = self.page.layers.checks["show_aurora"]
+        cb.setChecked(True)
+        self.assertTrue(self.cfg.show_aurora)
+        self.assertTrue(self.core.map._aurora.isVisible())
+        cb.setChecked(False)
+        self.assertFalse(self.cfg.show_aurora)
+
+    def test_map_style_switch(self):
+        self.core.set_map_style("dark")
+        self.assertEqual(self.cfg.map_style, "dark")
+        self.assertEqual(self.core.map.style, "dark")
+        self.core.set_map_style("dark", follow_theme=True)   # theme night → classic
+        self.assertEqual(self.core.map.style, "classic")
+
+    def test_mask_lets_clicks_through_to_map(self):
+        self.page.update_layout()
+        mask = self.page.mask()
+        self.assertTrue(mask.contains(self.page.brief.geometry().center()))
+        empty = self.page.rect().center()
+        empty.setY(self.page.height() - 40)                 # kaartgebied onder de briefing
+        self.assertFalse(mask.contains(empty))
+
+    def test_alerts_count_on_bell(self):
+        self.core.alerts.add("⚡", "test", "#fff", "src")
+        self.assertEqual(self.core.alerts.unread, 1)
+        self.assertEqual(self.win.topbar.bell._badge, "1")
+        self.win.topbar.bell.click()
+        self.assertEqual(self.core.alerts.unread, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

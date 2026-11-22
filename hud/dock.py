@@ -60,6 +60,45 @@ class ViewButton(QPushButton):
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
 
 
+class PanelButton(QPushButton):
+    """Kleine aan/uit-knop rechts in het dock: icoon met label eronder."""
+
+    def __init__(self, icon_name: str, text: str, checkable: bool = True, parent=None):
+        super().__init__(parent)
+        self._icon = icon(icon_name)
+        self.setText(text)
+        self.setAccessibleName(text)
+        self.setToolTip(text)
+        self.setCheckable(checkable)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFont(S.ui_font(11))
+        self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+        w = max(58, self.fontMetrics().horizontalAdvance(text) + 14)
+        self.setFixedSize(w, 52)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on = self.isChecked()
+        if on or self.underMouse():
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(self.rect()), 12, 12)
+            p.fillPath(path, QColor(255, 154, 31, 36) if on else QColor(255, 255, 255, 14))
+        fg = QColor(S.ACCENT if on else S.MUTED)
+        p.save()
+        p.translate((self.width() - 18) / 2, 8)
+        p.scale(18 / 24, 18 / 24)
+        pen = QPen(fg, 1.8 * 24 / 18)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPath(self._icon)
+        p.restore()
+        p.setPen(fg)
+        p.setFont(self.font())
+        p.drawText(QRectF(0, 30, self.width(), 16), Qt.AlignmentFlag.AlignHCenter, self.text())
+
+
 class Dock(GlassPanel):
     view_selected = Signal(str)
 

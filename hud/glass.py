@@ -224,7 +224,29 @@ def _icon_space():
     return p
 
 
+def _icon_layers():
+    p = _poly(_p(), (12, 3), (2, 8), (12, 13), (22, 8))
+    p.closeSubpath()
+    _poly(p, (2, 13), (12, 18), (22, 13))
+    return _poly(p, (2, 17.5), (12, 22.5), (22, 17.5))
+
+
+def _icon_panel():
+    p = _p()
+    p.addRoundedRect(QRectF(3, 4, 18, 16), 2, 2)
+    return _poly(p, (15, 4), (15, 20))
+
+
+def _icon_brief():
+    p = _p()
+    p.addRoundedRect(QRectF(3, 4, 18, 16), 2, 2)
+    _poly(p, (7, 9), (17, 9))
+    _poly(p, (7, 13), (17, 13))
+    return _poly(p, (7, 17), (12, 17))
+
+
 ICONS = {
+    "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),
     "right": lambda: _poly(_p(), (9, 5), (16, 12), (9, 19)),

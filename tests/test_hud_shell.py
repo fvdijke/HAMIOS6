@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,7 +20,11 @@ _app = QApplication.instance() or QApplication([])
 class HudShellTests(unittest.TestCase):
 
     def setUp(self):
-        self.cfg = AppConfig()            # CAT staat standaard uit; niets wordt opgeslagen
+        # nooit de echte config overschrijven (closeEvent bewaart de config)
+        p = mock.patch("hud.window.save_config")
+        p.start()
+        self.addCleanup(p.stop)
+        self.cfg = AppConfig()            # CAT staat standaard uit
         self.win = HudWindow(self.cfg)
         self.win.resize(1600, 1000)
         self.win.show()

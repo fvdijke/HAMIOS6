@@ -53,3 +53,10 @@ hamios_tle_meta.json
 # HAMIOS 6
 config/v5_import.json
 config/hamios_profiles.json
+config/backup/
+config/maps/
+config/cty.dat
+config/hamios_verify.json
+config/hamios_tz_cache.json
+config/*.tmp
+*.part

@@ -74,6 +74,12 @@ class AppConfig:
     theme:             str   = "night"   # night / day / contrast / custom (actief na herstart)
     custom_theme:      dict  = field(default_factory=dict)   # palet uit de thema-designer
 
+    # ── HAMIOS 6 ──────────────────────────────────────────────────────────────
+    map_style:          str   = "classic"   # classic/dark/light/contrast/satellite/night/relief
+    map_follow_theme:   bool  = False       # kaartstijl volgt het thema
+    hud_view:           str   = "map"       # laatst gekozen scherm
+    hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
+
     # ── DX spots status ───────────────────────────────────────────────────────
     dx_own_continent:  bool  = False
     dx_heatmap:        bool  = False
@@ -163,7 +169,32 @@ def save_config(cfg: AppConfig):
             if not cfg.layouts and existing.get("layouts"):
                 cfg.layouts = existing["layouts"]
         os.makedirs(os.path.dirname(_CONFIG_FILE), exist_ok=True)
-        with open(_CONFIG_FILE, "w", encoding="utf-8") as f:
+        _daily_backup()
+        # Atomisch: eerst een tijdelijk bestand, dan vervangen (nooit half geschreven)
+        tmp = _CONFIG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(asdict(cfg), f, ensure_ascii=False, indent=2)
+        os.replace(tmp, _CONFIG_FILE)
     except Exception as e:
         print(f"Config opslaan mislukt: {e}")
+
+
+def _daily_backup(keep: int = 7):
+    """HAMIOS 6: bij de eerste opslag van de dag een kopie in config/backup/
+    (de laatste `keep` dagen), zodat een per ongeluk overschreven config terug kan."""
+    import shutil
+    from datetime import date
+    if not os.path.exists(_CONFIG_FILE):
+        return
+    bdir = os.path.join(os.path.dirname(_CONFIG_FILE), "backup")
+    target = os.path.join(bdir, f"hamios_config-{date.today():%Y%m%d}.json")
+    if os.path.exists(target):
+        return
+    try:
+        os.makedirs(bdir, exist_ok=True)
+        shutil.copy2(_CONFIG_FILE, target)
+        olds = sorted(f for f in os.listdir(bdir) if f.startswith("hamios_config-"))
+        for f in olds[:-keep]:
+            os.remove(os.path.join(bdir, f))
+    except OSError:
+        pass

@@ -39,6 +39,15 @@ IMPORT_KEYS: tuple[str, ...] = (
     # kaart en weergave
     "grat_step", "propmap_band", "dx_own_continent", "theme", "custom_theme",
     "refresh_interval", "show_splash",
+    # kaartlagen (welke overlays aan staan)
+    "show_night", "show_grayline", "show_aurora", "show_sun", "show_moon",
+    "show_lightning", "lightning_overlay_visible", "show_dx_spots", "show_locator",
+    "show_psk", "show_callsign_overlay", "show_drap", "show_propmap",
+    "sat_visible", "sat_path", "sat_fp",
+    # lettergroottes en iconen op de kaart
+    "overlay_font_size", "maidenhead_font_size", "sat_font_size", "dx_map_font_size",
+    "dx_font_size", "wspr_font_size", "callsign_overlay_font_size", "lightning_font_size",
+    "sun_icon_px", "moon_icon_px", "sat_path_width",
 )
 
 _MARKER = "v5_import.json"

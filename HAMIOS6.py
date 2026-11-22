@@ -59,9 +59,14 @@ def main() -> int:
     set_language(getattr(cfg, "language", "en"))
     offer_v5_import(cfg)
 
-    win = HudWindow(cfg)
+    from hud.cat_controller import CatController
+    from hud.core import Core
+    cat = CatController(cfg)
+    core = Core(cfg, cat)
+    win = HudWindow(cfg, cat=cat, core=core)
     win.showMaximized()
-    win.cat.start()
+    core.start()
+    cat.start()
     code = app.exec()
     save_config(cfg)
     return code

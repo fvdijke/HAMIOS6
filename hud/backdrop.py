@@ -63,6 +63,13 @@ class MapBackdrop(QWidget):
             self._mode = mode
             self.update()
 
+    def set_source(self, pm: QPixmap):
+        """Nieuwe bron (bv. een momentopname van de echte kaart met lagen)."""
+        if pm is not None and not pm.isNull():
+            self._src = pm
+            self._cache.clear()
+            self.update()
+
     def has_map(self) -> bool:
         return not self._src.isNull()
 

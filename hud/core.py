@@ -1,0 +1,389 @@
+"""
+HAMIOS 6 — de kern: databronnen, kaart, advies en meldingen op één plek.
+
+Dit is het niet-visuele deel van het v5-hoofdvenster (mainwindow.py), los van
+elke indeling. Elk HUD-scherm leest hieruit; niets wordt dubbel opgehaald.
+
+  data_mgr   NOAA-gegevens (zon, Kp, Bz, X-ray, storm, aurora, D-RAP, meldingen)
+  engine     het centrale propagatiemodel (+ ionosondes)
+  map        de wereldkaart met alle lagen (StyledMapView)
+  wspr       WSPR-feed rond de QTH
+  verifier   model vs werkelijkheid (WSPR + PSKReporter)
+  advice     uitkomst van advisor.build_advice (signaal advice_updated)
+  alerts     meldingen voor de bel (AlertCenter)
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from modules import advisor as _adv
+from modules import history as _history
+from modules.charts import NoaaDataManager
+from modules.config import save_config
+from modules.i18n import tr
+from modules.propagation import ENGINE, IonosondeFeed
+
+from . import map_styles as MS
+from .map_canvas import StyledMapView
+
+
+@dataclass
+class Alert:
+    icon: str
+    text: str
+    color: str
+    source: str
+    at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class AlertCenter(QObject):
+    """Alle meldingen (bel in de bovenbalk). Nieuwste eerst, max. cfg.alert_max."""
+    changed = Signal()
+
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self._cfg = cfg
+        self.items: list[Alert] = []
+        self.unread = 0
+
+    def add(self, icon: str, text: str, color: str = "#ff9a1f", source: str = ""):
+        # dezelfde melding binnen 10 minuten niet opnieuw
+        now = datetime.now(timezone.utc)
+        for a in self.items[:20]:
+            if a.text == text and (now - a.at).total_seconds() < 600:
+                return
+        self.items.insert(0, Alert(icon, text, color, source, now))
+        del self.items[max(1, int(getattr(self._cfg, "alert_max", 50))):]
+        self.unread += 1
+        self.changed.emit()
+
+    def mark_read(self):
+        if self.unread:
+            self.unread = 0
+            self.changed.emit()
+
+    def clear(self):
+        self.items.clear()
+        self.unread = 0
+        self.changed.emit()
+
+
+class Core(QObject):
+    solar_updated       = Signal(dict)
+    advice_updated      = Signal(object)     # advisor.Advice
+    propagation_updated = Signal()
+    qth_changed         = Signal(float, float)
+    map_style_changed   = Signal(str)
+
+    def __init__(self, cfg, cat=None, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        self.cat = cat
+        self.solar: dict = {}
+        self.advice = None
+        self.alerts = AlertCenter(cfg, self)
+
+        # ── kaart ──────────────────────────────────────────────────────────────
+        self.map = StyledMapView(self.current_map_style())
+        self.map.style_changed.connect(self.map_style_changed)
+
+        # ── NOAA + model ───────────────────────────────────────────────────────
+        self.data_mgr = NoaaDataManager(self)
+        self.data_mgr.solar_ready.connect(ENGINE.set_solar)        # model eerst
+        self.data_mgr.drap_ready.connect(ENGINE.set_drap)
+        self.data_mgr.drap_ready.connect(self.map.set_drap)
+        self.data_mgr.aurora_ready.connect(self.map.set_ovation)
+        self.data_mgr.solar_ready.connect(self._on_solar)
+        self.iono = IonosondeFeed(self)
+        self.iono.stations_ready.connect(ENGINE.set_ionosondes)
+
+        self._prop_refresh = QTimer(self)
+        self._prop_refresh.setSingleShot(True)
+        self._prop_refresh.setInterval(300)
+        self._prop_refresh.timeout.connect(self._on_propagation)
+        ENGINE.updated.connect(self._prop_refresh.start)
+        self._propmap_timer = QTimer(self)
+        self._propmap_timer.timeout.connect(lambda: self.refresh_propmap(force=True))
+        self._propmap_sig = None
+
+        # ── waarnemingen ───────────────────────────────────────────────────────
+        from modules.wspr_feed import WSPRFeed
+        from modules.verify import Verifier
+        self.wspr = WSPRFeed(cfg.qth_lat, cfg.qth_lon)
+        self.wspr_records: list = []
+        self.wspr.data_updated.connect(self._on_wspr)
+        self.verifier = Verifier()
+        self.map._psk.reports_updated.connect(self._on_psk)
+        self.psk_reports: list = []
+        self.map._dx_spots.spots_updated.connect(lambda _s: self._advice_soon())
+
+        self._advice_timer = QTimer(self)
+        self._advice_timer.setSingleShot(True)
+        self._advice_timer.setInterval(500)
+        self._advice_timer.timeout.connect(self.rebuild_advice)
+
+        # ── periodieke controles ───────────────────────────────────────────────
+        self._timers: list[QTimer] = []
+        self._every(10_000, self._check_lightning)
+        self._every(10 * 60_000, self.verifier.save)
+        self._every(60_000, self.rebuild_advice)          # tijdvensters schuiven
+        self._last_lightning_alert = 0.0
+
+    # ── opstarten / stoppen ──────────────────────────────────────────────────
+    def start(self):
+        from modules import cty as _cty
+        _cty.ensure_loaded_async()
+        threading.Thread(target=_history.prune, daemon=True).start()
+        self.data_mgr.set_interval(int(getattr(self.cfg, "refresh_interval", 5)))
+        self.iono.start()
+        self.wspr.start()
+        self._propmap_timer.start(10 * 60_000)
+        self.apply_config()
+        if hasattr(self.map, "download_missing_maps"):
+            self.map.download_missing_maps()
+
+    def stop(self):
+        for t in self._timers:
+            t.stop()
+        self.data_mgr.stop()
+        self.map._lightning._worker.stop()
+        self.wspr.stop()
+        self.iono.stop()
+        self.verifier.save()
+
+    def _every(self, ms: int, fn):
+        t = QTimer(self)
+        t.timeout.connect(fn)
+        t.start(ms)
+        self._timers.append(t)
+
+    # ── kaartstijl ───────────────────────────────────────────────────────────
+    def current_map_style(self) -> str:
+        c = self.cfg
+        return MS.resolve(getattr(c, "map_style", "classic"),
+                          getattr(c, "map_follow_theme", False), getattr(c, "theme", "night"))
+
+    def set_map_style(self, style: str, follow_theme: bool | None = None):
+        self.cfg.map_style = style
+        if follow_theme is not None:
+            self.cfg.map_follow_theme = follow_theme
+        save_config(self.cfg)
+        self.map.set_style(self.current_map_style())
+
+    # ── config op de kaart (= v5 _apply_config) ──────────────────────────────
+    def apply_config(self):
+        c, m = self.cfg, self.map
+        self.set_qth(c.qth_lat, c.qth_lon)
+        m.set_overlay_font_size(c.overlay_font_size)
+        m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
+        m.set_grat_step(getattr(c, "grat_step", 30))
+        m.set_sun_size(getattr(c, "sun_icon_px", 24))
+        m.set_moon_size(getattr(c, "moon_icon_px", 20))
+        m.set_sat_font_size(getattr(c, "sat_font_size", 9))
+        m.set_satellite_path_width(getattr(c, "sat_path_width", 1.2))
+        m.set_dx_map_font_size(getattr(c, "dx_map_font_size", 9))
+        m.set_lightning_fade(c.lightning_fade)
+        m.set_lightning_enabled(c.show_lightning)
+        m.set_lightning_visible(getattr(c, "lightning_overlay_visible", False))
+        m.set_lightning_font_size(getattr(c, "lightning_font_size", 9))
+        on = c.show_lightning
+        m.set_lightning_radius(int(getattr(c, "lightning_beep_r", 0)) if on else 0)
+        m.set_lightning_beep_radius(int(getattr(c, "lightning_warn_radius", 0)) if on else 0)
+        m._lightning.set_cfg(c)
+        m._lightning.set_anim_scale(getattr(c, "lightning_anim_scale", 2.0))
+        m._lightning._timer.setInterval(max(100, int(getattr(c, "lightning_rate", 500))))
+        m.set_dx_spots_visible(c.show_dx_spots)
+        m._dx_spots.set_continent_filter(getattr(c, "dx_own_continent", False),
+                                         c.qth_lat, c.qth_lon)
+        m._night.setVisible(c.show_night)
+        m.set_satellite_hours(getattr(c, "sat_back_h", 1), getattr(c, "sat_fwd_h", 12))
+        m.set_satellite_visible(getattr(c, "sat_visible", False))
+        if c.sat_selected:
+            m.set_satellite_selection(set(c.sat_selected))
+            m.set_satellite_paths(set(c.sat_path))
+            m.set_satellite_footprints(set(getattr(c, "sat_fp", [])))
+        m.set_grayline_visible(c.show_grayline)
+        m.set_aurora_visible(c.show_aurora)
+        m.set_sun_visible(c.show_sun)
+        m.set_moon_visible(c.show_moon)
+        m.set_graticule_visible(True)
+        m.set_locator_visible(getattr(c, "show_locator", False))
+        m._psk.setVisible(getattr(c, "show_psk", False))
+        m.set_callsign_overlay_visible(getattr(c, "show_callsign_overlay", False))
+        m.set_callsign_overlay_font_size(getattr(c, "callsign_overlay_font_size", 9))
+        m.set_drap_visible(getattr(c, "show_drap", False))
+        m.set_propmap_visible(getattr(c, "show_propmap", False))
+        m.set_style(self.current_map_style())
+        self.refresh_propmap()
+
+    def set_layer(self, attr: str, on: bool):
+        """Eén kaartlaag aan/uit (lagen-menu); bewaart de keuze."""
+        c, m = self.cfg, self.map
+        setattr(c, attr, on)
+        apply = {
+            "show_night":    lambda: m._night.setVisible(on),
+            "show_grayline": lambda: m.set_grayline_visible(on),
+            "show_aurora":   lambda: m.set_aurora_visible(on),
+            "show_sun":      lambda: m.set_sun_visible(on),
+            "show_moon":     lambda: m.set_moon_visible(on),
+            "show_dx_spots": lambda: m.set_dx_spots_visible(on),
+            "sat_visible":   lambda: m.set_satellite_visible(on),
+            "show_locator":  lambda: m.set_locator_visible(on),
+            "show_psk":      lambda: m._psk.setVisible(on),
+            "show_callsign_overlay": lambda: m.set_callsign_overlay_visible(on),
+            "show_drap":     lambda: m.set_drap_visible(on),
+            "show_propmap":  lambda: (m.set_propmap_visible(on), self.refresh_propmap()),
+            "lightning_overlay_visible": lambda: (
+                m.set_lightning_visible(on),
+                m.set_lightning_radius(int(getattr(c, "lightning_beep_r", 0)) if on else 0),
+                m.set_lightning_beep_radius(int(getattr(c, "lightning_warn_radius", 0)) if on else 0)),
+        }.get(attr)
+        if apply:
+            apply()
+        save_config(c)
+
+    def set_propmap_band(self, band: str):
+        self.cfg.propmap_band = band
+        self.refresh_propmap()
+        save_config(self.cfg)
+
+    # ── QTH ──────────────────────────────────────────────────────────────────
+    def set_qth(self, lat: float, lon: float):
+        self.map.set_qth(lat, lon)
+        self.map._sat_layer.set_qth(lat, lon)
+        self.wspr.set_qth(lat, lon)
+        QTimer.singleShot(0, self.refresh_propmap)
+        self.qth_changed.emit(lat, lon)
+
+    def refresh_propmap(self, force: bool = False):
+        c = self.cfg
+        if not getattr(c, "show_propmap", False):
+            self._propmap_sig = None
+            return
+        from modules.panels5 import _station_snr
+        band, snr = getattr(c, "propmap_band", "20m"), _station_snr(c)
+        sig = (band, round(c.qth_lat, 3), round(c.qth_lon, 3), snr)
+        if not force and sig == self._propmap_sig:
+            return
+        self._propmap_sig = sig
+        self.map.update_propmap(band, snr)
+
+    # ── afstemmen ────────────────────────────────────────────────────────────
+    def tune(self, hz: int, mode: str | None = None) -> tuple[bool | None, str]:
+        """Afstemmen via CAT. None = geen radio verbonden (geen foutmelding)."""
+        from modules import cat_interface as _cat_mod
+        from modules.panels5 import _cat_send
+        cat = _cat_mod.get_instance()
+        if cat is None or not getattr(cat, "connected", False):
+            return None, ""
+        ok, msg = _cat_send(int(hz), mode)
+        return ok, msg
+
+    def show_rec(self, rec) -> tuple[bool | None, str]:
+        """Aanbeveling gekozen: pad op de kaart, en afstemmen als CAT verbonden is."""
+        from modules.advice_panel import _region
+        label = f"{rec.band} → {_region(rec.region)} · {rec.dist_km:,} km".replace(",", ".")
+        self.map.show_path(float(rec.lat), float(rec.lon), label)
+        return self.tune(int(round(rec.freq_khz * 1000)), rec.mode)
+
+    # ── data-afhandeling ─────────────────────────────────────────────────────
+    def _on_solar(self, d: dict):
+        self.solar = dict(d)
+        try:
+            k = float(str(d.get("k_index", "2")).replace("—", "2") or "2")
+        except ValueError:
+            k = 2.0
+        self.map.set_k_index(k)
+        try:
+            from modules.panels5 import _prop_now
+            band_pct = dict(_prop_now(self.cfg).band_pct)
+            threading.Thread(target=_history.append, args=(band_pct, d), daemon=True).start()
+        except Exception:
+            pass
+        self.solar_updated.emit(self.solar)
+        self._advice_soon()
+
+    def _on_wspr(self, recs: list):
+        self.wspr_records = list(recs)
+        from modules.panels5 import _station_snr
+        self.verifier.add_wspr(recs, (self.cfg.qth_lat, self.cfg.qth_lon), _station_snr(self.cfg))
+        self._advice_soon()
+
+    def _on_psk(self, reps: list):
+        self.psk_reports = list(reps)
+        from modules.panels5 import _station_snr
+        self.verifier.add_psk(reps, (self.cfg.qth_lat, self.cfg.qth_lon), _station_snr(self.cfg))
+        self._advice_soon()
+
+    def _on_propagation(self):
+        self.refresh_propmap(force=True)
+        self.propagation_updated.emit()
+        self._advice_soon()
+
+    def _advice_soon(self):
+        self._advice_timer.start()
+
+    def rebuild_advice(self):
+        c = self.cfg
+        from modules.panels5 import _station_snr
+        k_alert = float(getattr(c, "k_alert", 4)) if getattr(c, "k_alert_en", True) else 99
+        try:
+            adv = _adv.build_advice((c.qth_lat, c.qth_lon), self.solar, snr_db=_station_snr(c),
+                                    cfg_mode=getattr(c, "mode", "SSB"), wspr=self.wspr_records,
+                                    dx=list(getattr(self.map._dx_spots, "_raw_spots", []) or []),
+                                    psk=self.psk_reports, k_alert=k_alert)
+        except Exception as e:          # het advies mag de app nooit laten vallen
+            print(f"advies mislukt: {e}")
+            return
+        old = self.advice
+        self.advice = adv
+        self._forward_events(old, adv)
+        self.advice_updated.emit(adv)
+
+    def _forward_events(self, old, new):
+        """Nieuwe rood/oranje gebeurtenissen (flare, storm, Es …) naar de bel."""
+        seen = set()
+        if old is not None:
+            seen = {(e.key, tuple(sorted(e.params.items()))) for e in old.events}
+        colors = {"red": "#ff8a8a", "amber": "#ffd08a", "green": "#6fe3a1", "info": "#9be7ff"}
+        for e in new.events:
+            sig = (e.key, tuple(sorted(e.params.items())))
+            if sig in seen or e.level not in ("red", "amber"):
+                continue
+            params = dict(e.params)
+            if "sid" in params:
+                params["name"] = tr(f"meteor.{params['sid']}")
+            self.alerts.add(e.icon, tr(e.key, **params), colors[e.level], tr("alert.prop_changed"))
+
+    # ── bliksem dichtbij (= v5 _check_lightning_proximity) ───────────────────
+    def lightning_summary(self) -> dict:
+        kms = [km for *_, km in self.map._lightning.strikes_km() if km is not None]
+        near = [k for k in kms if k <= 2000]
+        return {"count_2000": len(near), "nearest": min(kms) if kms else None,
+                "enabled": bool(getattr(self.cfg, "show_lightning", False))}
+
+    def _check_lightning(self):
+        radius = int(getattr(self.cfg, "lightning_radius", 0))
+        if radius <= 0:
+            return
+        s = self.lightning_summary()
+        if s["nearest"] is not None and s["nearest"] <= radius:
+            now = time.time()
+            if now - self._last_lightning_alert > 60:
+                self._last_lightning_alert = now
+                self.alerts.add("⚡", tr("alert.lightning_msg", km=s["nearest"]), "#ff8a8a",
+                                tr("alert.lightning_det", radius=radius))
+
+    # ── satellieten ──────────────────────────────────────────────────────────
+    def sat_source(self):
+        """(TLE's van de gevolgde satellieten, QTH) — voor passen en Doppler."""
+        sat = self.map._sat_layer
+        with sat._lock:
+            tles = {n: sat._tle[n] for n in sat._selected if n in sat._tle}
+        return tles, self.cfg.qth_lat, self.cfg.qth_lon
