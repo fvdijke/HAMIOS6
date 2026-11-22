@@ -30,6 +30,7 @@ class ViewButton(QPushButton):
         self.setAccessibleName(self.text())
         self.setFixedHeight(48)
         self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+        self.setMinimumWidth(self.sizeHint().width())     # nooit afgeknipte namen
 
     def sizeHint(self) -> QSize:
         w = self.fontMetrics().horizontalAdvance(self.text())
@@ -134,6 +135,16 @@ class Dock(GlassPanel):
         lay.addWidget(self.panel_area)
         self.set_panel_buttons([])
         self.current = ""
+
+    def preferred_width(self) -> int:
+        """Breedte uit de knoppen zelf (Qt's sizeHint loopt na het wisselen achter)."""
+        seg = sum(b.sizeHint().width() for b in self.buttons.values())             + 2 * (len(self.buttons) - 1) + 8
+        panel = [self._panel_lay.itemAt(i).widget() for i in range(self._panel_lay.count())]
+        panel = [w for w in panel if w is not None]
+        extra = 0
+        if panel:
+            extra = 6 + 1 + 6 + sum(w.width() for w in panel) + 4 * (len(panel) - 1)
+        return 8 + seg + extra + 8
 
     def select(self, key: str):
         for k, b in self.buttons.items():

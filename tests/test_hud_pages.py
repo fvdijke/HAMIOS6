@@ -84,6 +84,41 @@ class HudPagesTests(unittest.TestCase):
         page.station._tune()                                      # zonder CAT: nette melding
         self.assertTrue(page.station.msg.text())
 
+    def test_sats_page_and_manager(self):
+        self.win.dock.select("sats")
+        page = self.win.views["sats"]
+        self.assertTrue(self.win.map.isVisible())             # echte kaart achter Sats
+        self.assertTrue(self.cfg.sat_visible)                 # satellietlaag gaat aan
+        self.assertIn(page.btn_manage, [self.win.dock._panel_lay.itemAt(i).widget()
+                                        for i in range(self.win.dock._panel_lay.count())])
+        self.core.open_sat_dialog(self.win)
+        self.assertIsNotNone(self.core._sat_dlg)
+        self.core._sat_dlg.close()
+
+    def test_listen_tabs_build_lazily_without_close_button(self):
+        self.win.dock.select("listen")
+        page = self.win.views["listen"]
+        self.assertEqual(set(page._built), {"eibi"})
+        page.select("digital")
+        self.assertEqual(set(page._built), {"eibi", "digital"})
+        from PySide6.QtWidgets import QPushButton
+        for w in page._built.values():
+            texts = [b.text().lower() for b in w.findChildren(QPushButton) if b.isVisibleTo(w)]
+            self.assertNotIn("close", texts)
+
+    def test_space_page_panels(self):
+        self.win.dock.select("space")
+        page = self.win.views["space"]
+        self.assertEqual(page.chart_stack.count(), 5)
+        page.chart_buttons[2].click()
+        self.assertEqual(page.chart_stack.currentIndex(), 2)
+
+    def test_dock_fits_all_view_names(self):
+        for v in ("map", "sats", "console", "listen"):
+            self.win.dock.select(v)
+            for b in self.win.dock.buttons.values():
+                self.assertGreaterEqual(b.width(), b.sizeHint().width() - 1, (v, b.text()))
+
     def test_dock_shrinks_between_views(self):
         self.win.dock.select("map")
         wide = self.win.dock.width()

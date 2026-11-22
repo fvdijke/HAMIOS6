@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal, Qt
 
 from modules import advisor as _adv
 from modules import history as _history
@@ -81,6 +81,7 @@ class Core(QObject):
     qth_changed         = Signal(float, float)
     map_style_changed   = Signal(str)
     spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
+    sats_changed        = Signal()           # selectie/TLE van satellieten gewijzigd
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
@@ -137,6 +138,10 @@ class Core(QObject):
         self._every(10_000, self._check_lightning)
         self._every(10 * 60_000, self.verifier.save)
         self._every(60_000, self.rebuild_advice)          # tijdvensters schuiven
+        self._every(30_000, self._check_sat_zone)
+        self._sat_zone_prev: dict[str, bool] = {}
+        self.sat_visible_now: list[str] = []
+        self._sat_dlg = None
         self._last_lightning_alert = 0.0
 
     # ── opstarten / stoppen ──────────────────────────────────────────────────
@@ -149,6 +154,7 @@ class Core(QObject):
         self.wspr.start()
         self._propmap_timer.start(10 * 60_000)
         self.apply_config()
+        QTimer.singleShot(6000, self._check_tle_age)
         if hasattr(self.map, "download_missing_maps"):
             self.map.download_missing_maps()
 
@@ -403,3 +409,99 @@ class Core(QObject):
         with sat._lock:
             tles = {n: sat._tle[n] for n in sat._selected if n in sat._tle}
         return tles, self.cfg.qth_lat, self.cfg.qth_lon
+
+    # ── satellieten: zone-ping en TLE-leeftijd (= v5 mainwindow) ─────────────
+    def _check_sat_zone(self):
+        import math
+        from modules.layers import _qth_in_footprint
+        from modules.mainwindow import _sat_elevation
+        from modules.sound import play_sat_enter, play_sat_exit
+        R = 6371.0
+        sat = self.map._sat_layer
+        with sat._lock:
+            pos = dict(sat._positions)
+            ql, qn = sat._qth_lat, sat._qth_lon
+        visible = []
+        for name, (lat, lon, alt) in pos.items():
+            if alt <= 0:
+                continue
+            rho = math.degrees(math.acos(min(1.0, R / (R + alt))))
+            in_zone = _qth_in_footprint(lat, lon, rho, ql, qn)
+            short = name.split("(")[0].strip()[:20]
+            if in_zone:
+                visible.append(f"{short} ({_sat_elevation(lat, lon, alt, ql, qn, R):.0f}°)")
+            was = self._sat_zone_prev.get(name)
+            self._sat_zone_prev[name] = in_zone
+            if was is None or was == in_zone:
+                continue
+            key = "alerts.sat.enter" if in_zone else "alerts.sat.exit"
+            self.alerts.add("🛰", tr(key, name=short), "#4FC3F7" if in_zone else "#7080A0",
+                            tr("alert.sat_zone"))
+            if getattr(self.cfg, "sat_zone_ping", True):
+                fn = play_sat_enter if in_zone else play_sat_exit
+                threading.Thread(target=fn, daemon=True).start()
+        self.sat_visible_now = visible
+
+    def _check_tle_age(self):
+        from modules.layers import tle_cache_is_stale, tle_cache_age_seconds, format_tle_age
+        if getattr(self.cfg, "sat_selected", None) and tle_cache_is_stale():
+            self.alerts.add("🛰", tr("alert.tle_stale", age=format_tle_age(tle_cache_age_seconds() or 0)),
+                            "#FFA726", tr("alert.tle_stale_detail"))
+
+    def on_sat_pass_soon(self, name: str, minutes: int, max_el: float, direction: str):
+        self.alerts.add("🛰", tr("alerts.sat.pass", name=name, n=minutes, el=f"{max_el:.0f}",
+                                 dir=direction), "#4FC3F7", tr("alert.sat_pass"))
+        if getattr(self.cfg, "sat_zone_ping", True):
+            from modules.sound import play_sat_enter
+            threading.Thread(target=play_sat_enter, daemon=True).start()
+
+    def open_sat_dialog(self, parent=None):
+        """De v5-satellietbeheerder (TLE-bronnen, selectie, banen, footprints)."""
+        from modules.sat_dialog import SatelliteDialog
+        if self._sat_dlg is not None and self._sat_dlg.isVisible():
+            self._sat_dlg.raise_()
+            self._sat_dlg.activateWindow()
+            return
+        c, m = self.cfg, self.map
+        dlg = SatelliteDialog(c.sat_selected, c.sat_path, getattr(c, "sat_fp", []),
+                              getattr(c, "sat_back_h", 1), getattr(c, "sat_fwd_h", 2),
+                              filter_sel=getattr(c, "sat_filter_sel", False), cfg=c, parent=parent)
+
+        def on_selection(selected, path, fp, back_h, fwd_h):
+            c.sat_selected, c.sat_path, c.sat_fp = selected, path, fp
+            c.sat_back_h, c.sat_fwd_h = back_h, fwd_h
+            save_config(c)
+            m.set_satellite_selection(set(selected))
+            m.set_satellite_paths(set(path))
+            m.set_satellite_footprints(set(fp))
+            m.set_satellite_hours(back_h, fwd_h)
+            self.sats_changed.emit()
+
+        def on_hours(back_h, fwd_h):
+            c.sat_back_h, c.sat_fwd_h = back_h, fwd_h
+            m.set_satellite_hours(back_h, fwd_h)
+            save_config(c)
+
+        def load_tle_now():
+            tle = {}
+            for sats in dlg.tle_data.values():
+                for row in sats:
+                    if len(row) == 3:
+                        tle[row[0]] = (row[1], row[2])
+            if tle:
+                m.update_tle(tle)
+                self.sats_changed.emit()
+
+        dlg.selection_changed.connect(on_selection)
+        dlg.hours_changed.connect(on_hours)
+        dlg.live_pos_changed.connect(m.set_satellite_selection)
+        dlg.live_path_changed.connect(m.set_satellite_paths)
+        dlg.live_fp_changed.connect(m.set_satellite_footprints)
+        dlg.accepted.connect(load_tle_now)
+        dlg.tle_updated.connect(load_tle_now)
+        QTimer.singleShot(200, load_tle_now)
+        dlg.setWindowFlag(Qt.WindowType.Window, True)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dlg.destroyed.connect(lambda *_: setattr(self, "_sat_dlg", None))
+        self._sat_dlg = dlg
+        dlg.show()

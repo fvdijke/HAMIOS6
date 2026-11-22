@@ -93,15 +93,25 @@ class HudWindow(QMainWindow):
         self.dock.select(start if start in VIEWS else "map")
 
     def _make_view(self, key: str) -> QWidget:
-        if self.core is not None and key == "map":
-            from .map_page import MapPage
-            return MapPage(self.core)
-        if self.core is not None and key == "bands":
-            from .bands_page import BandsPage
-            return BandsPage(self.core)
-        if self.core is not None and key == "console":
-            from .console_page import ConsolePage
-            return ConsolePage(self.core)
+        if self.core is not None:
+            if key == "map":
+                from .map_page import MapPage
+                return MapPage(self.core)
+            if key == "bands":
+                from .bands_page import BandsPage
+                return BandsPage(self.core)
+            if key == "console":
+                from .console_page import ConsolePage
+                return ConsolePage(self.core)
+            if key == "sats":
+                from .sats_page import SatsPage
+                return SatsPage(self.core)
+            if key == "listen":
+                from .listen_page import ListenPage
+                return ListenPage(self.core)
+            if key == "space":
+                from .space_page import SpacePage
+                return SpacePage(self.core)
         return create_view(key)
 
     # ── schermen ──────────────────────────────────────────────────────────────
@@ -166,8 +176,7 @@ class HudWindow(QMainWindow):
         top_w = r.width() - 2 * m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
         self.topbar.setGeometry(m, m, max(400, top_w), S.TOPBAR_H)
         self.catbar.move(r.width() - m - S.CATBAR_W, m)
-        self.dock.adjustSize()
-        dw = self.dock.sizeHint().width()
+        dw = self.dock.preferred_width()
         self.dock.setGeometry((r.width() - dw) // 2, r.height() - m - S.DOCK_H, dw, S.DOCK_H)
         top = m + S.TOPBAR_H + m
         bottom = r.height() - m - S.DOCK_H - m
