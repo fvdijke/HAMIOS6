@@ -80,6 +80,12 @@ class AppConfig:
     hud_view:           str   = "map"       # laatst gekozen scherm
     start_view:         str   = "map"       # scherm bij het opstarten (Instellingen → Layout)
     map_hover_info:     bool  = True        # kaart: info onder de muis (prefixen, locator, tooltips)
+    layer_profiles:     dict  = field(default_factory=dict)   # lagen per scherm (map / sats)
+    console_propmap:    bool  = False       # Console: propagatiekaart op de beam-kaart
+    console_drap:       bool  = False       # Console: HF-absorptie (D-RAP) op de beam-kaart
+    layer_profile_active: str = "map"
+    map_panels:         dict  = field(default_factory=dict)   # Kaart: welke panelen zichtbaar
+    sats_panels:        dict  = field(default_factory=dict)   # Sats: welke panelen zichtbaar
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view

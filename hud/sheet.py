@@ -25,11 +25,13 @@ from .glass import GlassPanel, IconButton, caps_label, icon
 SHEET_QSS = EMBED_QSS + (
     "QPushButton:default { background: %(accent)s; color: %(ink)s; border-color: %(accent)s;"
     " font-weight: 600; }"
+    "QPushButton#danger { color: #ffffff; background: %(danger)s; border: none; font-weight: 600; }"
+    "QPushButton#danger:hover { background: %(danger_h)s; }"
     "QTreeView::item { padding: 2px 0; }"
     "QTreeView::item:selected { background: rgba(255,154,31,0.18); color: %(text)s; }"
     "QFrame[frameShape=\"4\"], QFrame[frameShape=\"5\"] { border: none;"
     " background: rgba(255,255,255,0.10); max-height: 1px; max-width: 16777215px; }"
-) % {"accent": S.ACCENT, "ink": S.ACCENT_INK, "text": S.TEXT}
+) % {"accent": S.ACCENT, "ink": S.ACCENT_INK, "text": S.TEXT, "danger": S.DANGER, "danger_h": S.DANGER_HOVER}
 
 _PANEL_FILL = QColor(10, 15, 22, 255)      # dicht: niets van het scherm erachter schemert door
 

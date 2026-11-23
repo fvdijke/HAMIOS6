@@ -181,6 +181,55 @@ def _segment(c: QPointF, r0: float, r1: float, a0: float, a1: float) -> QPainter
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+def _hud_sched_class():
+    """De v5-24-uursgrafiek met dezelfde kleuren en drempels als de radar en 'Banden nu'."""
+    from modules.panels5 import BandSchedWidget
+
+    class _HudBandSched(BandSchedWidget):
+        @staticmethod
+        def cell_color(pct):
+            q = QColor(S.LEVEL_COLORS[BM.level_for(pct)])
+            q.setAlpha(S.LEVEL_ALPHA[BM.level_for(pct)])
+            bg = QColor(9, 13, 19)                      # op een donkere ondergrond mengen (opaak tekenen)
+            a = q.alphaF()
+            return QColor(int(q.red() * a + bg.red() * (1 - a)), int(q.green() * a + bg.green() * (1 - a)),
+                          int(q.blue() * a + bg.blue() * (1 - a)))
+    return _HudBandSched
+
+
+def HudBandSched(cfg=None, parent=None):
+    return _hud_sched_class()(cfg=cfg, parent=parent)
+
+
+class _TimeAxis(QWidget):
+    """Tijd-as onder de kop 'Activiteit': begin · midden · nu van het gekozen venster."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.start = self.mid = self.end = ""
+        self.setFixedHeight(16)
+
+    def set_window(self, minutes: int, now):
+        start = now - _dt.timedelta(minutes=minutes)
+        mid = now - _dt.timedelta(minutes=minutes / 2)
+        fmt = "%H:%M" if minutes <= 1440 else ("%d %b" if minutes <= 90 * 1440 else "%b %Y")
+        self.start, self.mid = start.strftime(fmt), mid.strftime(fmt)
+        self.end = t("bands.axis_now")
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setFont(S.mono_font(9))
+        p.setPen(QColor(S.MUTED))
+        w, h = self.width(), self.height()
+        p.drawText(QRectF(0, 0, w / 3, h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.start)
+        p.drawText(QRectF(w / 3, 0, w / 3, h), Qt.AlignmentFlag.AlignCenter, self.mid)
+        p.drawText(QRectF(2 * w / 3, 0, w / 3, h), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.end)
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        for x in (1, w / 2, w - 1):
+            p.drawLine(QPointF(x, h - 3), QPointF(x, h))
+
+
 class Sparkline(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -466,6 +515,18 @@ class BandsPage(QWidget):
                 lb.setFixedWidth(cw)
             hdr.addWidget(lb, 0 if cw else 1)
         lv.addLayout(hdr)
+        axis = QHBoxLayout()                          # tijd-as van de kolom Activiteit
+        axis.setContentsMargins(12, 0, 12, 0)
+        axis.setSpacing(12)
+        self.time_axis = _TimeAxis()
+        for cw in _COLS:
+            if cw:
+                sp = QWidget()
+                sp.setFixedWidth(cw)
+                axis.addWidget(sp)
+            else:
+                axis.addWidget(self.time_axis, 1)
+        lv.addLayout(axis)
         line = QFrame()
         line.setFixedHeight(1)
         line.setStyleSheet("background: rgba(255,255,255,0.08);")
@@ -495,7 +556,7 @@ class BandsPage(QWidget):
         from modules.panels5 import BandSchedWidget
         from .dock import PanelButton
         from .embed import EmbedPanel
-        self.sched_w = BandSchedWidget(cfg=core.cfg)
+        self.sched_w = HudBandSched(cfg=core.cfg)
         if core.solar:
             self.sched_w.set_data(core.solar)
         core.data_mgr.solar_ready.connect(self.sched_w.set_data)
@@ -589,7 +650,9 @@ class BandsPage(QWidget):
         adv = self._core.advice
         top = adv.recs[0].band if adv and adv.recs else ""
         trends = adv.trends if adv else {}
-        act = self._core.spot_history.activity(now, int(getattr(self._core.cfg, "band_activity_min", 60) or 60))
+        win = int(getattr(self._core.cfg, "band_activity_min", 60) or 60)
+        act = self._core.spot_history.activity(now, win)
+        self.time_axis.set_window(win, now.astimezone(qth_tz(self._core.cfg)))
         cond = self._cond
         qth = self._qth_text()
         tz = qth_tz(self._core.cfg)

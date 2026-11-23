@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import datetime as _dt
 
-from PySide6.QtCore import Qt, QTimer, Signal, QRectF
+from PySide6.QtCore import Qt, QTimer, Signal, QRectF, QThread
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                QPushButton, QLineEdit, QFrame, QSizePolicy, QStackedWidget, QToolTip)
@@ -529,6 +529,72 @@ class _OutlookBars(QWidget):
 _BEAM_THREADS: set = set()                  # kaartthreads los van het widget (geen crash bij sluiten)
 
 
+class _BeamRender(QThread):
+    """Equirectangulair beeld → azimutaal-equidistant rond de QTH (v5-projectie)."""
+    done = Signal(object, float, float)
+
+    def __init__(self, img, lat, lon):
+        super().__init__()
+        self._img, self._lat, self._lon = img, lat, lon
+
+    def run(self):
+        from modules.azimuthal import render
+        self.done.emit(render(self._img, self._lat, self._lon, 720), self._lat, self._lon)
+
+
+class ConsoleLayers(GlassPanel):
+    """Lagen van de Console-kaart: propagatiekaart (met band) en HF-absorptie (D-RAP)."""
+    changed = Signal()
+
+    def __init__(self, core, parent=None):
+        from PySide6.QtWidgets import QCheckBox, QComboBox
+        from modules.propagation import BANDS
+        from modules.i18n import tr as _tr
+        super().__init__(parent)
+        self._core = core
+        from .map_page import _CHECK_QSS
+        self.setStyleSheet(_CHECK_QSS)                 # zelfde stijl als de andere Lagen-panelen
+        c = core.cfg
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 14, 16, 14)
+        v.setSpacing(6)
+        v.addWidget(caps_label(t("con.layers_title")))
+        row = QHBoxLayout()
+        self.prop = QCheckBox(_tr("ov.propmap"))
+        self.prop.setFont(S.ui_font(13))
+        self.prop.setChecked(bool(getattr(c, "console_propmap", False)))
+        self.band = QComboBox()
+        self.band.addItems([b for b, _ in BANDS])
+        self.band.setCurrentText(getattr(c, "propmap_band", "20m"))
+        row.addWidget(self.prop)
+        row.addWidget(self.band)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.drap = QCheckBox(_tr("ov.drap"))
+        self.drap.setFont(S.ui_font(13))
+        self.drap.setChecked(bool(getattr(c, "console_drap", False)))
+        v.addWidget(self.drap)
+        note = label(t("con.layers_note"), S.ui_font(11), S.MUTED)
+        note.setWordWrap(True)
+        v.addWidget(note)
+        self.prop.toggled.connect(lambda on: self._set("console_propmap", on))
+        self.drap.toggled.connect(lambda on: self._set("console_drap", on))
+        self.band.currentTextChanged.connect(self._band)
+        self.hide()
+
+    def _set(self, attr: str, on: bool):
+        c = self._core.cfg
+        setattr(c, attr, bool(on))
+        save_config(c)
+        if attr == "console_propmap" and on:
+            self._core.refresh_propmap(force=True)
+        self.changed.emit()
+
+    def _band(self, band: str):
+        self._core.set_propmap_band(band)
+        self.changed.emit()
+
+
 class BeamSectorView(QWidget):
     """Beam view zoals de mock-up: kompasroos met de richtingen die nu open zijn
     (gearceerd, uit de werkbare stations), een gestippelde lijn naar het doel en
@@ -563,14 +629,14 @@ class BeamSectorView(QWidget):
         self.dots = [(w.lat, w.lon, int(w.pct)) for w in items]
         self.update()
 
-    def set_qth(self, lat: float, lon: float, map_path: str):
-        """Achtergrondkaart (azimutaal-equidistant rond de QTH) in een thread maken."""
-        key = (round(lat, 2), round(lon, 2), map_path)
-        if key == (self.lat0, self.lon0, getattr(self, "_map_path", None)) or not map_path:
+    def set_source(self, lat: float, lon: float, img, key):
+        """Achtergrondkaart (azimutaal-equidistant rond de QTH) uit een
+        equirectangulair beeld (kaart + gekozen lagen) in een thread maken."""
+        self.lat0, self.lon0 = round(float(lat), 2), round(float(lon), 2)
+        if key == getattr(self, "_src_key", None) or img is None or img.isNull():
             return
-        self.lat0, self.lon0, self._map_path = key
-        from modules.azimuthal import _RenderThread
-        th = _RenderThread(map_path, float(lat), float(lon))
+        self._src_key = key
+        th = _BeamRender(img, float(lat), float(lon))
         th.done.connect(self._on_map)
         _BEAM_THREADS.add(th)
         th.finished.connect(lambda t=th: (_BEAM_THREADS.discard(t), t.deleteLater()))
@@ -935,13 +1001,22 @@ class ConsolePage(QWidget):
         self._timer.timeout.connect(self.recalc)
         self._timer.start(2 * 60_000)
 
+        self.layers_popup = ConsoleLayers(core, self)
+        self.layers_popup.changed.connect(lambda: QTimer.singleShot(200, self, self._update_beam_map))
+        self.btn_layers = PanelButton("layers", t("dock.layers"))
+        self.btn_layers.toggled.connect(self._toggle_layers)
+        # nieuwe propagatiekaart / D-RAP binnen → beam-kaart bijwerken
+        core.data_mgr.drap_ready.connect(lambda _d: QTimer.singleShot(1500, self, self._update_beam_map))
+        self._beam_timer2 = QTimer(self)
+        self._beam_timer2.timeout.connect(self._update_beam_map)
+        self._beam_timer2.start(20_000)                 # propagatiekaart wordt in een thread berekend
         self.btn_log = PanelButton("console", t("con.cat_log"), checkable=False)
         self.btn_log.clicked.connect(self._open_log)
         self._log_win = None
         QTimer.singleShot(0, self, self.recalc)
 
     def dock_buttons(self):
-        return [self.btn_log]
+        return [self.btn_layers, self.btn_log]
 
     def recalc(self):
         from modules import cty
@@ -963,7 +1038,7 @@ class ConsolePage(QWidget):
                 e = cty.lookup(w.call)
                 w.entity = e.name if e else ""
         self.sector.set_items(many)
-        self.sector.set_qth(c.qth_lat, c.qth_lon, self._beam_map_path())
+        self._update_beam_map()
         loc = (getattr(c, "qth_locator", "") or "").strip().upper()[:6]
         if self.sector.qth != loc:
             self.sector.qth = loc
@@ -977,6 +1052,46 @@ class ConsolePage(QWidget):
         self._target_az = float(w.bearing)
         self.sector.set_target(self._target_az)
         self._update_beam_info()
+
+    def _update_beam_map(self):
+        """Basiskaart (HUD-stijl) + gekozen lagen → bron voor de beam-kaart."""
+        from PySide6.QtGui import QImage
+        c = self._core.cfg
+        path = self._beam_map_path()
+        if not path:
+            return
+        m = self._core.map
+        overlays = []
+        if getattr(c, "console_propmap", False) and getattr(m._propmap, "_image", None) is not None:
+            overlays.append(m._propmap._image)
+        if getattr(c, "console_drap", False) and getattr(m._drap, "_image", None) is not None:
+            overlays.append(m._drap._image)
+        key = (path, round(c.qth_lat, 2), round(c.qth_lon, 2), tuple(o.cacheKey() for o in overlays))
+        if key == getattr(self.sector, "_src_key", None):
+            return
+        base = QImage(path)
+        if base.isNull():
+            return
+        base = base.scaled(2048, 1024, Qt.AspectRatioMode.IgnoreAspectRatio,
+                           Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
+        if overlays:
+            p = QPainter(base)
+            for o in overlays:
+                p.drawImage(QRectF(0, 0, base.width(), base.height()), o)
+            p.end()
+        self.sector.set_source(c.qth_lat, c.qth_lon, base, key)
+
+    def _toggle_layers(self, on: bool):
+        self.layers_popup.setVisible(on)
+        if on:
+            self._place_layers()
+            self.layers_popup.raise_()
+
+    def _place_layers(self):
+        lp = self.layers_popup
+        lp.adjustSize()
+        lw, lh = max(300, lp.sizeHint().width()), lp.sizeHint().height()
+        lp.setGeometry((self.width() - lw) // 2, self.height() - lh, lw, lh)
 
     def _beam_map_path(self) -> str:
         """Kaart in de HUD-kaartstijl (gecachet), anders de gewone wereldkaart."""

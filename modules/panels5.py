@@ -740,6 +740,17 @@ class StormFcWidget(QWidget):
 class BandSchedWidget(QWidget):
     """24u band-openings heatmap — v4 stijl met propagatieberekening per uur."""
 
+    @staticmethod
+    def cell_color(pct: float) -> QColor:
+        """Kleur van een vakje (HAMIOS 6 overschrijft dit met de HUD-kleuren)."""
+        if pct >= 60:
+            return QColor("#2E7D32")
+        if pct >= 30:
+            return QColor("#F9A825")
+        if pct >= 1:
+            return QColor("#B71C1C")
+        return QColor("#1A1C1F")
+
     def __init__(self, cfg=None, parent=None):
         super().__init__(parent)
         self._cfg  = cfg
@@ -848,10 +859,7 @@ class BandSchedWidget(QWidget):
             p.drawText(0, cy, PL - 3, cell_h, Qt.AlignRight | Qt.AlignVCenter, bname)
             for h in range(N_H):
                 pct = self._grid[bi][h]
-                if   pct >= 60: fill = QColor("#2E7D32")
-                elif pct >= 30: fill = QColor("#F9A825")
-                elif pct >= 1:  fill = QColor("#B71C1C")
-                else:           fill = QColor("#1A1C1F")
+                fill = self.cell_color(pct)
                 p.fillRect(PL + h * cell_w, cy, cell_w - 1, cell_h - 1, fill)
 
         # MUF/LUF-curve op dezelfde uuras

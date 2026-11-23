@@ -362,3 +362,41 @@ class _Bar(QWidget):
             g.setColorAt(1.0, QColor(255, 154, 31, 0))
             p.setBrush(g)
             p.drawRoundedRect(QRectF(max(0, x - 60), 0, 120, self.height()), 2, 2)
+
+
+class ScaledSplashHost(QWidget):
+    """Toont het opstartscherm verkleind (1/schaal), zodat het in de EXE precies over
+    het uitpak-plaatje van de bootloader valt (dat in fysieke pixels wordt getoond):
+    zo lijkt het één opstartscherm in plaats van twee."""
+
+    def __init__(self, splash: "SplashScreen", scale: float):
+        import math
+        from PySide6.QtGui import QPainter as _QP
+        from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QVBoxLayout as _V
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.SplashScreen)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        w, h = math.ceil(splash.width() * scale), math.ceil(splash.height() * scale)
+        self.setFixedSize(w, h)
+        view = QGraphicsView(self)
+        view.setStyleSheet("background: transparent; border: none;")
+        view.setFrameShape(QGraphicsView.Shape.NoFrame)
+        view.viewport().setAutoFillBackground(False)
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        view.setRenderHints(_QP.RenderHint.Antialiasing | _QP.RenderHint.SmoothPixmapTransform
+                            | _QP.RenderHint.TextAntialiasing)
+        scene = QGraphicsScene(view)
+        view.setScene(scene)
+        splash.setWindowFlags(Qt.WindowType.Widget)
+        self.proxy = scene.addWidget(splash)
+        view.setSceneRect(0, 0, splash.width(), splash.height())
+        from PySide6.QtGui import QTransform
+        view.setTransform(QTransform.fromScale(scale, scale))
+        lay = _V(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(view)
+        self.splash = splash
+        splash.finished.connect(self.close)
+        scr = self.screen().availableGeometry() if self.screen() else None
+        if scr is not None:
+            self.move(scr.center().x() - w // 2, scr.center().y() - h // 2)

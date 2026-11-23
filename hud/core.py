@@ -253,6 +253,34 @@ class Core(QObject):
         m.set_style(self.current_map_style())
         self.refresh_propmap()
 
+    # Kaart en Sats delen één kaart, maar elk scherm heeft zijn eigen lagen
+    LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
+                   "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
+                   "lightning_overlay_visible", "show_propmap")
+
+    def use_layer_profile(self, name: str):
+        """Lagen van scherm `name` op de kaart zetten; die van het vorige scherm bewaren."""
+        c = self.cfg
+        cur = getattr(c, "layer_profile_active", "map") or "map"
+        profs = dict(getattr(c, "layer_profiles", {}) or {})
+        profs[cur] = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
+        if name == cur:
+            c.layer_profiles = profs
+            return
+        target = profs.get(name)
+        if target is None:                          # eerste keer: kopie, Sats met satellieten aan
+            target = dict(profs[cur])
+            if name == "sats":
+                target["sat_visible"] = True
+        for a in self.LAYER_ATTRS:
+            want = bool(target.get(a, getattr(c, a, False)))
+            if bool(getattr(c, a, False)) != want:
+                self.set_layer(a, want)
+        profs[name] = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
+        c.layer_profiles = profs
+        c.layer_profile_active = name
+        save_config(c)
+
     def set_layer(self, attr: str, on: bool):
         """Eén kaartlaag aan/uit (lagen-menu); bewaart de keuze."""
         c, m = self.cfg, self.map
@@ -294,7 +322,7 @@ class Core(QObject):
 
     def refresh_propmap(self, force: bool = False):
         c = self.cfg
-        if not getattr(c, "show_propmap", False):
+        if not (getattr(c, "show_propmap", False) or getattr(c, "console_propmap", False)):
             self._propmap_sig = None
             return
         from modules.panels5 import _station_snr

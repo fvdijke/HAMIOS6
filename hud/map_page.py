@@ -481,7 +481,7 @@ class SidePanel(GlassPanel):
     def __init__(self, core, parent=None):
         super().__init__(parent)
         self._core = core
-        self.setFixedWidth(S.CATBAR_W)
+        self.setFixedWidth(S.SIDE_W)
         v = QVBoxLayout(self)
         v.setContentsMargins(8, 8, 8, 8)
         v.setSpacing(6)
@@ -619,9 +619,13 @@ _CHECK_QSS = (f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transpar
 
 
 class LayersPopup(GlassPanel):
-    def __init__(self, core, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 252), stroke=QColor(255, 255, 255, 30))
+    """Kaartstijl, kaartlagen en (per scherm) welke panelen zichtbaar zijn.
+    panels: [(sleutel, label, get() -> bool, set(bool))]"""
+
+    def __init__(self, core, parent=None, panels: list | None = None):
+        super().__init__(parent)                        # glas, net als de andere panelen
         self._core = core
+        self._panels = panels or []
         self.setStyleSheet(_CHECK_QSS)
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 14, 16, 14)
@@ -668,6 +672,20 @@ class LayersPopup(GlassPanel):
         row.addWidget(self.band)
         row.addStretch(1)
         v.addLayout(row)
+        self.panel_checks: dict[str, QCheckBox] = {}
+        if self._panels:
+            v.addSpacing(6)
+            v.addWidget(caps_label(t("layers.panels")))
+            pg = QGridLayout()
+            pg.setHorizontalSpacing(14)
+            pg.setVerticalSpacing(2)
+            for i, (key, text, _get, setter) in enumerate(self._panels):
+                cb = QCheckBox(text)
+                cb.setFont(S.ui_font(13))
+                cb.toggled.connect(lambda on, f=setter: f(on))
+                pg.addWidget(cb, i // 2, i % 2)
+                self.panel_checks[key] = cb
+            v.addLayout(pg)
 
         self.style_group.buttonClicked.connect(self._style_clicked)
         self.follow.toggled.connect(self._follow_toggled)
@@ -688,6 +706,16 @@ class LayersPopup(GlassPanel):
             cb.blockSignals(True)
             cb.setChecked(bool(getattr(c, attr, False)))
             cb.blockSignals(False)
+        for key, _text, getter, _set in self._panels:
+            cb = self.panel_checks.get(key)
+            if cb is not None:
+                try:
+                    on = bool(getter())
+                except AttributeError:               # knop van het scherm bestaat nog niet
+                    continue
+                cb.blockSignals(True)
+                cb.setChecked(on)
+                cb.blockSignals(False)
         self.prop.blockSignals(True)
         self.prop.setChecked(bool(getattr(c, "show_propmap", False)))
         self.prop.blockSignals(False)
@@ -733,17 +761,30 @@ class MapPage(QWidget):
         self.brief = BriefingCard(core, self)
         self.side = SidePanel(core, self)
         self.side.size_changed.connect(lambda: QTimer.singleShot(0, self, self.update_layout))
-        self.layers = LayersPopup(core, self)
+        mp = dict(getattr(core.cfg, "map_panels", {}) or {})
+        for key, card in (("space", self.space), ("lightning", self.lightning), ("nextpass", self.nextpass)):
+            card.setVisible(mp.get(key, True))
+        self.layers = LayersPopup(core, self, panels=[
+            ("brief", t("dock.briefing"), lambda: self.btn_brief.isChecked(), lambda on: self.btn_brief.setChecked(on)),
+            ("space", t("panel.space"), lambda: not self.space.isHidden(), lambda on: self._show_card("space", on)),
+            ("lightning", t("panel.lightning"), lambda: not self.lightning.isHidden(),
+             lambda on: self._show_card("lightning", on)),
+            ("nextpass", t("panel.nextpass"), lambda: not self.nextpass.isHidden(),
+             lambda on: self._show_card("nextpass", on)),
+            ("side", t("dock.sidepanel"), lambda: self.btn_side.isChecked(), lambda on: self.btn_side.setChecked(on)),
+        ])
         self.layers.hide()
 
         self.btn_layers = PanelButton("layers", t("dock.layers"))
         self.btn_layers.toggled.connect(self._toggle_layers)
         self.btn_brief = PanelButton("brief", t("dock.briefing"))
-        self.btn_brief.setChecked(True)
-        self.btn_brief.toggled.connect(lambda on: (self.brief.setVisible(on), self.update_layout()))
+        self.btn_brief.setChecked(mp.get("brief", True))
+        self.brief.setVisible(mp.get("brief", True))
+        self.btn_brief.toggled.connect(lambda on: self._show_card("brief", on))
         self.btn_side = PanelButton("panel", t("dock.sidepanel"))
-        self.btn_side.setChecked(True)
-        self.btn_side.toggled.connect(lambda on: (self.side.setVisible(on), self.update_layout()))
+        self.btn_side.setChecked(mp.get("side", True))
+        self.side.setVisible(mp.get("side", True))
+        self.btn_side.toggled.connect(lambda on: self._show_card("side", on))
 
     def dock_buttons(self) -> list[QWidget]:
         return [self.btn_layers, self.btn_brief, self.btn_side]
@@ -753,6 +794,20 @@ class MapPage(QWidget):
             self._lift_layers()
             self.layers.sync()
         self.layers.setVisible(on)
+        self.update_layout()
+
+    def _show_card(self, key: str, on: bool):
+        """Paneel van de Kaart aan/uit (Lagen-paneel of dockknop), en bewaren."""
+        from modules.config import save_config
+        w = {"brief": self.brief, "space": self.space, "lightning": self.lightning,
+             "nextpass": self.nextpass, "side": self.side}[key]
+        w.setVisible(on)
+        c = self._core.cfg
+        mp = dict(getattr(c, "map_panels", {}) or {})
+        mp[key] = bool(on)
+        c.map_panels = mp
+        save_config(c)
+        self.layers.sync()
         self.update_layout()
 
     def _lift_layers(self):
@@ -776,6 +831,8 @@ class MapPage(QWidget):
 
     def showEvent(self, ev):
         super().showEvent(ev)
+        self._core.use_layer_profile("map")      # eigen lagen van de Kaart
+        self.layers.sync()
         if self.btn_layers.isChecked():          # terug op de Kaart: Lagen weer tonen
             self.layers.show()
         self.update_layout()
@@ -787,8 +844,8 @@ class MapPage(QWidget):
 
     def update_layout(self):
         w, h, g = self.width(), self.height(), S.GAP
-        side_w = S.CATBAR_W if self.side.isVisible() else 0
-        self.side.setGeometry(w - S.CATBAR_W, 0, S.CATBAR_W, self.side.preferred_height(h))
+        side_w = S.SIDE_W if self.side.isVisible() else 0
+        self.side.setGeometry(w - S.SIDE_W, 0, S.SIDE_W, self.side.preferred_height(h))
         # Briefing linksboven, de overige kaarten in een rij eronder (even breed)
         right = w - (side_w + g if side_w else 0)
         bw = max(560, min(820, right))
@@ -800,9 +857,10 @@ class MapPage(QWidget):
         cw = 260                                        # oorspronkelijke breedte van de kaarten
         for card in cards:
             card.adjustSize()
-        ch = max(c.sizeHint().height() for c in cards)
+        shown = [c for c in cards if not c.isHidden()]
+        ch = max([c.sizeHint().height() for c in shown] or [0])
         x = 0
-        for card in cards:                              # rij onder de Briefing; past het niet, dan een nieuwe rij
+        for card in shown:                              # rij onder de Briefing; past het niet, dan een nieuwe rij
             if x and x + cw > bw:
                 x, y = 0, y + ch + 12
             card.setGeometry(x, y, cw, ch)

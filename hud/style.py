@@ -45,6 +45,7 @@ RADIUS       = 16     # glaspanelen
 RADIUS_SMALL = 10     # knoppen, velden
 TOPBAR_H     = 56
 CATBAR_W     = 364
+SIDE_W       = 430     # zijpaneel van de Kaart (iets breder dan de CAT-balk)
 DOCK_H       = 72
 SETTINGS_MAX_W = 1240   # instellingen: niet over de hele schermbreedte
 SPACE_MAX_W  = 1480     # Space-scherm: compact in de breedte

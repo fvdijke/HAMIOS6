@@ -64,7 +64,7 @@ class CatBar(GlassPanel):
         self.rotor.setToolTip(t("cat.rotator"))
         lay.addWidget(self.rotor)
 
-        self.console_btn = IconButton(icon("expand"), t("cat.open_console"), size=34, accent=True)
+        self.console_btn = IconButton(icon("console"), t("cat.open_console"), size=34, accent=True)
         self.console_btn.clicked.connect(self.open_console)
         lay.addWidget(self.console_btn)
 

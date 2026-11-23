@@ -151,8 +151,11 @@ class HudWindow(QMainWindow):
             self.dock.overview.hide()
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
         self.topbar.alerts_requested.connect(self._on_alerts)
-        self.topbar.settings_requested.connect(self._open_menu)
-        self.topbar.exit_requested.connect(self.close)
+        from .topbar import WinControls
+        self.winctl = WinControls(root)
+        self.winctl.settings_requested.connect(self._open_menu)
+        self.winctl.fullscreen_requested.connect(self.toggle_fullscreen)
+        self.winctl.exit_requested.connect(self.confirm_exit)
 
         self.settings = self.alerts_popup = None
         from .help_page import HelpScreen
@@ -179,6 +182,7 @@ class HudWindow(QMainWindow):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, activated=lambda k=key: self.dock.select(k))
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.topbar.focus_search)
         QShortcut(QKeySequence("F1"), self, activated=self.open_help)
+        QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
 
         self.current = ""
         start = getattr(cfg, "start_view", "map") or "map"      # opstarten: standaard de Kaart
@@ -270,6 +274,39 @@ class HudWindow(QMainWindow):
             self._layout()
 
     # ── menu achter het tandwiel ──────────────────────────────────────────────
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showMaximized()
+        else:
+            self.showFullScreen()
+
+    def confirm_exit(self):
+        """Rode knop: eerst vragen (HUD-sheet), dan pas afsluiten."""
+        from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
+        from .glass import label
+        from .sheet import open_sheet
+        from .strings import t
+        dlg = QDialog()
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(6, 6, 6, 6)
+        v.setSpacing(16)
+        msg = label(t("exit.question"), S.ui_font(15), S.TEXT)
+        msg.setWordWrap(True)
+        v.addWidget(msg)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        no = QPushButton(t("exit.no"))
+        no.clicked.connect(dlg.reject)
+        yes = QPushButton(t("exit.yes"))
+        yes.setObjectName("danger")                    # rood (stijl staat in de sheet)
+        yes.setDefault(True)
+        yes.clicked.connect(dlg.accept)
+        row.addWidget(no)
+        row.addWidget(yes)
+        v.addLayout(row)
+        dlg.accepted.connect(self.close)
+        open_sheet(self, dlg, t("exit.title"), size=(440, 200))
+
     def _open_menu(self):
         from PySide6.QtCore import QPoint
         from PySide6.QtWidgets import QMenu
@@ -288,7 +325,7 @@ class HudWindow(QMainWindow):
         m.addSeparator()
         m.addAction(t("menu.fullscreen"),
                     lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen())
-        g = self.topbar.gear
+        g = self.winctl.gear
         m.exec(g.mapToGlobal(QPoint(g.width() - m.sizeHint().width(), g.height() + 6)))
 
     def _open_sheet(self, sheet, *args):
@@ -400,10 +437,13 @@ class HudWindow(QMainWindow):
             self.map.setGeometry(r)
         self.backdrop.setGeometry(r)
         cat_visible = not self.catbar.isHidden() or not self.cat_pill.isHidden()
-        top_w = r.width() - 2 * m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
+        wc = self.winctl.width()
+        self.winctl.move(r.width() - m - wc, m)                     # helemaal rechts
+        right_edge = r.width() - m - wc - S.GAP                     # CAT-balk links daarvan
+        top_w = right_edge - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
         self.topbar.setGeometry(m, m, max(400, top_w), S.TOPBAR_H)
-        self.catbar.move(r.width() - m - S.CATBAR_W, m)
-        self.cat_pill.setGeometry(r.width() - m - S.CATBAR_W, m, S.CATBAR_W, S.TOPBAR_H)
+        self.catbar.move(right_edge - S.CATBAR_W, m)
+        self.cat_pill.setGeometry(right_edge - S.CATBAR_W, m, S.CATBAR_W, S.TOPBAR_H)
         dw = self.dock.preferred_width()
         self.dock.setGeometry((r.width() - dw) // 2, r.height() - m - S.DOCK_H, dw, S.DOCK_H)
         top = m + S.TOPBAR_H + m
@@ -424,13 +464,14 @@ class HudWindow(QMainWindow):
             op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
-            right = r.width() - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
+            right = right_edge - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
             self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
-        mp = self.views.get("map")
-        layers = getattr(mp, "layers", None)
-        if layers is not None and layers.parentWidget() is not self._root:
-            layers = None                                # nog in de kaartpagina
-        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.dock, self.overview_popup, layers,
+        layers = None
+        for vk in ("map", "sats"):                       # Lagen-paneel van het huidige scherm bovenop
+            lp = getattr(self.views.get(vk), "layers", None)
+            if lp is not None and lp.parentWidget() is self._root and not lp.isHidden():
+                layers = lp
+        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.winctl, self.dock, self.overview_popup, layers,
                   self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()

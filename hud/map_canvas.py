@@ -53,9 +53,24 @@ class StyledMapView(_mv.MapView):
         super().__init__(parent)
         self.viewport().installEventFilter(self)
 
+    # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
+    def fitInView(self, rect, mode=None):
+        """v5 past de kaart in (2:1, lege band op een breed scherm); de HUD vult het
+        venster: de kaart is achtergrond van elk scherm. Aan de randen valt een
+        klein stukje weg."""
+        from PySide6.QtCore import QRectF
+        if QRectF(rect) == QRectF(0, 0, _mv.MAP_W, _mv.MAP_H):
+            mode = Qt.AspectRatioMode.KeepAspectRatioByExpanding
+        super().fitInView(rect, mode if mode is not None else Qt.AspectRatioMode.KeepAspectRatio)
+
+    def _fit_scale(self) -> float:
+        vw = self.viewport().width() or 1
+        vh = self.viewport().height() or 1
+        return max(vw / _mv.MAP_W, vh / _mv.MAP_H)
+
     # ── muis-over-info (Instellingen → Kaart) ─────────────────────────────────
     def set_hover_info(self, on: bool):
-        """Aan: landprefixen, locator onder de muis en tooltips (zon, maan, spots)."""
+        """Aan: locator (laag Maidenhead) en landprefix (laag Callsign) onder de muis."""
         self._hover_info = bool(on)
         if not on:
             self._clear_hover()
@@ -67,8 +82,10 @@ class StyledMapView(_mv.MapView):
 
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
-        if obj is self.viewport() and ev.type() == QEvent.Type.ToolTip and not self._hover_info:
-            return True                                    # tooltips op de kaart uit
+        if obj is self.viewport() and ev.type() == QEvent.Type.ToolTip:
+            # Geen losse tooltips op de kaart (zon, maan, spots, paden): alleen de
+            # locator- en landprefix-info, en die alleen als die laag aan staat
+            return True
         return super().eventFilter(obj, ev)
 
     @property

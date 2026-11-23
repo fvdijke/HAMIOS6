@@ -94,6 +94,21 @@ def close_boot_splash():
         pass
 
 
+def _boot_matched_host(app, splash):
+    """In de EXE staat het uitpak-plaatje in fysieke pixels op het scherm. Bij een
+    schermschaal ≠ 100 % het opstartscherm even groot tonen, zodat beide exact
+    samenvallen en het als één scherm overloopt. Als script: gewoon het scherm."""
+    try:
+        import pyi_splash  # noqa: F401  (alleen aanwezig in de EXE met Splash)
+    except Exception:
+        return None
+    dpr = app.primaryScreen().devicePixelRatio() if app.primaryScreen() else 1.0
+    if abs(dpr - 1.0) < 0.01:
+        return None
+    from hud.splash import ScaledSplashHost
+    return ScaledSplashHost(splash, 1.0 / dpr)
+
+
 def boot_text(text: str):
     try:
         import pyi_splash
@@ -151,7 +166,8 @@ def main() -> int:
     if getattr(cfg, "show_splash", True):
         from hud.splash import SplashScreen
         splash = SplashScreen(cfg)
-        splash.show()
+        host = _boot_matched_host(app, splash)       # EXE: precies over het uitpak-plaatje
+        (host or splash).show()
         app.processEvents()
     close_boot_splash()
     cat = CatController(cfg)

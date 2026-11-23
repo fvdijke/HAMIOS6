@@ -58,13 +58,14 @@ a = Analysis(
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 # Opstartplaatje van de bootloader: zichtbaar terwijl de EXE uitpakt (anders
-# ziet de gebruiker een paar seconden niets). HAMIOS6.py sluit het zodra het
+# ziet de gebruiker een paar seconden niets). Het is een kopie van het HAMIOS-
+# opstartscherm (zelfde maat en opmaak), zodat het als één scherm overloopt. HAMIOS6.py sluit het zodra het
 # eigen opstartscherm er staat. De tekstregel toont wat er geladen wordt.
 splash = Splash(
     'splash_boot.png',
     binaries=a.binaries,
     datas=a.datas,
-    text_pos=(172, 196),
+    text_pos=(500, 100),                 # onder 'STARTING UP', waar daarna de stappen komen
     text_size=10,
     text_color='#8b98a5',
     minify_script=True,

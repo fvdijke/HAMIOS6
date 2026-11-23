@@ -63,9 +63,19 @@ class SatsPage(QWidget):
 
         self.btn_manage = PanelButton("sats", t("sats.manage_short"), checkable=False)
         self.btn_manage.clicked.connect(lambda: core.open_sat_dialog(self.window()))
-        self.btn_layer = PanelButton("layers", t("sats.on_map"))
-        self.btn_layer.setChecked(bool(getattr(cfg, "sat_visible", False)))
-        self.btn_layer.toggled.connect(lambda on: core.set_layer("sat_visible", on))
+        sp = dict(getattr(cfg, "sats_panels", {}) or {})
+        self.passes.setVisible(sp.get("passes", True))
+        self.doppler.setVisible(sp.get("doppler", True))
+        from .map_page import LayersPopup
+        self.layers = LayersPopup(core, self, panels=[         # eigen lagen, los van de Kaart
+            ("passes", t("sats.passes_short"), lambda: not self.passes.isHidden(),
+             lambda on: self._show_panel("passes", on)),
+            ("doppler", t("sats.doppler_short"), lambda: not self.doppler.isHidden(),
+             lambda on: self._show_panel("doppler", on)),
+        ])
+        self.layers.hide()
+        self.btn_layer = PanelButton("layers", t("dock.layers"))
+        self.btn_layer.toggled.connect(self._toggle_layers)
 
         core.sats_changed.connect(self._refresh)
         self._refresh()
@@ -83,10 +93,49 @@ class SatsPage(QWidget):
 
     def showEvent(self, ev):
         super().showEvent(ev)
-        # Op het Sats-scherm wil je de satellieten zien
-        if not getattr(self._core.cfg, "sat_visible", False):
-            self.btn_layer.setChecked(True)
+        self._core.use_layer_profile("sats")         # eigen lagen (standaard met satellieten)
+        self.layers.sync()
+        if self.btn_layer.isChecked():
+            self.layers.show()
+        self._place_layers()
         QTimer.singleShot(0, self, self._refresh)
+
+    def hideEvent(self, ev):
+        super().hideEvent(ev)
+        if self.layers.parentWidget() is not self:
+            self.layers.hide()
+
+    def _toggle_layers(self, on: bool):
+        win = self.window()
+        host = win.centralWidget() if hasattr(win, "centralWidget") and win.centralWidget() else None
+        if host is not None and self.layers.parentWidget() is not host:
+            self.layers.setParent(host)                # bovenop alles, zoals bij de Kaart
+        if on:
+            self.layers.sync()
+        self.layers.setVisible(on)
+        self._place_layers()
+
+    def _place_layers(self):
+        from PySide6.QtCore import QPoint
+        lay = self.layers
+        lay.adjustSize()
+        lw, lh = lay.sizeHint().width(), lay.sizeHint().height()
+        pos = QPoint((self.width() - lw) // 2, self.height() - lh)
+        host = lay.parentWidget()
+        if host is not None and host is not self:
+            pos = self.mapTo(host, pos)
+        lay.setGeometry(pos.x(), pos.y(), lw, lh)
+        lay.raise_()
+
+    def _show_panel(self, key: str, on: bool):
+        from modules.config import save_config
+        (self.passes if key == "passes" else self.doppler).setVisible(on)
+        c = self._core.cfg
+        sp = dict(getattr(c, "sats_panels", {}) or {})
+        sp[key] = bool(on)
+        c.sats_panels = sp
+        save_config(c)
+        self._fit(force=True)
 
     def _refresh(self):
         sel = list(getattr(self._core.cfg, "sat_selected", []) or [])
@@ -119,7 +168,12 @@ class SatsPage(QWidget):
             return
         self.passes.setGeometry(0, 0, pw, ph)
         self.doppler.setGeometry(w - dw, 0, dw, dh)
-        region = QRegion(self.passes.geometry()).united(QRegion(self.doppler.geometry()))
+        region = QRegion()
+        for pnl in (self.passes, self.doppler):
+            if not pnl.isHidden():
+                region = region.united(QRegion(pnl.geometry()))
+        if region.isEmpty():
+            region = QRegion(0, 0, 1, 1)
         self.setMask(region)
         from .window import share_mask
         share_mask(self, region)

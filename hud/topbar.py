@@ -90,13 +90,6 @@ class TopBar(GlassPanel):
         self._next_refresh = -1.0
         self._tz_ready.connect(self._on_tz_ready)
 
-        self.gear = IconButton(icon("gear"), t("top.settings"))
-        self.gear.clicked.connect(self.settings_requested)
-        lay.addWidget(self.gear)
-
-        self.exit_btn = IconButton(icon("power"), t("top.exit"), danger=True)
-        self.exit_btn.clicked.connect(self.exit_requested)
-        lay.addWidget(self.exit_btn)
 
         self._tick()
         self._timer = QTimer(self)
@@ -178,3 +171,27 @@ class TopBar(GlassPanel):
         text = "\n".join(tip)
         self.clock.setToolTip(text)
         self.local_clock.setToolTip(text)
+
+
+class WinControls(GlassPanel):
+    """Helemaal rechts: Instellingen · Volledig scherm · Afsluiten (van links naar rechts)."""
+
+    settings_requested = Signal()
+    fullscreen_requested = Signal()
+    exit_requested = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(S.TOPBAR_H)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(9, 0, 9, 0)
+        lay.setSpacing(8)
+        self.gear = IconButton(icon("gear"), t("top.settings"))
+        self.gear.clicked.connect(self.settings_requested)
+        self.full = IconButton(icon("expand"), t("top.fullscreen"))
+        self.full.clicked.connect(self.fullscreen_requested)
+        self.exit_btn = IconButton(icon("power"), t("top.exit"), danger=True)
+        self.exit_btn.clicked.connect(self.exit_requested)
+        for b in (self.gear, self.full, self.exit_btn):
+            lay.addWidget(b)
+        self.setFixedWidth(9 + 3 * 38 + 2 * 8 + 9)
