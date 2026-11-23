@@ -82,6 +82,9 @@ class HudWindow(QMainWindow):
         self.topbar.settings_requested.connect(self._open_menu)
 
         self.settings = self.alerts_popup = None
+        from .help_page import HelpScreen
+        self.help = HelpScreen(root)
+        self.help.closed.connect(self._settings_closed)
         self._antenna_proc = None
         if core is not None:
             from .alerts_popup import AlertsPopup
@@ -94,10 +97,14 @@ class HudWindow(QMainWindow):
             core.alerts.changed.connect(lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
             self._on_map_style(core.map.style)
+            core.qth_changed.connect(self.topbar.set_qth)
+            self.topbar.set_qth(core.cfg.qth_lat, core.cfg.qth_lon)
+            core.data_mgr.next_refresh_changed.connect(self.topbar.set_next_refresh)
 
         for i, key in enumerate(VIEWS, start=1):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, activated=lambda k=key: self.dock.select(k))
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.topbar.focus_search)
+        QShortcut(QKeySequence("F1"), self, activated=self.open_help)
 
         self.current = ""
         start = getattr(cfg, "hud_view", "map")
@@ -188,36 +195,35 @@ class HudWindow(QMainWindow):
         g = self.topbar.gear
         m.exec(g.mapToGlobal(QPoint(g.width() - m.sizeHint().width(), g.height() + 6)))
 
+    def _open_sheet(self, sheet, *args):
+        """Instellingen of Help: vervaagde kaart erachter, dock weg."""
+        for other in (self.settings, self.help, self.alerts_popup):
+            if other is not None and other is not sheet:
+                other.hide()
+        if self.map is not None and self.map.isVisible():
+            self.backdrop.set_source(self.map.grab())
+        self.stack.hide()
+        if self.map is not None:
+            self.map.hide()
+        self.backdrop.show()
+        self.backdrop.set_mode("blur")
+        self.dock.hide()
+        sheet.open_sheet(*args)
+        self._layout()
+
     def open_settings(self):
         if self.settings is not None:
-            if self.alerts_popup is not None:
-                self.alerts_popup.hide()
-            # achter Instellingen: de vervaagde kaart, niet het huidige scherm
-            if self.map is not None and self.map.isVisible():
-                self.backdrop.set_source(self.map.grab())
-            self.stack.hide()
-            if self.map is not None:
-                self.map.hide()
-            self.backdrop.show()
-            self.backdrop.set_mode("blur")
-            self.dock.hide()
-            self.settings.open_sheet()
-            self._layout()
+            self._open_sheet(self.settings)
 
     def _settings_closed(self):
+        if any(s is not None and not s.isHidden() for s in (self.settings, self.help)):
+            return
         self.stack.show()
         self.dock.show()
         self.show_view(self.current or "map")
 
-    def open_help(self):
-        from modules.help_dialog import HelpDialog
-        dlg = getattr(self, "_help", None)
-        if dlg is None or not dlg.isVisible():
-            dlg = HelpDialog(self)
-            dlg.setWindowFlag(Qt.WindowType.Window, True)
-            self._help = dlg
-        dlg.show()
-        dlg.raise_()
+    def open_help(self, topic: str | None = None):
+        self._open_sheet(self.help, topic)
 
     def open_antenna_designer(self):
         """De HAM Antenna Designer (eigen programma, eigen venster), zoals in v5."""
@@ -306,13 +312,15 @@ class HudWindow(QMainWindow):
         top = m + S.TOPBAR_H + m
         bottom = r.height() - m - S.DOCK_H - m
         self.stack.setGeometry(QRect(m, top, r.width() - 2 * m, max(100, bottom - top)))
-        if self.settings is not None and not self.settings.isHidden():
-            self.settings.setGeometry(QRect(m, top, r.width() - 2 * m, r.height() - top - m))
+        for sheet in (self.settings, self.help):
+            if sheet is not None and not sheet.isHidden():
+                sheet.setGeometry(QRect(m, top, r.width() - 2 * m, r.height() - top - m))
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = r.width() - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
             self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
-        for w in (self.stack, self.topbar, self.catbar, self.dock, self.settings, self.alerts_popup):
+        for w in (self.stack, self.topbar, self.catbar, self.dock, self.settings, self.help,
+                  self.alerts_popup):
             if w is not None:
                 w.raise_()
 

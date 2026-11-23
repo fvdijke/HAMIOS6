@@ -1,0 +1,495 @@
+"""
+HAMIOS 6 — helpteksten.
+
+De nieuwe hoofdstukken over HAMIOS 6 (bediening, de zes schermen,
+instellingen, meldingen) staan hier in EN en NL. De v5-onderwerpen over data
+en het model (MUF, ionosondes, WSPR, Doppler, CAT …) kloppen nog en worden
+overgenomen uit modules/help_dialog.py; verwijzingen naar de oude bediening
+(tegels, 🪟 Panelen, 🗺 Overlays) worden daarbij omgezet. v5-onderwerpen die
+alleen over de oude bediening gaan vallen weg.
+
+topics(lang) → [(categorie, titel, html)]
+"""
+
+from __future__ import annotations
+
+_V6_EN = [
+    ("🚀 Getting started", "Welcome to HAMIOS 6", """
+<h3>Welcome to HAMIOS 6</h3>
+<p>HAMIOS 6 shows the same propagation, DX, satellite, lightning and CAT information as HAMIOS 5,
+in a new interface: the world map fills the window and everything else floats on top of it in glass
+panels. HAMIOS 6 runs <b>next to</b> HAMIOS 5 — it has its own folder and its own settings.</p>
+<h4>Finding your way</h4>
+<ul>
+<li><b>Dock</b> (bottom): switch between the six views — <b>Map, Bands, Console, Sats, Listen,
+  Space</b>. The buttons on the right of the dock belong to the view you are in.</li>
+<li><b>Top bar</b>: the verdict and one-line briefing, search (Ctrl K), the <b>bell</b> with alerts,
+  the clock (local time at your QTH and UTC; hover it for the next data refresh) and the <b>gear</b> (Settings, Help, HAM Antenna Designer, full screen).</li>
+<li><b>CAT bar</b> (top right): your radio on every view — frequency, band ‹ ›, rotator heading and a
+  button to the Console.</li>
+</ul>
+<h4>Keyboard</h4>
+<ul><li><b>Ctrl 1 … 6</b> — the six views</li><li><b>Ctrl K</b> — search</li>
+<li><b>Esc</b> — close Settings or Help</li></ul>
+"""),
+    ("🚀 Getting started", "First start and HAMIOS 5 settings", """
+<h3>First start and HAMIOS 5 settings</h3>
+<p>On the first start HAMIOS 6 looks for HAMIOS 5 next to its own folder (or in
+%LOCALAPPDATA%\\HAMIOS) and offers to copy your settings: station, CAT and rotator, alerts,
+watchlist, satellites, lightning, map layers and font sizes. HAMIOS 5 itself is only read, never
+changed. Window layouts and v5 profiles are not copied — they belong to the v5 tiles.</p>
+<p>HAMIOS 6 keeps a daily backup of its settings in <code>config/backup</code> (last 7 days).</p>
+"""),
+    ("🚀 Getting started", "Start screen and updates", """
+<h3>Start screen and updates</h3>
+<p>While HAMIOS 6 starts you see a greeting with your callsign and locator, and the start-up steps as
+they really happen: settings and world map, DXCC database, NOAA space weather, ionosondes, DX cluster
+and WSPR, radio (CAT) and satellites. The start screen closes by itself when everything is in, or
+after 20 seconds; a click or Enter skips it. Turn it off with <i>Show at start-up</i>.</p>
+<p>HAMIOS 6 checks for a newer version at start-up; a green label means an update is available.
+<i>Settings → About</i> has a <i>Check for updates</i> button.</p>
+"""),
+    ("🖥 The six views", "Map", """
+<h3>Map</h3>
+<p>The world map with all layers. Click the map to draw a great-circle path and open its forecast;
+drag to pan, scroll to zoom. Clicks between the panels go to the map.</p>
+<ul>
+<li><b>Briefing</b> (top): the verdict, events such as flares or sporadic-E, and the best
+  recommendations — band, mode and frequency, direction, chance and evidence. Click a recommendation:
+  the path is drawn and, with CAT, the radio tunes (<b>Tune</b>).</li>
+<li><b>Cards</b> (left): space weather, lightning/QRN and the next satellite pass.</li>
+<li><b>Side panel</b> (right): Spots, WSPR, My signal, Watchlist and Path.</li>
+<li><b>Dock buttons</b>: <b>Layers</b> (map style and every overlay), <b>Briefing</b> and
+  <b>Side panel</b> on/off.</li>
+</ul>
+<h4>Map styles</h4>
+<p>Classic (HAMIOS 5), Dark, Light, High contrast and Satellite are built in; Night lights and Relief
+are downloaded the first time you choose them (public domain, Wikimedia Commons). All styles show the
+same layers. With <i>Follow theme</i> the style follows the theme.</p>
+"""),
+    ("🖥 The six views", "Bands", """
+<h3>Bands</h3>
+<p><b>Band radar</b> (left): each ring is a band — 160 m inside, 10 m outside — and each slice an
+hour (UTC) of today. The colour is the chance from the central model: closed, fair, good or
+excellent. The band names are in the gap at the top; the hand is now; MUF and LUF in the centre.
+Hover a slice for band, hour and chance.</p>
+<p><b>Bands now</b> (right): status and trend per band, activity in the last hour from the DX cluster,
+number of spots, best direction, a frequency to try (click = tune, filter All/FT8/CW/SSB) and the model
+chance. Radar and list use the same measure as the briefing: the best of the chance above your QTH and
+the best path to a DX region.</p>
+<p>The cards show the verdict, the event to watch and the next band change.</p>
+<p>The dock buttons <b>Now</b>, <b>24 hours</b> and <b>Overview</b> switch the right-hand side: <i>24 hours</i> is the band schedule for the coming hours, <i>Overview</i> the propagation overview cards (see the topics further on).</p>
+"""),
+    ("🖥 The six views", "Console", """
+<h3>Console</h3>
+<p>The radio and what you can work with it now.</p>
+<ul>
+<li><b>Radio panel</b>: VFO, ±100 Hz and ±1 kHz, type a frequency (14.074 or 14074 ⏎), mode buttons and
+  band buttons. Each band remembers your last frequency.</li>
+<li><b>Workable now</b>: DX spots ranked by the chance of a QSO from your QTH, with country, frequency
+  and bearing. Click to select, double-click to tune.</li>
+<li><b>Beam view</b>: the azimuthal map centred on your QTH; with a rotator the antenna turns along.</li>
+<li><b>Selected station</b>: bearing, distance, chance now and for the next 6 hours; Tune, Turn rotator
+  and Add to watchlist.</li>
+<li><b>CAT log</b> (dock): the CAT terminal.</li>
+</ul>
+<p>CAT reads the frequency back from the radio; the mode you choose is remembered but not read back.</p>
+"""),
+    ("🖥 The six views", "Sats", """
+<h3>Sats</h3>
+<p>Satellites on the live map: positions, orbits and footprints. Left the passes of your tracked
+satellites for the next 24 hours (alert 5 minutes before a pass); right Doppler with the corrected
+down- and uplink, <b>Tune</b> and <b>Follow</b>. <b>Manage satellites</b> opens the satellite manager:
+TLE sources, selection, orbits and footprints.</p>
+"""),
+    ("🖥 The six views", "Listen", """
+<h3>Listen</h3>
+<p>Frequency lists to listen to, as tabs: <b>Broadcast (EiBi)</b>, <b>Numbers stations</b> and
+<b>Digital modes</b> — with search, filters and <i>active now</i>. Click a row to tune via CAT.
+A list is loaded when you open its tab.</p>
+"""),
+    ("🖥 The six views", "Space", """
+<h3>Space</h3>
+<p>Space weather and the ionosphere: solar and ionosphere values, the NOAA storm forecast with the
+27-day outlook, charts (Kp 48 h, Bz 24 h, X-ray 24 h, solar and band history), <i>Model vs reality</i>
+and the ionosondes near your QTH.</p>
+"""),
+    ("⚙ Settings", "Settings", """
+<h3>Settings</h3>
+<p>Open them with the gear → <i>Settings…</i>. Tabs on the left: Station, Map, Lightning, Alerts, CAT
+(with rotator), Resources, Layout and About. Changes apply immediately and are saved. Use
+<i>Find a setting</i> to search all tabs; <i>Reset this tab to defaults</i> sets one tab back.</p>
+<ul>
+<li><b>CAT</b>: search ports, quick setup (FT-950, FT-817, TS-590, K3/KX3), <i>Test connection</i>
+  (asks the radio for its ID) and the CAT terminal.</li>
+<li><b>Map</b>: map style with previews, graticule, icons and font sizes.</li>
+<li><b>Layout</b>: theme and theme designer, start view, start screen and profiles.</li>
+<li><b>About</b>: version and updates, language, dependencies and files.</li>
+</ul>
+<p>The HUD itself stays dark for now; the theme steers the map style (with <i>Follow theme</i>) and,
+after a restart, the classic panels.</p>
+"""),
+    ("⚙ Settings", "Profiles", """
+<h3>Profiles</h3>
+<p><i>Settings → Layout → Profiles</i> stores all settings plus the window position and the active view
+under a name. <i>Load</i> applies a profile, <i>Overwrite</i> stores the current state in it.
+<i>Save as default</i> and <i>Back to default</i> work with one default profile.</p>
+"""),
+    ("🔔 Alerts", "Alerts", """
+<h3>Alerts</h3>
+<p>The <b>bell</b> in the top bar counts new alerts; click it for the list. It holds NOAA alerts, your
+thresholds for K-index, X-flares and band reliability, satellites above your horizon, plus everything
+HAMIOS 6 itself notices: flares and storms in the briefing, sporadic-E, lightning nearby, watchlist
+hits, satellite passes and stale TLE data. Opening the list sets the counter to zero.</p>
+"""),
+]
+
+_V6_NL = [
+    ("🚀 Aan de slag", "Welkom bij HAMIOS 6", """
+<h3>Welkom bij HAMIOS 6</h3>
+<p>HAMIOS 6 toont dezelfde informatie over propagatie, DX, satellieten, onweer en CAT als HAMIOS 5,
+in een nieuwe interface: de wereldkaart vult het venster en de rest zweeft erboven in glaspanelen.
+HAMIOS 6 draait <b>naast</b> HAMIOS 5 — met een eigen map en eigen instellingen.</p>
+<h4>De weg vinden</h4>
+<ul>
+<li><b>Dock</b> (onder): wissel tussen de zes schermen — <b>Kaart, Banden, Console, Sats, Luisteren,
+  Ruimte</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
+<li><b>Bovenbalk</b>: het oordeel en de briefing op één regel, zoeken (Ctrl K), de <b>bel</b> met
+  meldingen, de klok (lokale tijd op uw QTH en UTC; muis erop voor de volgende verversing) en het <b>tandwiel</b> (Instellingen, Help, HAM Antenna Designer,
+  volledig scherm).</li>
+<li><b>CAT-balk</b> (rechtsboven): je radio op elk scherm — frequentie, band ‹ ›, rotorrichting en
+  een knop naar de Console.</li>
+</ul>
+<h4>Toetsenbord</h4>
+<ul><li><b>Ctrl 1 … 6</b> — de zes schermen</li><li><b>Ctrl K</b> — zoeken</li>
+<li><b>Esc</b> — Instellingen of Help sluiten</li></ul>
+"""),
+    ("🚀 Aan de slag", "Eerste start en HAMIOS 5-instellingen", """
+<h3>Eerste start en HAMIOS 5-instellingen</h3>
+<p>Bij de eerste start zoekt HAMIOS 6 naar HAMIOS 5 naast zijn eigen map (of in
+%LOCALAPPDATA%\\HAMIOS) en biedt aan je instellingen over te nemen: station, CAT en rotor, meldingen,
+watchlist, satellieten, onweer, kaartlagen en lettergroottes. HAMIOS 5 zelf wordt alleen gelezen,
+nooit gewijzigd. Vensterindelingen en v5-profielen worden niet overgenomen — die horen bij de
+v5-tegels.</p>
+<p>HAMIOS 6 bewaart elke dag een reservekopie van zijn instellingen in <code>config/backup</code>
+(laatste 7 dagen).</p>
+"""),
+    ("🚀 Aan de slag", "Opstartscherm en updates", """
+<h3>Opstartscherm en updates</h3>
+<p>Tijdens het opstarten zie je een begroeting met je callsign en locator, en de opstartstappen zoals
+ze echt gebeuren: instellingen en wereldkaart, DXCC-database, NOAA-ruimteweer, ionosondes, DX-cluster
+en WSPR, radio (CAT) en satellieten. Het opstartscherm sluit vanzelf als alles binnen is, of na 20
+seconden; een klik of Enter slaat het over. Zet het uit met <i>Tonen bij het opstarten</i>.</p>
+<p>HAMIOS 6 zoekt bij het opstarten naar een nieuwere versie; een groen label betekent dat er een
+update is. <i>Instellingen → Over</i> heeft een knop <i>Zoeken naar updates</i>.</p>
+"""),
+    ("🖥 De zes schermen", "Kaart", """
+<h3>Kaart</h3>
+<p>De wereldkaart met alle lagen. Klik op de kaart voor een grootcirkelpad en de voorspelling ervan;
+slepen = verschuiven, scrollen = zoomen. Klikken tussen de panelen gaan naar de kaart.</p>
+<ul>
+<li><b>Briefing</b> (boven): het oordeel, gebeurtenissen zoals zonnevlammen of sporadische E, en de
+  beste aanbevelingen — band, mode en frequentie, richting, kans en onderbouwing. Klik op een
+  aanbeveling: het pad wordt getekend en met CAT stemt de radio af (<b>Afstemmen</b>).</li>
+<li><b>Kaartjes</b> (links): ruimteweer, onweer/QRN en de volgende satellietpas.</li>
+<li><b>Zijpaneel</b> (rechts): Spots, WSPR, Mijn signaal, Watchlist en Pad.</li>
+<li><b>Dockknoppen</b>: <b>Lagen</b> (kaartstijl en alle overlays), <b>Briefing</b> en
+  <b>Zijpaneel</b> aan/uit.</li>
+</ul>
+<h4>Kaartstijlen</h4>
+<p>Klassiek (HAMIOS 5), Donker, Licht, Hoog contrast en Satelliet zijn ingebouwd; Nachtlichten en
+Reliëf worden gedownload als je ze voor het eerst kiest (publiek domein, Wikimedia Commons). Alle
+stijlen tonen dezelfde lagen. Met <i>Volg thema</i> volgt de stijl het thema.</p>
+"""),
+    ("🖥 De zes schermen", "Banden", """
+<h3>Banden</h3>
+<p><b>Bandradar</b> (links): elke ring is een band — 160 m binnen, 10 m buiten — en elk vakje een uur
+(UTC) van vandaag. De kleur is de kans uit het centrale model: dicht, matig, goed of uitstekend. De
+bandnamen staan in de opening bovenaan; de wijzer is nu; MUF en LUF in het midden. Wijs een vakje aan
+voor band, uur en kans.</p>
+<p><b>Banden nu</b> (rechts): status en trend per band, activiteit van het laatste uur volgens het
+DX-cluster, aantal spots, beste richting, een frequentie om te proberen (klik = afstemmen, filter
+Alle/FT8/CW/SSB) en de modelkans. Radar en lijst gebruiken dezelfde maat als de briefing: het hoogste
+van de kans boven je QTH en het beste pad naar een DX-regio.</p>
+<p>De kaartjes tonen het oordeel, waar je op moet letten en de volgende bandwissel.</p>
+<p>Met de dockknoppen <b>Nu</b>, <b>24 uur</b> en <b>Overzicht</b> wissel je de rechterkant: <i>24 uur</i> is het bandschema voor de komende uren, <i>Overzicht</i> de kaarten van het propagatie-overzicht (zie de onderwerpen verderop).</p>
+"""),
+    ("🖥 De zes schermen", "Console", """
+<h3>Console</h3>
+<p>De radio en wat je er nu mee kunt werken.</p>
+<ul>
+<li><b>Radiopaneel</b>: VFO, ±100 Hz en ±1 kHz, frequentie intypen (14.074 of 14074 ⏎), modeknoppen en
+  bandknoppen. Elke band onthoudt je laatste frequentie.</li>
+<li><b>Nu te werken</b>: DX-spots gesorteerd op de kans op een verbinding vanaf je QTH, met land,
+  frequentie en richting. Klik = kiezen, dubbelklik = afstemmen.</li>
+<li><b>Beam view</b>: de azimutale kaart rond je QTH; met een rotor draait de antenne mee.</li>
+<li><b>Gekozen station</b>: richting, afstand, kans nu en de komende 6 uur; Afstemmen, Rotor draaien
+  en Op de watchlist.</li>
+<li><b>CAT-log</b> (dock): de CAT-terminal.</li>
+</ul>
+<p>CAT leest de frequentie terug van de radio; de mode die je kiest wordt onthouden maar niet
+teruggelezen.</p>
+"""),
+    ("🖥 De zes schermen", "Sats", """
+<h3>Sats</h3>
+<p>Satellieten op de echte kaart: posities, banen en footprints. Links de passen van je gevolgde
+satellieten voor de komende 24 uur (melding 5 minuten voor een pas); rechts Doppler met de
+gecorrigeerde down- en uplink, <b>Afstemmen</b> en <b>Volgen</b>. <b>Satellieten beheren</b> opent de
+satellietbeheerder: TLE-bronnen, selectie, banen en footprints.</p>
+"""),
+    ("🖥 De zes schermen", "Luisteren", """
+<h3>Luisteren</h3>
+<p>Frequentielijsten om naar te luisteren, als tabbladen: <b>Omroep (EiBi)</b>, <b>Nummerstations</b>
+en <b>Digitale modes</b> — met zoeken, filters en <i>nu actief</i>. Klik op een regel om af te stemmen
+via CAT. Een lijst wordt geladen als je het tabblad opent.</p>
+"""),
+    ("🖥 De zes schermen", "Ruimte", """
+<h3>Ruimte</h3>
+<p>Ruimteweer en de ionosfeer: zon- en ionosfeerwaarden, de NOAA-stormverwachting met het
+27-dagen-vooruitzicht, grafieken (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en bandgeschiedenis),
+<i>Model vs werkelijkheid</i> en de ionosondes rond je QTH.</p>
+"""),
+    ("⚙ Instellingen", "Instellingen", """
+<h3>Instellingen</h3>
+<p>Open ze via het tandwiel → <i>Instellingen…</i>. Links de tabbladen: Station, Kaart, Onweer,
+Meldingen, CAT (met rotor), Bronnen, Lay-out en Over. Wijzigingen werken meteen en worden bewaard.
+<i>Instelling zoeken</i> zoekt in alle tabbladen; <i>Dit tabblad terug naar standaard</i> zet één
+tabblad terug.</p>
+<ul>
+<li><b>CAT</b>: poorten zoeken, snel instellen (FT-950, FT-817, TS-590, K3/KX3), <i>Verbinding testen</i>
+  (vraagt de radio om zijn ID) en de CAT-terminal.</li>
+<li><b>Kaart</b>: kaartstijl met voorbeelden, graticule, iconen en lettergroottes.</li>
+<li><b>Lay-out</b>: thema en thema-designer, startscherm, opstartscherm en profielen.</li>
+<li><b>Over</b>: versie en updates, taal, afhankelijkheden en bestanden.</li>
+</ul>
+<p>De HUD zelf blijft voorlopig donker; het thema stuurt de kaartstijl (met <i>Volg thema</i>) en, na
+een herstart, de klassieke panelen.</p>
+"""),
+    ("⚙ Instellingen", "Profielen", """
+<h3>Profielen</h3>
+<p><i>Instellingen → Lay-out → Profielen</i> bewaart alle instellingen plus de vensterpositie en het
+actieve scherm onder een naam. <i>Laden</i> past een profiel toe, <i>Overschrijven</i> bewaart de
+huidige toestand erin. <i>Opslaan als standaard</i> en <i>Terug naar standaard</i> werken met één
+standaardprofiel.</p>
+"""),
+    ("🔔 Meldingen", "Meldingen", """
+<h3>Meldingen</h3>
+<p>De <b>bel</b> in de bovenbalk telt nieuwe meldingen; klik erop voor de lijst. Daarin staan
+NOAA-meldingen, je drempels voor K-index, X-flares en bandbetrouwbaarheid, satellieten boven je
+horizon, en alles wat HAMIOS 6 zelf opmerkt: zonnevlammen en stormen uit de briefing, sporadische E,
+onweer dichtbij, watchlist-treffers, satellietpassen en verouderde TLE-gegevens. De lijst openen zet
+de teller op nul.</p>
+"""),
+]
+
+# v5-onderwerpen die alleen over de oude bediening gaan (vervangen door hierboven)
+_DROP = {"Welcome", "Panels and layout", "Start screen and updates", "Settings overview",
+         "Layout profiles", "Alerts panel",
+         "Welkom", "Panelen en indeling", "Opstartscherm en updates", "Instellingen overzicht",
+         "Layout-profielen", "Meldingen-paneel"}
+
+_REPLACE_EN = [("🗺 Overlays", "Layers (dock of the Map view)"), ("🪟 Panels", "the dock"),
+               ("⚙ Settings →", "Settings (gear) →")]
+_REPLACE_NL = [("🗺 Overlays", "Lagen (dock van de Kaart)"), ("🪟 Panelen", "het dock"),
+               ("🪟 Panels", "het dock"), ("⚙ Instellingen →", "Instellingen (tandwiel) →"),
+               ("⚙ Settings →", "Instellingen (tandwiel) →")]
+
+
+# Gerichte herschrijvingen per v5-onderwerp: {titel: (nieuwe titel | None, [(oud, nieuw), …])}.
+# tests/test_help6.py controleert dat elke 'oud' nog in de v5-tekst staat.
+_FIX_EN = {
+    "World map and overlays": ("World map and layers", [
+        ("via the <b>Layers (dock of the Map view)</b> button in the header.",
+         "via <b>Layers</b> in the dock of the Map view; the map style is chosen there or in "
+         "<b>Settings → Map</b>."),
+    ]),
+    "QTH and great-circle path": (None, [
+        ("appears on the <b>Azimuthal map</b>.", "appears in the <b>Beam view</b> of the Console."),
+    ]),
+    "Azimuthal map and rotator": ("Beam view and rotator", [
+        ("<h3>Azimuthal map</h3>", "<h3>Beam view (Console)</h3>"),
+        ("<li><b>Click</b>: path and path forecast to that point.</li>",
+         "<li><b>Click</b>: path and path forecast to that point (on the map and in the side panel "
+         "<i>Path</i>).</li>"),
+        ("the antenna turns when you click.",
+         "the antenna turns when you click. The Console button <b>Turn rotator</b> turns it to the "
+         "selected station."),
+    ]),
+    "Solar / Ionosphere panel": ("Solar / Ionosphere", [
+        ("<p>This panel shows current solar parameters",
+         "<p><b>Space → Solar · ionosphere</b> shows the current solar parameters"),
+        ("(set in header).", "(<b>Settings → Resources → Data</b>; the time to the next refresh is "
+                             "in the tooltip of the clock)."),
+    ]),
+    "Bands now": (None, [
+        ("<p>Click a band to pick a frequency and send it to the radio via CAT.</p>",
+         "<p>This is <b>Bands → Now</b>. The <b>Try</b> column suggests a mode and frequency; click "
+         "it to tune the radio via CAT. <b>24 hours</b> and <b>Overview</b> in the dock show the "
+         "band schedule and the propagation overview.</p>"),
+    ]),
+    "Propagation Advice": (None, [
+        ("See also <b>ⓘ How to read this</b> in the panel.",
+         "The advice is the <b>Briefing</b> card of the Map view."),
+    ]),
+    "Propagation overview": (None, [
+        ("follows the panel width (1–3); in a low panel you can scroll.",
+         "follows the width of the window (1–3); you can scroll. Open it via <b>Bands → Overview</b>."),
+    ]),
+    "Path forecast": (None, [
+        ("click the map or the azimuthal map,", "click the map or the Beam view,"),
+        ("<h3>Path forecast — when can I work it?</h3>",
+         "<h3>Path forecast — when can I work it?</h3>\n<p>On the Map view: side panel, tab "
+         "<b>Path</b>.</p>"),
+    ]),
+    "Propagation model": (None, [
+        ("<p>All panels and the advice use", "<p>All views and the advice use"),
+    ]),
+    "Ionosondes": (None, [
+        (" In a narrow panel the foEs and age columns are hidden.", " Open via <b>Space → Ionosondes</b>."),
+    ]),
+    "Watchlist": (None, [
+        ("an alert in the Alerts panel,", "an alert under the <b>bell</b> in the top bar,"),
+    ]),
+    "Satellite Tracking": (None, [
+        ("<li>Click <b>🛰 Satellite</b> in the header.</li>",
+         "<li>Open <b>Sats → Manage satellites</b>.</li>"),
+        ("(also used by the passes panel)", "(also used for the passes in the Sats view)"),
+    ]),
+    "Doppler": (None, [
+        ("<p>Track satellites via <b>🛰 Satellite</b> (tick <b>Position</b>).</p>",
+         "<p>Doppler is part of the <b>Sats</b> view. Track satellites via <b>Manage satellites</b> "
+         "(tick <b>Position</b>).</p>"),
+    ]),
+    "Lightning detection and QRN": (None, [
+        ("<p>The Lightning panel shows the QRN level",
+         "<p>The lightning card on the Map view shows the QRN level"),
+        ("<p>The panel shows the <b>total discharges</b>", "<p>The card shows the <b>total discharges</b>"),
+    ]),
+    "HAM Antenna Designer": (None, [
+        ("The <b>📡 Antenna</b> button in the header opens",
+         "<b>HAM Antenna Designer</b> in the gear menu (top right) opens"),
+    ]),
+    "CAT radio interface": (None, [
+        ("<h4>Frequency in the header</h4>", "<h4>CAT bar</h4>"),
+        ("the current radio frequency appears in the header (polled every 2 seconds).",
+         "the current radio frequency appears in the <b>CAT bar</b> at the top right of every view "
+         "(polled every 2 seconds), with band ‹ › buttons."),
+        ("see <i>Azimuthal map and rotator</i>.", "see <i>Beam view and rotator</i>."),
+    ]),
+    "Requirements and files": (None, [
+        ("(faster azimuthal map)", "(faster Beam view and map styles)"),
+        ("— all settings and window positions", "— all settings (a daily backup is kept)"),
+        ("<li><code>hamios_profiles.json</code> — layout profiles</li>",
+         "<li><code>hamios_profiles.json</code> — saved profiles (Settings → Layout)</li>"),
+    ]),
+}
+
+_FIX_NL = {
+    "Wereldkaart en overlays": ("Wereldkaart en lagen", [
+        ("via de <b>Lagen (dock van de Kaart)</b>-knop in de header.",
+         "via <b>Lagen</b> in het dock van de Kaart; de kaartstijl kiest u daar of in "
+         "<b>Instellingen → Kaart</b>."),
+    ]),
+    "QTH en grootcirkelpad": (None, [
+        ("verschijnt op de <b>Azimutale kaart</b>.", "verschijnt in de <b>Beam-weergave</b> van de Console."),
+    ]),
+    "Azimutale kaart en rotor": ("Beam-weergave en rotor", [
+        ("<h3>Azimutale kaart</h3>", "<h3>Beam-weergave (Console)</h3>"),
+        ("<li><b>Klik</b>: pad en padvoorspelling naar dat punt.</li>",
+         "<li><b>Klik</b>: pad en padvoorspelling naar dat punt (op de kaart en in het zijpaneel "
+         "<i>Pad</i>).</li>"),
+        ("gevraagde richting.</p>",
+         "gevraagde richting. De Console-knop <b>Rotor draaien</b> draait naar het gekozen station.</p>"),
+    ]),
+    "Solar / Ionosfeer paneel": ("Solar / Ionosfeer", [
+        ("<p>Dit paneel toont de actuele solar-parameters",
+         "<p><b>Ruimte → Zon · ionosfeer</b> toont de actuele solar-parameters"),
+        ("(instelbaar in header).", "(<b>Instellingen → Resources → Data</b>; de tijd tot de volgende "
+                                    "verversing staat in de tooltip van de klok)."),
+    ]),
+    "Banden nu": (None, [
+        ("<p>Klik op een band om een frequentie te kiezen en via CAT naar de radio te sturen.</p>",
+         "<p>Dit is <b>Banden → Nu</b>. De kolom <b>Probeer</b> stelt een mode en frequentie voor; "
+         "klik erop om de radio via CAT af te stemmen. <b>24 uur</b> en <b>Overzicht</b> in het dock "
+         "tonen het bandschema en het propagatie-overzicht.</p>"),
+    ]),
+    "Propagatie Advies": (None, [
+        ("Zie ook <b>ⓘ Hoe lees ik dit</b> in het paneel.",
+         "Het advies is de kaart <b>Briefing</b> op het Kaart-scherm."),
+    ]),
+    "Propagatie-overzicht": (None, [
+        ("Het aantal kolommen past zich aan de paneelbreedte aan (1–3); in een laag paneel kunt u scrollen.",
+         "Het aantal kolommen past zich aan de vensterbreedte aan (1–3); u kunt scrollen. Open het via "
+         "<b>Banden → Overzicht</b>."),
+    ]),
+    "Padvoorspelling": (None, [
+        ("klik op de kaart of de azimutale kaart,", "klik op de kaart of de Beam-weergave,"),
+        ("<h3>Padvoorspelling — wanneer kan ik daar werken?</h3>",
+         "<h3>Padvoorspelling — wanneer kan ik daar werken?</h3>\n<p>Op het Kaart-scherm: zijpaneel, "
+         "tab <b>Pad</b>.</p>"),
+    ]),
+    "Propagatiemodel": (None, [
+        ("<p>Alle panelen en het advies gebruiken", "<p>Alle schermen en het advies gebruiken"),
+    ]),
+    "Ionosondes": (None, [
+        (" In een smal paneel verdwijnen de kolommen foEs en leeftijd.", " Te openen via <b>Ruimte → Ionosondes</b>."),
+    ]),
+    "Watchlist": (None, [
+        ("een melding in het meldingen-paneel,", "een melding onder de <b>bel</b> in de bovenbalk,"),
+    ]),
+    "Satelliet Tracking": (None, [
+        ("<li>Klik op <b>🛰 Satellite</b> in de header.</li>",
+         "<li>Open <b>Sats → Satellieten beheren</b>.</li>"),
+        ("(ook voor het overkomstenpaneel)", "(ook voor de overkomsten in het Sats-scherm)"),
+    ]),
+    "Doppler": (None, [
+        ("<p>Satellieten volgt u via <b>🛰 Satellite</b> (vinkje <b>Positie</b>).</p>",
+         "<p>Doppler zit in het <b>Sats</b>-scherm. Satellieten volgt u via <b>Satellieten beheren</b> "
+         "(vinkje <b>Positie</b>).</p>"),
+    ]),
+    "Bliksemdetectie en QRN": (None, [
+        ("<p>Het Onweer-paneel toont het QRN-niveau", "<p>De onweerkaart op het Kaart-scherm toont het QRN-niveau"),
+        ("<p>Het paneel toont het <b>totaal aantal ontladingen</b>",
+         "<p>De kaart toont het <b>totaal aantal ontladingen</b>"),
+        ("<li><b>Header-melding (rood)</b> — ⚡ ONWEER X km verschijnt gecentreerd in de header.</li>",
+         "<li><b>Melding (rood)</b> — ⚡ ONWEER X km verschijnt onder de <b>bel</b> in de bovenbalk.</li>"),
+    ]),
+    "HAM Antenna Designer": (None, [
+        ("Via de knop <b>📡 Antenna</b> in de header opent u",
+         "Via <b>HAM Antenna Designer</b> in het tandwielmenu (rechtsboven) opent u"),
+    ]),
+    "CAT radio-interface": (None, [
+        ("<h4>Frequentie in header</h4>", "<h4>CAT-balk</h4>"),
+        ("verschijnt de actuele frequentie van uw radio in de header",
+         "verschijnt de actuele frequentie van uw radio in de <b>CAT-balk</b> rechtsboven op elk scherm "
+         "(met band ‹ ›)"),
+        ("zie <i>Azimutale kaart en rotor</i>.", "zie <i>Beam-weergave en rotor</i>."),
+    ]),
+    "Vereisten en bestanden": (None, [
+        ("(snellere azimutale kaart)", "(snellere Beam-weergave en kaartstijlen)"),
+        ("— alle instellingen en vensterposities", "— alle instellingen (er wordt dagelijks een back-up bewaard)"),
+        ("<li><code>hamios_profiles.json</code> — layout-profielen</li>",
+         "<li><code>hamios_profiles.json</code> — opgeslagen profielen (Instellingen → Layout)</li>"),
+    ]),
+}
+
+
+def topics(lang: str) -> list[tuple[str, str, str]]:
+    """[(categorie, titel, html)]: eerst HAMIOS 6, dan de geldige v5-onderwerpen."""
+    from modules import help_dialog as H
+    nl = lang == "nl"
+    v6 = _V6_NL if nl else _V6_EN
+    v5 = H._HELP if nl else H._HELP_EN
+    rep = _REPLACE_NL if nl else _REPLACE_EN
+    fixes = _FIX_NL if nl else _FIX_EN
+    out = list(v6)
+    for cat, title, html in v5:
+        if title in _DROP:
+            continue
+        for a, b in rep:
+            html = html.replace(a, b)
+        new_title, pairs = fixes.get(title, (None, []))
+        for a, b in pairs:
+            html = html.replace(a, b)
+        out.append((cat.replace("&amp;", "&"), new_title or title, html))
+    return out

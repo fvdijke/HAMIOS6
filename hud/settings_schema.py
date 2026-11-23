@@ -214,6 +214,9 @@ def build() -> list[Tab]:
             ]),
         ]),
         Tab("resources", "set.tab.resources.lbl", "space", [
+            Section("6:set6.data", [
+                F("refresh_interval", "int", "6:set6.refresh", lo=1, hi=60, suffix=" min"),
+            ], note="6:set6.refresh_note"),
             Section("set.tab.resources.lbl", [], extra="resources", wide=True),
         ]),
         Tab("layout", "set.tab.layout.lbl", "layers", [

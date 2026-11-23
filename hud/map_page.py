@@ -319,6 +319,16 @@ class BriefingCard(GlassPanel):
             v.addWidget(r)
             self.rows.append(r)
 
+        # v5: "Coming hours" (tijdlijn) en trends / sporadische E
+        self.coming = label("", S.ui_font(12), S.TEXT_2)
+        self.coming.setWordWrap(True)
+        self.coming.hide()
+        v.addWidget(self.coming)
+        self.trend = label("", S.ui_font(12), S.MUTED)
+        self.trend.setWordWrap(True)
+        self.trend.hide()
+        v.addWidget(self.trend)
+
         self.toast = label("", S.ui_font(12), S.MUTED)
         self.toast.hide()
         v.addWidget(self.toast)
@@ -360,6 +370,22 @@ class BriefingCard(GlassPanel):
             else:
                 row.set_rec(rec)
                 row.show()
+        items = adv.timeline[:3]
+        if items:
+            parts = [f"{_adv.fmt_hhmm(it.time)}  {it.icon} {tr(it.key, **it.params)}" for it in items]
+            self.coming.setText(f"<span style='color:{S.MUTED}'>{tr('adv.sec.timeline')}</span>"
+                                "&nbsp;&nbsp;" + "&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))
+            self.coming.setTextFormat(Qt.TextFormat.RichText)
+        self.coming.setVisible(bool(items))
+        up = [b for b, v in adv.trends.items() if v > 0]
+        down = [b for b, v in adv.trends.items() if v < 0]
+        bits = []
+        if up or down:
+            bits.append(tr("adv.trends") + "  " + "  ".join([f"▲{b}" for b in up] + [f"▼{b}" for b in down]))
+        if adv.es.get("foes") is not None:
+            bits.append(tr("adv.es_line", foes=adv.es["foes"], station=adv.es["station"]))
+        self.trend.setText("   ·   ".join(bits))
+        self.trend.setVisible(bool(bits))
         self.adjustSize()
         if self.parentWidget():
             self.parentWidget().update_layout()

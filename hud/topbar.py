@@ -2,11 +2,13 @@
 HAMIOS 6 — bovenbalk (op elk scherm).
 
 Merk, status-chip, één regel briefing, zoekveld (Ctrl K), meldingenbel met
-teller, UTC-klok en het tandwiel naar Instellingen.
+teller, lokale tijd van de QTH + UTC-klok en het tandwiel naar Instellingen.
 """
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -32,6 +34,7 @@ class TopBar(GlassPanel):
     search_requested   = Signal(str)
     settings_requested = Signal()
     alerts_requested   = Signal()
+    _tz_ready          = Signal(str, float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -67,8 +70,14 @@ class TopBar(GlassPanel):
         self.bell.clicked.connect(self.alerts_requested)
         lay.addWidget(self.bell)
 
+        self.local_clock = label("", S.mono_font(13), S.TEXT_2)
+        lay.addWidget(self.local_clock)
         self.clock = label("", S.mono_font(14, QFont.Weight.DemiBold), S.TEXT)
         lay.addWidget(self.clock)
+        self._local_tz = None
+        self._tz_qth = None
+        self._next_refresh = -1.0
+        self._tz_ready.connect(self._on_tz_ready)
 
         self.gear = IconButton(icon("gear"), t("top.settings"))
         self.gear.clicked.connect(self.settings_requested)
@@ -98,6 +107,58 @@ class TopBar(GlassPanel):
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search.selectAll()
 
+    def set_qth(self, lat: float, lon: float):
+        """Lokale tijd van de QTH (tijdzone via timezonefinder, net als v5)."""
+        key = (round(lat, 2), round(lon, 2))
+        if key == self._tz_qth:
+            return
+        self._tz_qth = key
+        from modules.header import tz_name_cached, tz_name_lookup
+        name = tz_name_cached(lat, lon)
+        if name:
+            self._apply_tz(name)
+            return
+
+        def work():
+            n = tz_name_lookup(lat, lon)
+            if n:
+                self._tz_ready.emit(n, lat, lon)
+        threading.Thread(target=work, daemon=True, name="tz-lookup").start()
+
+    def _on_tz_ready(self, name: str, lat: float, lon: float):
+        if (round(lat, 2), round(lon, 2)) == self._tz_qth:
+            self._apply_tz(name)
+
+    def _apply_tz(self, name: str):
+        try:
+            import zoneinfo
+            self._local_tz = zoneinfo.ZoneInfo(name)
+        except Exception:
+            self._local_tz = None
+        self._tick()
+
+    def set_next_refresh(self, when: float):
+        """Monotonic-tijdstip van de volgende verversing (0 = uit)."""
+        self._next_refresh = when
+
     def _tick(self):
         now = datetime.now(timezone.utc)
         self.clock.setText(now.strftime("%H:%M") + " UTC")
+        if self._local_tz is not None:
+            loc = now.astimezone(self._local_tz)
+            zone = loc.strftime("%Z") or loc.strftime("UTC%z")
+            self.local_clock.setText(f"{loc.strftime('%H:%M')} {zone}")
+            self.local_clock.setVisible(loc.utcoffset() != now.utcoffset())
+        else:
+            self.local_clock.hide()
+        tip = [now.strftime("UTC  %Y-%m-%d  %H:%M:%S")]
+        if self._local_tz is not None:
+            tip.insert(0, t("top.local") + "  " + now.astimezone(self._local_tz).strftime("%Y-%m-%d  %H:%M:%S %Z"))
+        if self._next_refresh > 0:
+            m, sec = divmod(int(max(0, self._next_refresh - time.monotonic())), 60)
+            tip.append(t("top.refresh_in", t=f"{m}:{sec:02d}"))
+        elif self._next_refresh == 0:
+            tip.append(t("top.refresh_off"))
+        text = "\n".join(tip)
+        self.clock.setToolTip(text)
+        self.local_clock.setToolTip(text)
