@@ -24,6 +24,35 @@ from hud.strings import t
 from hud.window import HudWindow
 
 
+_BUNDLED = ("worldmap_eq.jpg", "hamios.ico", "HAMIOS_LOGO.png",
+            os.path.join("config", "hamios_resources_defaults.json"),
+            os.path.join("config", "hamios_resources.json"))
+
+
+def seed_bundled_files(app_dir: str = APP_DIR, bundle: str | None = None) -> list[str]:
+    """EXE: zet de meegeleverde bestanden één keer naast de EXE (nooit overschrijven).
+
+    De code leest de wereldkaart, het icoon en de resources uit APP_DIR; zonder
+    deze stap zou een verse installatie zonder kaart starten tot de download klaar is.
+    """
+    import shutil
+    bundle = bundle or getattr(sys, "_MEIPASS", None)
+    if not bundle or os.path.normcase(os.path.abspath(bundle)) == os.path.normcase(os.path.abspath(app_dir)):
+        return []
+    done = []
+    for rel in _BUNDLED:
+        src, dst = os.path.join(bundle, rel), os.path.join(app_dir, rel)
+        if os.path.exists(dst) or not os.path.exists(src):
+            continue
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+            done.append(rel)
+        except OSError as e:
+            print(f"kon {rel} niet klaarzetten: {e}")
+    return done
+
+
 def offer_v5_import(cfg, parent=None) -> int:
     """Vraag één keer of de v5-instellingen overgenomen moeten worden."""
     if v5_import.already_asked(APP_DIR):
@@ -49,6 +78,7 @@ def offer_v5_import(cfg, parent=None) -> int:
 
 
 def main() -> int:
+    seed_bundled_files()
     app = QApplication(sys.argv)
     app.setApplicationName("HAMIOS 6")
     from hud.style import apply_app_font

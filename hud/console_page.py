@@ -513,10 +513,12 @@ class ConsolePage(QWidget):
 
     def _open_log(self):
         from modules.cat_monitor import CatMonitorWindow
-        if self._log_win is None or not self._log_win.isVisible():
-            self._log_win = CatMonitorWindow(self._core.cat._cat, self.window())
-        self._log_win.show()
-        self._log_win.raise_()
+        if self._log_win is not None:
+            return                                   # staat al open als sheet
+        from .sheet import open_sheet
+        self._log_win = CatMonitorWindow(self._core.cat._cat)
+        sh = open_sheet(self, self._log_win, t("con.cat_log"), size=(760, 600))
+        sh.closed.connect(lambda: setattr(self, "_log_win", None))
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)

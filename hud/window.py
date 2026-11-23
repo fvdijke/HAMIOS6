@@ -323,6 +323,9 @@ class HudWindow(QMainWindow):
                   self.alerts_popup):
             if w is not None:
                 w.raise_()
+        from .sheet import HudSheet
+        for sh in self._root.findChildren(HudSheet, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            sh.raise_()                                  # een open v5-dialoog blijft bovenaan
 
     def closeEvent(self, ev):
         import datetime as _dt

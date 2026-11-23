@@ -87,6 +87,9 @@ class SatsPage(QWidget):
             self.tracked.setText(t("sats.none"))
         if hasattr(self.passes_w, "refresh"):
             self.passes_w.refresh()
+        st = getattr(self.passes_w, "_status", None)
+        if st is not None:          # v5-regel "kies via 🛰 Satellite" dubbelt met onze eigen melding
+            st.setVisible(bool(sel))
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)

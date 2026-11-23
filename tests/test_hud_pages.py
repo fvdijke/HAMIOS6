@@ -104,9 +104,47 @@ class HudPagesTests(unittest.TestCase):
         self.assertTrue(self.cfg.sat_visible)                 # satellietlaag gaat aan
         self.assertIn(page.btn_manage, [self.win.dock._panel_lay.itemAt(i).widget()
                                         for i in range(self.win.dock._panel_lay.count())])
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from hud.sheet import HudSheet
         self.core.open_sat_dialog(self.win)
-        self.assertIsNotNone(self.core._sat_dlg)
-        self.core._sat_dlg.close()
+        dlg = self.core._sat_dlg
+        self.assertIsNotNone(dlg)
+        sheets = self.win.centralWidget().findChildren(HudSheet)
+        self.assertEqual(len(sheets), 1)                      # HUD-sheet, geen los venster
+        self.assertFalse(dlg.isWindow())
+        self.core.open_sat_dialog(self.win)                   # tweede klik: geen tweede sheet
+        self.assertEqual(len(self.win.centralWidget().findChildren(HudSheet)), 1)
+        dlg.reject()                                          # Annuleren sluit de sheet
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertIsNone(self.core._sat_dlg)
+        self.assertEqual(self.win.centralWidget().findChildren(HudSheet), [])
+
+    def test_cat_log_opens_as_sheet(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from hud.sheet import HudSheet
+        self.win.dock.select("console")
+        page = self.win.views["console"]
+        page._open_log()
+        sheets = self.win.centralWidget().findChildren(HudSheet)
+        self.assertEqual(len(sheets), 1)
+        self.assertFalse(page._log_win.isWindow())
+        sheets[0].cancel()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertIsNone(page._log_win)
+        page._open_log()                                      # eigen Sluiten-knop van het v5-venster
+        page._log_win.close()
+        QApplication.processEvents()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(self.win.centralWidget().findChildren(HudSheet), [])
+        self.assertIsNone(page._log_win)
+
+    def test_v5_texts_use_v6_wording(self):
+        from modules.i18n import _S
+        for lang in ("en", "nl"):
+            for key in ("dop.none", "pass.none_selected"):
+                self.assertNotIn("🛰", _S[lang][key])
 
     def test_listen_tabs_build_lazily_without_close_button(self):
         self.win.dock.select("listen")

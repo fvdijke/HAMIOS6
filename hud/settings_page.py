@@ -530,10 +530,12 @@ class SettingsScreen(GlassPanel):
 
     def _open_terminal(self):
         from modules.cat_monitor import CatMonitorWindow
-        if self._cat_mon is None or not self._cat_mon.isVisible():
-            self._cat_mon = CatMonitorWindow(self._core.cat._cat if self._core.cat else None)
-        self._cat_mon.show()
-        self._cat_mon.raise_()
+        if self._cat_mon is not None:
+            return                                   # staat al open als sheet
+        from .sheet import open_sheet
+        self._cat_mon = CatMonitorWindow(self._core.cat._cat if self._core.cat else None)
+        sh = open_sheet(self, self._cat_mon, t("con.cat_log"), size=(760, 600))
+        sh.closed.connect(lambda: setattr(self, "_cat_mon", None))
 
     def _test_cat(self):
         """Zelfde test als v5: poort openen en de radio om zijn ID vragen."""
@@ -605,12 +607,16 @@ class SettingsScreen(GlassPanel):
         from modules.theme_designer import ThemeDesignerDialog
         c = self._core.cfg
         start = c.custom_theme if c.theme == "custom" and c.custom_theme else te.palette_for(c.theme, c.custom_theme)
-        dlg = ThemeDesignerDialog(start, self)
-        if dlg.exec():
+        dlg = ThemeDesignerDialog(start)
+
+        def accepted():
             c.custom_theme = dlg.palette()
             c.theme = "custom"
             self._refresh_editor("theme")
             self._apply_timer.start()
+        dlg.accepted.connect(accepted)
+        from .sheet import open_sheet
+        open_sheet(self, dlg, dlg.windowTitle() or "Theme designer", size=(900, 760))
 
     # ── profielen ─────────────────────────────────────────────────────────────
     def _extra_profiles(self, lay):

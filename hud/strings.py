@@ -257,3 +257,29 @@ def t(key: str, **kw) -> str:
     lang = get_language() if get_language() in _T else "en"
     s = _T[lang].get(key) or _T["en"].get(key) or key
     return s.format(**kw) if kw else s
+
+
+# ── v5-teksten die naar de oude bediening verwijzen ──────────────────────────
+# De v5-onderdelen (Doppler, overkomsten) blijven hun eigen tr()-sleutels
+# gebruiken; hier krijgen die sleutels de HAMIOS 6-bewoording.
+V5_OVERRIDES = {
+    "en": {
+        "dop.none": "No tracked satellite — choose them via Manage satellites (Position column).",
+        "pass.none_selected": "No satellites tracked — choose them via Manage satellites (Position column).",
+    },
+    "nl": {
+        "dop.none": "Geen gevolgde satelliet — kies ze via Satellieten beheren (kolom Positie).",
+        "pass.none_selected": "Geen satellieten gevolgd — kies ze via Satellieten beheren (kolom Positie).",
+    },
+}
+
+
+def apply_v5_overrides():
+    from modules import i18n
+    for lang, items in V5_OVERRIDES.items():
+        table = i18n._S.get(lang)
+        if table is not None:
+            table.update(items)
+
+
+apply_v5_overrides()

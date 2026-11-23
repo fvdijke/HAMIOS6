@@ -468,10 +468,8 @@ class Core(QObject):
     def open_sat_dialog(self, parent=None):
         """De v5-satellietbeheerder (TLE-bronnen, selectie, banen, footprints)."""
         from modules.sat_dialog import SatelliteDialog
-        if self._sat_dlg is not None and self._sat_dlg.isVisible():
-            self._sat_dlg.raise_()
-            self._sat_dlg.activateWindow()
-            return
+        if self._sat_dlg is not None:
+            return                                   # staat al open als sheet
         c, m = self.cfg, self.map
         dlg = SatelliteDialog(c.sat_selected, c.sat_path, getattr(c, "sat_fp", []),
                               getattr(c, "sat_back_h", 1), getattr(c, "sat_fwd_h", 2),
@@ -510,11 +508,16 @@ class Core(QObject):
         dlg.accepted.connect(load_tle_now)
         dlg.tle_updated.connect(load_tle_now)
         QTimer.singleShot(200, load_tle_now)
-        dlg.setWindowFlag(Qt.WindowType.Window, True)
-        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dlg.destroyed.connect(lambda *_: setattr(self, "_sat_dlg", None))
         self._sat_dlg = dlg
-        dlg.show()
+        if parent is None:                           # geen HUD-venster (tests): los venster
+            dlg.setWindowFlag(Qt.WindowType.Window, True)
+            dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            dlg.show()
+            return
+        from .sheet import open_sheet
+        from .strings import t
+        open_sheet(parent, dlg, t("sats.manage"), size=(760, 860))
 
     # ── instellingen (v5-instellingenvenster) ───────────────────────────────
     _CAT_KEYS = ("cat_enabled", "cat_port", "cat_baud", "cat_databits", "cat_parity", "cat_stopbits",
