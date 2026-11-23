@@ -14,6 +14,7 @@ a = Analysis(
     binaries=[],
     datas=[
         ('worldmap_eq.jpg',              '.'),
+        ('worldmap_eq_hires.jpg',        '.'),    # 3840×1920: scherp bij inzoomen
         ('HAMIOS_LOGO.png',              '.'),
         ('hamios.ico',                   '.'),
         ('config/hamios_resources_defaults.json', 'config'),

@@ -128,7 +128,9 @@ def rgb_to_qimage(rgb: np.ndarray) -> QImage:
 
 def render_style(style: str, base: QImage, out_w: int, out_h: int) -> QImage:
     """Maak de kaartafbeelding voor een stijl (blokkerend — draai in een thread)."""
-    work = base.scaled(2048, 1024, Qt.AspectRatioMode.IgnoreAspectRatio,
+    # zo scherp als de bron toelaat (de 3840-px kaart), maximaal de uitvoer; vroeger 2048 px
+    ww = max(2048, min(base.width(), out_w))
+    work = base.scaled(ww, ww // 2, Qt.AspectRatioMode.IgnoreAspectRatio,
                        Qt.TransformationMode.SmoothTransformation)
     rgb = qimage_to_rgb(work)
     if style in PALETTES or style == "satellite":
@@ -137,7 +139,7 @@ def render_style(style: str, base: QImage, out_w: int, out_h: int) -> QImage:
         out = QImage(download_path("night"))
     elif style == "relief":
         rel = QImage(download_path("relief")).convertToFormat(QImage.Format.Format_Grayscale8)
-        rel = rel.scaled(2048, 1024, Qt.AspectRatioMode.IgnoreAspectRatio,
+        rel = rel.scaled(work.width(), work.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
                          Qt.TransformationMode.SmoothTransformation)
         bpl = rel.bytesPerLine()
         gray = np.frombuffer(rel.constBits(), dtype=np.uint8,

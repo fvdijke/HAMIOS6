@@ -24,7 +24,7 @@ from hud.strings import t
 from hud.window import HudWindow
 
 
-_BUNDLED = ("worldmap_eq.jpg", "hamios.ico", "HAMIOS_LOGO.png",
+_BUNDLED = ("worldmap_eq.jpg", "worldmap_eq_hires.jpg", "hamios.ico", "HAMIOS_LOGO.png",
             os.path.join("config", "hamios_resources_defaults.json"),
             os.path.join("config", "hamios_resources.json"))
 

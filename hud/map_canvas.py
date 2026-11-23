@@ -35,7 +35,7 @@ def _cache_key(src: str, style: str) -> str:
     extra = ""
     if style in MS.DOWNLOADS and os.path.exists(MS.download_path(style)):
         extra = f":{int(os.stat(MS.download_path(style)).st_mtime)}"
-    return f"v6:{style}:{os.path.basename(src)}:{st.st_size}:{int(st.st_mtime)}{extra}"
+    return f"v6r2:{style}:{os.path.basename(src)}:{st.st_size}:{int(st.st_mtime)}{extra}"
 
 
 class StyledMapView(_mv.MapView):

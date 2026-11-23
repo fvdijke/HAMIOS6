@@ -168,7 +168,13 @@ class Core(QObject):
         self.apply_config()
         QTimer.singleShot(6000, self, self._check_tle_age)
         if hasattr(self.map, "download_missing_maps"):
-            self.map.download_missing_maps()
+            # v5 geeft de threads terug zonder ze te starten (de v5-splash deed dat);
+            # zonder start() kwam de scherpe kaart (3840 px) er nooit
+            started = set()
+            for _name, th in self.map.download_missing_maps() or []:
+                if id(th) not in started:
+                    started.add(id(th))
+                    th.start()
 
     def stop(self):
         for t in self._timers:
