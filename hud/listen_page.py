@@ -1,24 +1,24 @@
 """
-HAMIOS 6 — Listen view: frequentielijsten om naar te luisteren.
+HAMIOS 6 — Listen view: frequentielijsten om naar te luisteren (zoals de mock-up).
 
-Drie tabbladen met de v5-lijsten, nu als onderdeel van het scherm in plaats
-van losse vensters — met al hun zoek- en filtermogelijkheden en afstemmen via
-CAT (klik op een regel):
-  • Broadcast (EiBi)   — omroepschema's van eibispace.de
+Links een glaspaneel met drie tabbladen, elk met zoeken, filters en een tabel
+met Tune per regel:
+  • Broadcast (EiBi)   — omroepschema's van eibispace.de, met tijdbalk 'Vandaag'
   • Numbers stations   — SpyStations
   • Digital modes      — FT8/FT4/WSPR/… frequenties per band
+Rechts één gedeeld paneel: de gekozen regel (frequentie, feiten, Tune) met ♡
+en de favorietenlijst over alle drie de lijsten.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QStackedWidget, QButtonGroup)
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QStackedWidget, QButtonGroup
 
 from . import style as S
-from .embed import as_widget
-from .glass import GlassPanel, caps_label, label
+from .glass import GlassPanel
+from .listen_common import SelectedPanel
 from .strings import t
 
 
@@ -35,7 +35,7 @@ class ListenPage(QWidget):
         self.panel = GlassPanel(self)
         v = QVBoxLayout(self.panel)
         v.setContentsMargins(18, 14, 18, 14)
-        v.setSpacing(10)
+        v.setSpacing(12)
         head = QHBoxLayout()
         head.setSpacing(4)
         self.group = QButtonGroup(self)
@@ -55,55 +55,97 @@ class ListenPage(QWidget):
             head.addWidget(b)
             self.tab_buttons[key] = b
         head.addStretch(1)
-        self.hint = label(t("listen.hint"), S.ui_font(12), S.MUTED)
-        head.addWidget(self.hint)
         v.addLayout(head)
         self.stack = QStackedWidget()
         self._built: dict[str, QWidget] = {}
+        self._details: dict[str, dict | None] = {}
         v.addWidget(self.stack, 1)
+
+        self.side = SelectedPanel(core, self)
+        self.side.tune.connect(self._tune)
+        self.side.fav_picked.connect(self._fav)
+        self.side.set_status_fn(self._fav_status)
         self.select("eibi")
 
+    # ── tabbladen ─────────────────────────────────────────────────────────────
     def _make(self, key: str) -> QWidget:
         """Lijsten pas bouwen als je het tabblad opent (EiBi laadt een groot bestand)."""
-        if key == "eibi":                         # eigen HUD-scherm (mock-up), met paneel rechts
+        if key == "eibi":
             from .eibi_view import EibiView
-            self.eibi = EibiView(self._core, side_parent=self)
-            return self.eibi
-        if key == "spy":
-            from modules.spy_dialog import SpyStationsDialog
-            w = SpyStationsDialog(self)
+            w = EibiView(self._core)
+            self.eibi = w
+        elif key == "spy":
+            from .listen_views import SpyView
+            w = SpyView(self._core)
         else:
-            from modules.ft8_dialog import Ft8Dialog
-            w = Ft8Dialog(self)
-        if hasattr(w, "freq_selected"):
-            w.freq_selected.connect(lambda hz: self._core.cat.note_tuned(hz)
-                                    if self._core.cat and self._core.cat.state == "online" else None)
-        return as_widget(w)
+            from .listen_views import DigitalView
+            w = DigitalView(self._core)
+        w.picked.connect(lambda d, k=key: self._picked(k, d))
+        w.tune.connect(self._tune)
+        return w
 
-    def select(self, key: str):
+    def view(self, key: str) -> QWidget:
         if key not in self._built:
             w = self._make(key)
             self._built[key] = w
             self.stack.addWidget(w)
-        self.stack.setCurrentWidget(self._built[key])
+        return self._built[key]
+
+    def select(self, key: str):
+        if key not in self.TABS:
+            key = "eibi"
+        self.stack.setCurrentWidget(self.view(key))
         for k, b in self.tab_buttons.items():
             b.setChecked(k == key)
         self.current = key
-        self.hint.setVisible(key != "eibi")
+        self.side.set_detail(self._details.get(key))
+        self.side.say("")
+        self.side.refresh_favs()
         self._place()
 
+    # ── kiezen, afstemmen, favorieten ────────────────────────────────────────
+    def _picked(self, key: str, d: dict):
+        self._details[key] = d
+        if key == self.current:
+            self.side.set_detail(d)
+            self.side.say("")
+
+    def _tune(self, hz: int, mode: str, what: str):
+        ok, msg = self._core.tune(int(hz), mode or None)
+        f = f"{hz / 1000:g} kHz {mode}".strip()
+        if ok is None:
+            self.side.say(t("bands.no_cat"), S.AMBER)
+        elif ok:
+            self.side.say(t("listen.tuned_to", f=f), S.GREEN)
+        else:
+            self.side.say(t("con.tune_failed") + (f": {msg}" if msg else ""), S.RED)
+
+    def _fav(self, fav: dict):
+        key = fav.get("tab") or "eibi"
+        self.select(key)
+        d = self.view(key).show_fav(fav)
+        if d is None:                                   # niet (meer) in de lijst: toch afstemmen kunnen
+            k = float(fav.get("khz", 0))
+            d = {"big": f"{k:g} kHz", "name": fav.get("name", ""),
+                 "tunes": [(t("listen.tune_khz", khz=f"{k:g}", mode=fav.get("mode", "")),
+                            int(round(k * 1000)), fav.get("mode", ""))], "fav": fav}
+        self._picked(key, d)
+
+    def _fav_status(self, fav: dict):
+        key = fav.get("tab") or "eibi"
+        if key == "eibi" and "eibi" not in self._built:
+            return None                                  # grote lijst nog niet geladen
+        try:
+            return self.view(key).status_for(fav)
+        except Exception:
+            return None
+
+    # ── indeling ──────────────────────────────────────────────────────────────
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
         self._place()
 
     def _place(self):
-        side = getattr(getattr(self, "eibi", None), "side", None)
-        show = side is not None and getattr(self, "current", "") == "eibi"
-        if side is not None:
-            side.setVisible(show)
-        if show:
-            sw = S.CATBAR_W
-            self.panel.setGeometry(0, 0, self.width() - sw - S.GAP, self.height())
-            side.setGeometry(self.width() - sw, 0, sw, self.height())
-        else:
-            self.panel.setGeometry(self.rect())
+        sw = S.CATBAR_W
+        self.panel.setGeometry(0, 0, self.width() - sw - S.GAP, self.height())
+        self.side.setGeometry(self.width() - sw, 0, sw, self.height())

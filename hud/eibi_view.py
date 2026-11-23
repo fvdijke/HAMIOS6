@@ -1,10 +1,10 @@
 """
 HAMIOS 6 — Listen view, tabblad Broadcast (EiBi), zoals de mock-up.
 
-Links: zoeken, filters (band, taal, doelgebied, "Nu in de lucht") en de tabel
+Zoeken, filters (band, taal, doelgebied, "Nu in de lucht") en de tabel
 kHz · Station · Taal · Doel · UTC · Dagen · Vandaag (tijdbalk met nu-streep)
-· Tune. Rechts: het gekozen station (frequentie, station, feiten, Tune met AM)
-met een hartje voor favorieten en de favorietenlijst.
+· Tune. Het gekozen station gaat als 'detail' naar het gedeelde rechterpaneel
+(hud/listen_common.SelectedPanel).
 
 De gegevens (cache, download van eibispace.de, namen van talen/gebieden/landen)
 komen uit de v5-modules eibi_dialog en eibi_codes.
@@ -15,17 +15,15 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass
 
-from PySide6.QtCore import (QAbstractTableModel, QModelIndex, QRectF, QSize, Qt, QTimer,
-                            Signal)
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QPushButton, QStyledItemDelegate, QTableView,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QTableView, QVBoxLayout, QWidget
 
 from modules.config import save_config
 
 from . import style as S
-from .glass import GlassPanel, caps_label, label
+from .glass import label
+from .listen_common import FIELD_QSS, pill, setup_table
 from .strings import t
 
 BANDS = [  # (label, van kHz, tot kHz) — zelfde indeling als v5
@@ -34,6 +32,7 @@ BANDS = [  # (label, van kHz, tot kHz) — zelfde indeling als v5
     ("16m", 17400, 17900), ("15m", 18900, 19000), ("13m", 21400, 21900), ("11m", 25600, 26100),
 ]
 COLS = ["khz", "station", "lang", "target", "utc", "days", "today", "tune"]
+WIDTHS = {"khz": 90, "lang": 130, "target": 130, "utc": 120, "days": 80, "today": 170, "tune": 90}
 
 
 @dataclass
@@ -94,9 +93,7 @@ def parse_rows(rows: list) -> list[Rec]:
             start, end = _hhmm(a), _hhmm(b)
         except (ValueError, IndexError):
             continue                               # kopregel of rare tijd
-        if end == 0 and b.strip() in ("2400", "0000") and start == 0:
-            end = 1440
-        elif b.strip() == "2400":
+        if b.strip() == "2400":
             end = 1440
         n = enrich_row(row)
         out.append(Rec(khz, start, end, f[2].strip(), f[3].strip(), f[4].strip(), f[5].strip(),
@@ -116,6 +113,22 @@ def status_text(r: Rec, now: _dt.datetime) -> tuple[str, str]:
     return t("listen.off_today"), S.MUTED
 
 
+def detail_for(r: Rec) -> dict:
+    """Gekozen uitzending → detail voor het rechterpaneel."""
+    now = _dt.datetime.now(_dt.timezone.utc)
+    txt, col = status_text(r, now)
+    return {
+        "big": f"{r.khz:g} kHz", "name": r.name,
+        "info": " · ".join(x for x in (r.itu_full, r.lang_full) if x),
+        "facts": [(t("listen.fact.utc"), r.time_raw.replace("-", "–"), None),
+                  (t("listen.fact.days"), r.days or t("listen.daily"), None),
+                  (t("listen.fact.target"), r.target_full or "—", None),
+                  (t("listen.fact.status"), txt, col)],
+        "tunes": [(t("listen.tune_to", khz=f"{r.khz:g}"), int(round(r.khz * 1000)), "AM")],
+        "fav": {"khz": r.khz, "name": r.name, "mode": "AM", "tab": "eibi"},
+    }
+
+
 # ── tabel ───────────────────────────────────────────────────────────────────
 class EibiModel(QAbstractTableModel):
     def __init__(self, parent=None):
@@ -126,6 +139,12 @@ class EibiModel(QAbstractTableModel):
         self.beginResetModel()
         self.recs = recs
         self.endResetModel()
+
+    def kind(self, col: int) -> str:
+        return COLS[col]
+
+    def segments(self, row: int):
+        return self.recs[row].segments()
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.recs)
@@ -161,93 +180,15 @@ class EibiModel(QAbstractTableModel):
             if k == "days":
                 return QColor(S.MUTED)
         if role == Qt.ItemDataRole.FontRole and k in ("khz", "utc", "days"):
-            f = S.mono_font(12, QFont.Weight.DemiBold if k == "khz" else QFont.Weight.Normal)
-            return f
+            return S.mono_font(12, QFont.Weight.DemiBold if k == "khz" else QFont.Weight.Normal)
         return None
 
 
-class _Delegate(QStyledItemDelegate):
-    """Tijdbalk 'Vandaag' (met nu-streep) en de Tune-knop."""
+class EibiView(QWidget):
+    """Tabblad Broadcast (EiBi): filters + tabel. Kiezen/afstemmen gaat via signalen."""
 
-    def paint(self, p: QPainter, opt, index):
-        k = COLS[index.column()]
-        if k not in ("today", "tune"):
-            return super().paint(p, opt, index)
-        p.save()
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(opt.rect)
-        if k == "today":
-            rec: Rec = index.model().recs[index.row()]
-            track = QRectF(r.left() + 4, r.center().y() - 4, r.width() - 8, 8)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 16))
-            p.drawRoundedRect(track, 4, 4)
-            p.setBrush(QColor(S.CYAN))
-            for a, b in rec.segments():
-                p.drawRoundedRect(QRectF(track.left() + a * track.width(), track.top(),
-                                         max(2.0, (b - a) * track.width()), track.height()), 4, 4)
-            now = _dt.datetime.now(_dt.timezone.utc)
-            x = track.left() + (now.hour * 60 + now.minute) / 1440 * track.width()
-            p.setBrush(QColor(S.ACCENT))
-            p.drawRect(QRectF(x - 1, track.top() - 4, 2, track.height() + 8))
-        else:
-            btn = QRectF(r.left() + 6, r.center().y() - 14, r.width() - 12, 28)
-            hover = bool(opt.state & opt.state.State_MouseOver) if hasattr(opt.state, "State_MouseOver") else False
-            p.setPen(QPen(QColor(255, 154, 31, 140), 1))
-            p.setBrush(QColor(255, 154, 31, 40 if hover else 0))
-            p.drawRoundedRect(btn, 8, 8)
-            p.setPen(QColor(S.ACCENT))
-            p.setFont(S.ui_font(12, QFont.Weight.DemiBold))
-            p.drawText(btn, Qt.AlignmentFlag.AlignCenter, t("con.tune"))
-        p.restore()
-
-    def sizeHint(self, opt, index):
-        s = super().sizeHint(opt, index)
-        return QSize(s.width(), 40)
-
-
-TABLE_QSS = (
-    "QTableView { background: transparent; border: none; gridline-color: transparent;"
-    f" color: {S.TEXT}; selection-background-color: rgba(63,208,255,0.10); selection-color: {S.TEXT};"
-    " outline: none; }"
-    "QTableView::item { padding: 0 6px; border: none; }"
-    "QTableView::item:hover { background: rgba(255,255,255,0.04); }"
-    f"QHeaderView::section {{ background: transparent; color: {S.MUTED}; border: none;"
-    " border-bottom: 1px solid rgba(255,255,255,0.08); padding: 6px; font-size: 11px;"
-    " letter-spacing: 1px; }"
-    "QScrollBar:vertical { width: 8px; background: transparent; }"
-    "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }"
-    "QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }"
-)
-
-FIELD_QSS = (
-    "QLineEdit, QComboBox { color: %(t)s; background: rgba(255,255,255,0.05);"
-    " border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; padding: 0 10px; min-height: 34px; }"
-    "QLineEdit:focus, QComboBox:focus { border-color: %(a)s; }"
-    "QComboBox QAbstractItemView { background: #0d141b; color: %(t)s; selection-background-color: rgba(255,154,31,0.25); }"
-    "QLabel { color: %(m)s; background: transparent; }"
-) % {"t": S.TEXT, "a": S.ACCENT, "m": S.MUTED}
-
-
-def _pill(text: str) -> QPushButton:
-    b = QPushButton(text)
-    b.setCheckable(True)
-    b.setCursor(Qt.CursorShape.PointingHandCursor)
-    b.setFixedHeight(36)
-    b.setFont(S.ui_font(13, QFont.Weight.DemiBold))
-    b.setStyleSheet(
-        f"QPushButton {{ color: {S.TEXT_2}; background: rgba(255,255,255,0.05);"
-        " border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; padding: 0 14px; }"
-        f"QPushButton:checked {{ color: {S.ACCENT}; background: rgba(255,154,31,0.12);"
-        " border-color: rgba(255,154,31,0.4); }")
-    return b
-
-
-class EibiList(QWidget):
-    """Linkerdeel: filters + tabel."""
-
-    picked = Signal(object)        # Rec
-    tune = Signal(object)          # Rec
+    picked = Signal(dict)              # detail voor het rechterpaneel
+    tune = Signal(int, str, str)       # hz, mode, omschrijving
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -276,7 +217,7 @@ class EibiList(QWidget):
             flt.addWidget(label(lbl, S.ui_font(12), S.MUTED))
             cb.setMinimumWidth(130)
             flt.addWidget(cb)
-        self.on_air = _pill(t("listen.on_air"))
+        self.on_air = pill(t("listen.on_air"))
         self.on_air.setChecked(bool(getattr(core.cfg, "listen_on_air", True)))
         flt.addWidget(self.on_air)
         flt.addStretch(1)
@@ -294,31 +235,9 @@ class EibiList(QWidget):
 
         self.model = EibiModel(self)
         self.table = QTableView()
-        self.table.setModel(self.model)
-        self.table.setItemDelegate(_Delegate(self.table))
-        self.table.setStyleSheet(TABLE_QSS)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setShowGrid(False)
-        self.table.setMouseTracking(True)
-        self.table.setFont(S.ui_font(13))
-        self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(44)
-        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        hh = self.table.horizontalHeader()
-        hh.setHighlightSections(False)
-        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        widths = {"khz": 90, "lang": 130, "target": 130, "utc": 120, "days": 80, "today": 170, "tune": 90}
-        for i, k in enumerate(COLS):
-            if k == "station":
-                hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch)
-            else:
-                hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)
-                hh.resizeSection(i, widths[k])
+        setup_table(self.table, self.model, WIDTHS, COLS, "station")
         self.table.clicked.connect(self._clicked)
         v.addWidget(self.table, 1)
-
         self.status = label("", S.ui_font(12), S.MUTED)
         v.addWidget(self.status)
 
@@ -372,8 +291,7 @@ class EibiList(QWidget):
         cb.addItem(all_text, None)
         for v in sorted(values, key=str.lower):
             cb.addItem(v, v)
-        i = cb.findData(cur)
-        cb.setCurrentIndex(max(0, i))
+        cb.setCurrentIndex(max(0, cb.findData(cur)))
         cb.blockSignals(False)
 
     # ── filteren ──────────────────────────────────────────────────────────────
@@ -419,227 +337,32 @@ class EibiList(QWidget):
 
     def _clicked(self, index):
         r = self.model.recs[index.row()]
-        self.picked.emit(r)
+        d = detail_for(r)
+        self.picked.emit(d)
         if COLS[index.column()] == "tune":
-            self.tune.emit(r)
+            txt, hz, mode = d["tunes"][0]
+            self.tune.emit(hz, mode, r.name)
 
-    def select_khz(self, khz: float, name: str) -> Rec | None:
-        """Favoriet aanklikken: dat station in de lijst kiezen (als het erin staat)."""
-        for i, r in enumerate(self.model.recs):
-            if abs(r.khz - khz) < 0.01 and (not name or r.name == name):
-                self.table.selectRow(i)
-                self.table.scrollTo(self.model.index(i, 0))
-                return r
+    # ── favorieten ────────────────────────────────────────────────────────────
+    def find(self, fav: dict) -> Rec | None:
+        khz, name = float(fav.get("khz", 0)), fav.get("name", "")
         for r in self.all:
             if abs(r.khz - khz) < 0.01 and (not name or r.name == name):
                 return r
         return None
 
+    def status_for(self, fav: dict):
+        r = self.find(fav)
+        return status_text(r, _dt.datetime.now(_dt.timezone.utc)) if r else None
 
-# ── rechterpaneel ───────────────────────────────────────────────────────────
-class SelectedPanel(GlassPanel):
-    tune = Signal(object)          # Rec
-    fav_picked = Signal(float, str)
-
-    def __init__(self, core, parent=None):
-        super().__init__(parent)
-        self._core = core
-        self.rec: Rec | None = None
-        v = QVBoxLayout(self)
-        v.setContentsMargins(18, 16, 18, 16)
-        v.setSpacing(10)
-        v.addWidget(caps_label(t("con.selected")))
-        self.khz = label("—", S.mono_font(28, QFont.Weight.Bold), S.CYAN_LIGHT)
-        self.name = label(t("listen.pick"), S.ui_font(15, QFont.Weight.DemiBold), S.TEXT)
-        self.name.setWordWrap(True)
-        self.info = label("", S.ui_font(13), S.TEXT_2)
-        self.info.setWordWrap(True)
-        for w in (self.khz, self.name, self.info):
-            v.addWidget(w)
-
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        self.facts: dict[str, QLabel] = {}
-        for i, key in enumerate(("utc", "days", "target", "status")):
-            box = QWidget()
-            box.setObjectName("fact")
-            box.setStyleSheet("QWidget#fact { background: rgba(255,255,255,0.04);"
-                              " border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; }")
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(12, 8, 12, 8)
-            bl.setSpacing(2)
-            bl.addWidget(label(t(f"listen.fact.{key}"), S.ui_font(11), S.MUTED))
-            val = label("—", S.mono_font(13, QFont.Weight.DemiBold), S.TEXT)
-            val.setWordWrap(True)
-            bl.addWidget(val)
-            self.facts[key] = val
-            grid.addWidget(box, i // 2, i % 2)
-        v.addLayout(grid)
-
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.tune_btn = QPushButton(t("con.tune"))
-        self.tune_btn.setFixedHeight(42)
-        self.tune_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.tune_btn.setFont(S.ui_font(13, QFont.Weight.Bold))
-        self.tune_btn.setStyleSheet(
-            f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.ACCENT}; border: none; border-radius: 10px; }}"
-            "QPushButton:disabled { background: rgba(255,154,31,0.25); color: rgba(26,15,0,0.6); }")
-        self.tune_btn.clicked.connect(lambda: self.rec and self.tune.emit(self.rec))
-        row.addWidget(self.tune_btn, 1)
-        self.fav_btn = QPushButton("♡")
-        self.fav_btn.setFixedSize(42, 42)
-        self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.fav_btn.setToolTip(t("listen.fav"))
-        self.fav_btn.setFont(S.ui_font(17))
-        self.fav_btn.clicked.connect(self._toggle_fav)
-        row.addWidget(self.fav_btn)
-        v.addLayout(row)
-        self.msg = label("", S.ui_font(12), S.MUTED)
-        self.msg.setWordWrap(True)
-        v.addWidget(self.msg)
-
-        v.addSpacing(6)
-        v.addWidget(caps_label(t("listen.favs")))
-        self.favs_box = QVBoxLayout()
-        self.favs_box.setSpacing(4)
-        v.addLayout(self.favs_box)
-        v.addStretch(1)
-        self._recs_lookup = None
-        self.set_rec(None)
-        self.refresh_favs()
-
-    # ── station ───────────────────────────────────────────────────────────────
-    def set_rec(self, r: Rec | None):
-        self.rec = r
-        self.tune_btn.setEnabled(r is not None)
-        self.fav_btn.setEnabled(r is not None)
+    def show_fav(self, fav: dict) -> dict | None:
+        """Favoriet aanklikken: in de lijst kiezen (als hij erin staat) en het detail geven."""
+        r = self.find(fav)
         if r is None:
-            self.khz.setText("—")
-            self.name.setText(t("listen.pick"))
-            self.info.setText("")
-            for f in self.facts.values():
-                f.setText("—")
-            self._style_fav(False)
-            return
-        now = _dt.datetime.now(_dt.timezone.utc)
-        self.khz.setText(f"{r.khz:g} kHz")
-        self.name.setText(r.name)
-        self.info.setText(" · ".join(x for x in (r.itu_full, r.lang_full) if x))
-        self.facts["utc"].setText(r.time_raw.replace("-", "–"))
-        self.facts["days"].setText(r.days or t("listen.daily"))
-        self.facts["target"].setText(r.target_full or "—")
-        txt, col = status_text(r, now)
-        self.facts["status"].setText(txt)
-        self.facts["status"].setStyleSheet(f"color: {col}; background: transparent;")
-        self.tune_btn.setText(t("listen.tune_to", khz=f"{r.khz:g}"))
-        self._style_fav(self._is_fav(r))
-
-    def say(self, text: str, color: str = S.MUTED):
-        self.msg.setText(text)
-        self.msg.setStyleSheet(f"color: {color}; background: transparent;")
-
-    # ── favorieten ────────────────────────────────────────────────────────────
-    def _favs(self) -> list:
-        return list(getattr(self._core.cfg, "listen_favorites", []) or [])
-
-    def _is_fav(self, r: Rec) -> bool:
-        return any(abs(f.get("khz", 0) - r.khz) < 0.01 and f.get("name") == r.name for f in self._favs())
-
-    def _style_fav(self, on: bool):
-        self.fav_btn.setText("♥" if on else "♡")
-        col = S.ACCENT if on else S.TEXT
-        self.fav_btn.setStyleSheet(
-            f"QPushButton {{ color: {col}; background: transparent; border: 1px solid rgba(255,255,255,0.12);"
-            " border-radius: 10px; } QPushButton:hover { border-color: %s; }" % S.ACCENT)
-
-    def _toggle_fav(self):
-        r = self.rec
-        if r is None:
-            return
-        favs = self._favs()
-        if self._is_fav(r):
-            favs = [f for f in favs if not (abs(f.get("khz", 0) - r.khz) < 0.01 and f.get("name") == r.name)]
-        else:
-            favs.append({"khz": r.khz, "name": r.name, "mode": "AM"})
-        self._core.cfg.listen_favorites = favs
-        save_config(self._core.cfg)
-        self._style_fav(self._is_fav(r))
-        self.refresh_favs()
-
-    def set_lookup(self, fn):
-        """fn(khz, name) → Rec | None, voor de status (in de lucht) van favorieten."""
-        self._recs_lookup = fn
-        self.refresh_favs()
-
-    def refresh_favs(self):
-        while self.favs_box.count():
-            w = self.favs_box.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        favs = self._favs()
-        if not favs:
-            self.favs_box.addWidget(label(t("listen.favs_none"), S.ui_font(12), S.MUTED))
-            return
-        now = _dt.datetime.now(_dt.timezone.utc)
-        for f in favs[:12]:
-            rec = self._recs_lookup(f["khz"], f.get("name", "")) if self._recs_lookup else None
-            txt, col = status_text(rec, now) if rec else ("", S.MUTED)
-            b = QPushButton()
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFixedHeight(40)
-            b.setStyleSheet("QPushButton { background: rgba(255,255,255,0.03); border: none; border-radius: 8px; }"
-                            "QPushButton:hover { background: rgba(255,255,255,0.07); }")
-            h = QHBoxLayout(b)
-            h.setContentsMargins(10, 0, 10, 0)
-            h.setSpacing(8)
-            k = label(f"{f['khz']:g}", S.mono_font(12), S.CYAN_LIGHT)
-            k.setFixedWidth(64)
-            n = label(f.get("name", ""), S.ui_font(13), S.TEXT)
-            s = label(txt, S.ui_font(11), col)
-            for w in (k, n, s):
-                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            h.addWidget(k)
-            h.addWidget(n, 1)
-            h.addWidget(s)
-            b.clicked.connect(lambda _=False, ff=f: self.fav_picked.emit(float(ff["khz"]), ff.get("name", "")))
-            self.favs_box.addWidget(b)
-
-
-class EibiView(QWidget):
-    """Lijst (in het linkerpaneel van Listen) + rechterpaneel met het gekozen station."""
-
-    def __init__(self, core, side_parent: QWidget, parent=None):
-        super().__init__(parent)
-        self._core = core
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        self.list = EibiList(core)
-        v.addWidget(self.list)
-        self.side = SelectedPanel(core, side_parent)
-        self.side.set_lookup(self._lookup)
-        self.list.picked.connect(self.side.set_rec)
-        self.list.tune.connect(self._tune)
-        self.side.tune.connect(self._tune)
-        self.side.fav_picked.connect(self._fav)
-
-    def _lookup(self, khz: float, name: str):
-        for r in self.list.all:
-            if abs(r.khz - khz) < 0.01 and (not name or r.name == name):
-                return r
-        return None
-
-    def _fav(self, khz: float, name: str):
-        r = self.list.select_khz(khz, name)
-        if r is not None:
-            self.side.set_rec(r)
-
-    def _tune(self, r: Rec):
-        self.side.set_rec(r)
-        ok, msg = self._core.tune(int(round(r.khz * 1000)), "AM")
-        if ok is None:
-            self.side.say(t("bands.no_cat"), S.AMBER)
-        elif ok:
-            self.side.say(t("listen.tuned", khz=f"{r.khz:g}"), S.GREEN)
-        else:
-            self.side.say(t("con.tune_failed") + (f": {msg}" if msg else ""), S.RED)
+            return None
+        for i, x in enumerate(self.model.recs):
+            if x is r:
+                self.table.selectRow(i)
+                self.table.scrollTo(self.model.index(i, 0))
+                break
+        return detail_for(r)

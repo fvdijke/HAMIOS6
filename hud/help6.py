@@ -105,8 +105,13 @@ TLE sources, selection, orbits and footprints.</p>
     ("🖥 The six views", "Listen", """
 <h3>Listen</h3>
 <p>Frequency lists to listen to, as tabs: <b>Broadcast (EiBi)</b>, <b>Numbers stations</b> and
-<b>Digital modes</b> — with search, filters and <i>active now</i>. Click a row to tune via CAT.
-A list is loaded when you open its tab.</p>
+<b>Digital modes</b> — each with search and filters. EiBi has <b>On air now</b> and a <b>Today</b> bar per
+broadcast (the orange line is now); Numbers stations has <b>Active only</b>.</p>
+<p>Click a row: the <b>Selected</b> panel on the right shows the details. <b>Tune</b> (in the row or the big
+button) sets frequency and mode on the radio via CAT — AM for broadcasts, the station's mode for numbers
+stations, the data mode for digital. A numbers station shows all its frequencies as extra buttons.</p>
+<p>With <b>♡</b> you add the selection to your <b>Favourites</b> (one list for all three tabs, with whether it
+is on air now); click a favourite to jump to it. Update the EiBi schedule with <b>Update list</b>.</p>
 """),
     ("🖥 The six views", "Space", """
 <h3>Space</h3>
@@ -240,8 +245,13 @@ satellietbeheerder: TLE-bronnen, selectie, banen en footprints.</p>
     ("🖥 De zes schermen", "Luisteren", """
 <h3>Luisteren</h3>
 <p>Frequentielijsten om naar te luisteren, als tabbladen: <b>Omroep (EiBi)</b>, <b>Nummerstations</b>
-en <b>Digitale modes</b> — met zoeken, filters en <i>nu actief</i>. Klik op een regel om af te stemmen
-via CAT. Een lijst wordt geladen als je het tabblad opent.</p>
+en <b>Digitale modes</b> — elk met zoeken en filters. EiBi heeft <b>Nu in de lucht</b> en per uitzending een
+balk <b>Vandaag</b> (de oranje streep is nu); Nummerstations heeft <b>Alleen actief</b>.</p>
+<p>Klik op een regel: het paneel <b>Selected</b> rechts toont de details. <b>Tune</b> (in de regel of de grote
+knop) zet frequentie en mode op de radio via CAT — AM voor omroepen, de mode van het station bij
+nummerstations, de datamode bij digitaal. Een nummerstation toont al zijn frequenties als extra knoppen.</p>
+<p>Met <b>♡</b> zet je de keuze bij je <b>Favorieten</b> (één lijst voor alle drie de tabbladen, met of hij nu
+uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij met <b>Lijst bijwerken</b>.</p>
 """),
     ("🖥 De zes schermen", "Ruimte", """
 <h3>Ruimte</h3>

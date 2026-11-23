@@ -57,57 +57,86 @@ class ViewTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.app = QApplication.instance() or QApplication([])
 
-    def _view(self):
+    def setUp(self):
         from unittest import mock
-        from PySide6.QtWidgets import QWidget
         from modules.config import AppConfig
-        cfg = AppConfig()
-        core = mock.Mock()
-        core.cfg = cfg
-        core.tune.return_value = (None, "")
-        host = QWidget()
-        with mock.patch("hud.eibi_view.save_config"), mock.patch("modules.eibi_dialog._load_cache", return_value=[]):
-            v = EV.EibiView(core, side_parent=host)
-        v.list.set_rows(ROWS)
-        self._keep = (v, host)
-        return v, cfg, core, host
+        self.cfg = AppConfig()
+        self.core = mock.Mock()
+        self.core.cfg = self.cfg
+        self.core.tune.return_value = (None, "")
+        self._keep = []
+        self._patch = mock.patch("hud.listen_common.save_config")
+        self._patch.start()
 
     def tearDown(self):
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QApplication
-        keep = getattr(self, "_keep", None)
-        if keep:
-            v, host = keep
-            v.side.setParent(None)
-            for w in (v.side, v, host):
-                w.deleteLater()
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            self._keep = None
+        self._patch.stop()
+        for w in self._keep:
+            w.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self._keep = []
+
+    def _eibi(self):
+        from unittest import mock
+        with mock.patch("hud.eibi_view.save_config"), mock.patch("modules.eibi_dialog._load_cache", return_value=[]):
+            v = EV.EibiView(self.core)
+        v.list = v                                       # (oude naam in deze tests)
+        v.set_rows(ROWS)
+        self._keep.append(v)
+        return v
 
     def test_filter_on_air_and_search(self):
         from unittest import mock
-        v, cfg, _core, _h = self._view()
+        v = self._eibi()
         with mock.patch("hud.eibi_view.save_config"):
-            v.list.on_air.setChecked(False)
-        self.assertEqual(v.list.model.rowCount(), 3)
-        v.list.search.setText("greece")
-        v.list.apply_filter()
-        self.assertEqual([r.station for r in v.list.model.recs], ["Voice of Greece"])
+            v.on_air.setChecked(False)
+        self.assertEqual(v.model.rowCount(), 3)
+        v.search.setText("greece")
+        v.apply_filter()
+        self.assertEqual([r.station for r in v.model.recs], ["Voice of Greece"])
 
-    def test_favourite_toggle_and_tune_without_cat(self):
-        from unittest import mock
-        v, cfg, core, _h = self._view()
-        r = v.list.all[0]
-        v.side.set_rec(r)
-        with mock.patch("hud.eibi_view.save_config"):
-            v.side._toggle_fav()
-        self.assertEqual(cfg.listen_favorites, [{"khz": 5000.0, "name": "WWV", "mode": "AM"}])
-        v._tune(r)
-        core.tune.assert_called_with(5000000, "AM")
-        self.assertTrue(v.side.msg.text())                 # nette melding zonder radio
-        with mock.patch("hud.eibi_view.save_config"):
-            v.side._toggle_fav()
-        self.assertEqual(cfg.listen_favorites, [])
+    def test_favourite_toggle_from_detail(self):
+        from hud.listen_common import SelectedPanel
+        v = self._eibi()
+        side = SelectedPanel(self.core)
+        self._keep.append(side)
+        side.set_detail(EV.detail_for(v.all[0]))
+        self.assertTrue(side.tune_btn.isEnabled())
+        side._toggle_fav()
+        self.assertEqual(self.cfg.listen_favorites,
+                         [{"khz": 5000.0, "name": "WWV", "mode": "AM", "tab": "eibi"}])
+        got = []
+        side.tune.connect(lambda hz, mode, what: got.append((hz, mode)))
+        side._tune(0)
+        self.assertEqual(got, [(5000000, "AM")])
+        side._toggle_fav()
+        self.assertEqual(self.cfg.listen_favorites, [])
+
+    def test_spy_view_detail_has_all_frequencies(self):
+        from hud.listen_views import SpyView
+        v = SpyView(self.core)
+        self._keep.append(v)
+        self.assertGreater(v.model.rowCount(), 10)
+        v.active_only.setChecked(True)
+        self.assertTrue(all(r["_active"] for r in v.model.rows))
+        r = next(r for r in v.all if len(r["_freqs"]) >= 2)
+        d = v.detail(r)
+        self.assertEqual(len(d["tunes"]), len(r["_freqs"]))
+        self.assertIn(d["tunes"][0][2], ("AM", "USB", "CW", "FM"))
+        self.assertIsNotNone(v.find(d["fav"]))
+
+    def test_digital_view_filter_and_mode(self):
+        from hud.listen_views import DigitalView
+        v = DigitalView(self.core)
+        self._keep.append(v)
+        v.band.setCurrentIndex(v.band.findData("20m"))
+        v.mode.setCurrentIndex(v.mode.findData("FT8"))
+        self.assertTrue(v.model.rows)
+        self.assertTrue(all(r["band"] == "20m" and r["mode"] == "FT8" for r in v.model.rows))
+        d = v.detail(v.model.rows[0])
+        self.assertEqual(d["tunes"][0][2], "FT8")             # radio krijgt de datamode
+        self.assertEqual(d["tunes"][0][1], 14074000)
 
 
 if __name__ == "__main__":
