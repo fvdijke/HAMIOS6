@@ -54,12 +54,25 @@ class _Step(QWidget):
         h.addWidget(self.text, 1)
         h.addWidget(self.note)
         self.state = ""
+        self._spin = 0
+        self._spin_timer = QTimer(self)                 # "bezig" zichtbaar laten draaien
+        self._spin_timer.timeout.connect(self._tick)
         self.set("wait")
+
+    _SPIN = "◐◓◑◒"
+
+    def _tick(self):
+        self._spin = (self._spin + 1) % len(self._SPIN)
+        self.mark.setText(self._SPIN[self._spin])
 
     def set(self, state: str, note: str = ""):
         self.state = state
+        if state == "busy":
+            self._spin_timer.start(140)
+        else:
+            self._spin_timer.stop()
         look = {"wait": ("", "rgba(255,255,255,0.06)", S.MUTED, S.MUTED),
-                "busy": ("…", "rgba(255,154,31,0.18)", S.ACCENT, S.TEXT),
+                "busy": ("◐", "rgba(255,154,31,0.18)", S.ACCENT, S.TEXT),
                 "ok":   ("✓", "rgba(61,220,132,0.16)", S.GREEN, S.TEXT),
                 "warn": ("!", "rgba(255,197,66,0.16)", S.AMBER, S.TEXT),
                 "off":  ("–", "rgba(255,255,255,0.06)", S.MUTED, S.MUTED)}[state]
@@ -315,7 +328,17 @@ class _Bar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.f = 0.0
+        self._phase = 0.0
         self.setFixedHeight(4)
+        self._anim = QTimer(self)                        # glimmer die heen en weer loopt: hij is bezig
+        self._anim.timeout.connect(self._step)
+        self._anim.start(30)
+
+    def _step(self):
+        self._phase = (self._phase + 0.012) % 1.0
+        if self.f >= 1.0:
+            self._anim.stop()
+        self.update()
 
     def set_fraction(self, f: float):
         self.f = max(0.0, min(1.0, f))
@@ -329,3 +352,13 @@ class _Bar(QWidget):
         p.drawRoundedRect(self.rect(), 2, 2)
         p.setBrush(QColor(S.ACCENT))
         p.drawRoundedRect(QRectF(0, 0, self.width() * self.f, self.height()), 2, 2)
+        if self.f < 1.0:                                 # glimmer over het nog lege deel
+            from PySide6.QtGui import QLinearGradient
+            w = self.width()
+            x = self.width() * self.f + (w * (1 - self.f)) * self._phase
+            g = QLinearGradient(x - 60, 0, x + 60, 0)
+            g.setColorAt(0.0, QColor(255, 154, 31, 0))
+            g.setColorAt(0.5, QColor(255, 154, 31, 170))
+            g.setColorAt(1.0, QColor(255, 154, 31, 0))
+            p.setBrush(g)
+            p.drawRoundedRect(QRectF(max(0, x - 60), 0, 120, self.height()), 2, 2)

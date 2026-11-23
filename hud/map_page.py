@@ -769,6 +769,11 @@ class MapPage(QWidget):
         super().resizeEvent(ev)
         self.update_layout()
 
+    def prepare_show(self):
+        """Vóór het tonen (wissel van scherm): indeling en masker klaar."""
+        if self.width() > 0:
+            self.update_layout()
+
     def showEvent(self, ev):
         super().showEvent(ev)
         if self.btn_layers.isChecked():          # terug op de Kaart: Lagen weer tonen

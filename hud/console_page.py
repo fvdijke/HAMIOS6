@@ -18,7 +18,7 @@ import datetime as _dt
 from PySide6.QtCore import Qt, QTimer, Signal, QRectF
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                               QPushButton, QLineEdit, QFrame, QSizePolicy)
+                               QPushButton, QLineEdit, QFrame, QSizePolicy, QStackedWidget, QToolTip)
 
 from modules.config import save_config
 from modules.i18n import tr
@@ -526,7 +526,155 @@ class _OutlookBars(QWidget):
             p.drawRoundedRect(QRectF(i * (bw + gap), self.height() - hgt, bw, hgt), 2, 2)
 
 
+class BeamSectorView(QWidget):
+    """Beam view zoals de mock-up: kompasroos met de richtingen die nu open zijn
+    (gearceerd, uit de werkbare stations), een gestippelde lijn naar het doel en
+    de antennebundel op de rotorrichting. Klik = rotor naar die richting."""
+
+    turn_requested = Signal(float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.sectors: dict[int, int] = {}     # begin-graad (stappen van 15°) → beste kans %
+        self.qth = ""                          # midden = je QTH (locator)
+        self.target: float | None = None
+        self.heading: float | None = None
+        self.setMinimumSize(260, 260)
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+
+    def set_items(self, items: list):
+        sec: dict[int, int] = {}
+        for w in items:
+            k = int((w.bearing % 360) // 15) * 15
+            sec[k] = max(sec.get(k, 0), int(w.pct))
+        self.sectors = sec
+        self.update()
+
+    def set_target(self, az):
+        self.target = None if az is None else float(az) % 360
+        self.update()
+
+    def set_heading(self, az):
+        self.heading = None if az is None else float(az) % 360
+        self.update()
+
+    def _geom(self):
+        side = min(self.width(), self.height()) - 40
+        r = max(60.0, side / 2)
+        from PySide6.QtCore import QPointF
+        return QPointF(self.width() / 2, self.height() / 2), r
+
+    @staticmethod
+    def _pt(c, r, az):
+        import math
+        from PySide6.QtCore import QPointF
+        a = math.radians(az - 90)
+        return QPointF(c.x() + r * math.cos(a), c.y() + r * math.sin(a))
+
+    def paintEvent(self, _ev):
+        import math
+        from PySide6.QtGui import QPainterPath, QPen
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        c, r = self._geom()
+        # schijf
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.setBrush(QColor(4, 8, 14, 180))
+        p.drawEllipse(c, r, r)
+        # open richtingen (gearceerd, sterker = grotere kans)
+        acc = QColor(S.ACCENT)
+        for start, pct in self.sectors.items():
+            if pct < 30:
+                continue
+            col = QColor(acc)
+            col.setAlpha(int(18 + pct * 0.55))          # rustig, zoals de mock-up (0.16–0.32)
+            path = QPainterPath(c)
+            rr = r * (0.55 + 0.4 * pct / 100)
+            path.arcTo(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr, 90 - start, -15)
+            path.closeSubpath()
+            p.fillPath(path, col)
+        # ringen en kruis
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        for f in (1 / 3, 2 / 3):
+            p.drawEllipse(c, r * f, r * f)
+        p.drawLine(self._pt(c, r, 0), self._pt(c, r, 180))
+        p.drawLine(self._pt(c, r, 90), self._pt(c, r, 270))
+        # graden
+        p.setPen(QColor(S.MUTED))
+        p.setFont(S.mono_font(10))
+        for az in range(0, 360, 45):
+            q = self._pt(c, r + 16, az)
+            p.drawText(QRectF(q.x() - 22, q.y() - 8, 44, 16), Qt.AlignmentFlag.AlignCenter, f"{az}°")
+        # antennebundel op de rotorrichting
+        if self.heading is not None:
+            lobe = QPainterPath(c)
+            for d in range(-30, 31, 3):
+                rr = r * 0.75 * math.cos(math.radians(d * 1.5)) ** 2
+                lobe.lineTo(self._pt(c, rr, self.heading + d))
+            lobe.closeSubpath()
+            col = QColor(S.CYAN)
+            col.setAlpha(46)
+            p.setBrush(col)
+            p.setPen(QPen(QColor(S.CYAN), 1.5))
+            p.drawPath(lobe)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        # doel: gestippelde lijn en stip
+        if self.target is not None:
+            pen = QPen(QColor(255, 255, 255, 220), 2)
+            pen.setStyle(Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            end = self._pt(c, r * 0.9, self.target)
+            p.drawLine(c, end)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(S.CYAN_LIGHT))
+            p.drawEllipse(end, 6, 6)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255))
+        p.drawEllipse(c, 5, 5)
+        if self.qth:                           # alle richtingen vanuit je QTH
+            p.setPen(QColor(S.CYAN_LIGHT))
+            p.setFont(S.mono_font(10, QFont.Weight.DemiBold))
+            p.drawText(QRectF(c.x() - 50, c.y() + 8, 100, 16), Qt.AlignmentFlag.AlignCenter, f"QTH {self.qth}")
+
+    def _az_at(self, pos) -> float | None:
+        import math
+        c, r = self._geom()
+        dx, dy = pos.x() - c.x(), pos.y() - c.y()
+        if math.hypot(dx, dy) > r + 4:
+            return None
+        return (math.degrees(math.atan2(dx, -dy)) + 360) % 360
+
+    def mouseMoveEvent(self, ev):
+        az = self._az_at(ev.position())
+        if az is None:
+            QToolTip.hideText()
+            return
+        k = int(az // 15) * 15
+        pct = self.sectors.get(k)
+        txt = f"{az:.0f}°" + (f" · {t('con.sector_open', pct=pct)}" if pct else "")
+        QToolTip.showText(ev.globalPosition().toPoint(), txt, self)
+
+    def mousePressEvent(self, ev):
+        az = self._az_at(ev.position())
+        if az is not None:
+            self.turn_requested.emit(az)
+
+
+def _ago(hhmm: str) -> str:
+    """'14:35' (UTC) → '3 min' / '1 h 12 min'; '—' als onbekend."""
+    if not hhmm:
+        return "—"
+    from .bands_model import _spot_time
+    now = _dt.datetime.now(_dt.timezone.utc)
+    m = max(0, int((now - _spot_time(hhmm, now)).total_seconds() // 60))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
+
+
 class StationPanel(GlassPanel):
+    turned = Signal(float)                     # rotor gevraagd naar deze richting
+
     def __init__(self, core, parent=None):
         super().__init__(parent)
         self._core = core
@@ -543,7 +691,7 @@ class StationPanel(GlassPanel):
         grid = QGridLayout()
         grid.setSpacing(8)
         self.facts: dict[str, QLabel] = {}
-        for i, key in enumerate(("bearing", "distance", "chance", "freq")):
+        for i, key in enumerate(("bearing", "distance", "chance", "heard")):
             box = QWidget()
             box.setObjectName("fact")
             box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -611,7 +759,7 @@ class StationPanel(GlassPanel):
         self.facts["distance"].setText(f"{w.km:,} km".replace(",", " "))
         self.facts["chance"].setText(f"{w.pct}%")
         self.facts["chance"].setStyleSheet(f"color: {S.ACCENT if w.pct > 60 else S.TEXT}; background: transparent;")
-        self.facts["freq"].setText(f"{w.freq_khz / 1000:.3f}")
+        self.facts["heard"].setText(_ago(w.heard))
         self.bars.set_values(CM.outlook(c.qth_lat, c.qth_lon, w.lat, w.lon, w.band, ENGINE,
                                         self._core.snr_db()))
         rotor = self._has_rotor()
@@ -639,6 +787,8 @@ class StationPanel(GlassPanel):
             return
         from modules import rotor
         started = rotor.turn(self._core.cfg, float(self.w.bearing))
+        if started:
+            self.turned.emit(float(self.w.bearing))
         self._say(t("con.turning", az=f"{self.w.bearing:.0f}") if started else t("con.no_rotor"),
                   True if started else None)
 
@@ -672,12 +822,31 @@ class ConsolePage(QWidget):
         self.beam = GlassPanel(self)
         bv = QVBoxLayout(self.beam)
         bv.setContentsMargins(14, 14, 14, 10)
-        bv.addWidget(caps_label(t("con.beam")))
+        bh = QHBoxLayout()
+        bh.addWidget(caps_label(t("con.beam")))
+        bh.addStretch(1)
+        self.beam_hint = label(t("con.beam_hint"), S.ui_font(12), S.MUTED)
+        bh.addWidget(self.beam_hint)
+        self.beam_toggle = QPushButton(t("con.beam_map"))
+        self.beam_toggle.setCheckable(True)
+        self.beam_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.beam_toggle.setToolTip(t("con.beam_map_tip"))
+        self.beam_toggle.setStyleSheet(_BTN_QSS + "QPushButton { padding: 2px 10px; }")
+        self.beam_toggle.setFixedHeight(26)
+        self.beam_toggle.toggled.connect(self._beam_mode)
+        bh.addWidget(self.beam_toggle)
+        bv.addLayout(bh)
         from modules.azimuthal import AzimuthalWidget
         from modules.mapview import MAP_FILE
+        self.beam_stack = QStackedWidget()
+        self.sector = BeamSectorView()                 # mock-up: open richtingen + bundel
+        self.sector.turn_requested.connect(self._turn_to)
         self.az = AzimuthalWidget(cfg=core.cfg, map_file=MAP_FILE)
         self.az.setStyleSheet(f"QWidget {{ background: transparent; color: {S.TEXT_2}; }}")
-        bv.addWidget(self.az, 1)
+        self.beam_stack.addWidget(self.sector)
+        self.beam_stack.addWidget(self.az)
+        bv.addWidget(self.beam_stack, 1)
+        self._rot_heading = None
         self.beam_info = label("", S.mono_font(13), S.TEXT)
         self.beam_info.setTextFormat(Qt.TextFormat.RichText)
         self.beam_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -691,6 +860,7 @@ class ConsolePage(QWidget):
         core.map.path_target.connect(self.az.set_target)
         self.az.target_picked.connect(core.map.show_path)
 
+        self.station.turned.connect(self._on_turned)
         self.work.picked.connect(self._pick)
         self.work.tune.connect(lambda w: (self._pick(w), self.station._tune()))
         core.spots_updated.connect(lambda _s: self.recalc())
@@ -713,21 +883,53 @@ class ConsolePage(QWidget):
         c = self._core.cfg
         items = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
                             ENGINE, self._core.snr_db(), limit=WorkablePanel.MAX)
+        heard = {s.get("dx", ""): s.get("time", "") for s in (self._core.dx_spots or [])}
         for w in items:
             e = cty.lookup(w.call)
             w.entity = e.name if e else ""
+            w.heard = heard.get(w.call, "")
         self.work.set_items(items)
+        # open richtingen voor de beam view: alle spots (niet alleen de top 12)
+        many = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
+                           ENGINE, self._core.snr_db(), limit=80)
+        self.sector.set_items(many)
+        loc = (getattr(c, "qth_locator", "") or "").strip().upper()[:6]
+        if self.sector.qth != loc:
+            self.sector.qth = loc
+            self.beam_hint.setText(t("con.beam_hint_qth", qth=loc or "—"))
+            self.sector.update()
 
     def _pick(self, w):
         self.work.select(w.call)
         self.station.set_station(w)
         self.az.set_target(w.lat, w.lon, w.call)
         self._target_az = float(w.bearing)
+        self.sector.set_target(self._target_az)
+        self._update_beam_info()
+
+    def _beam_mode(self, on_map: bool):
+        self.beam_stack.setCurrentWidget(self.az if on_map else self.sector)
+        self.beam_hint.setVisible(not on_map)
+
+    def _turn_to(self, az: float):
+        """Klik in de beam view: rotor draaien (als er een rotor is)."""
+        from modules import rotor
+        if rotor.turn(self._core.cfg, az):
+            self._on_turned(az)
+            self.station._say(t("con.turning", az=f"{az:.0f}"), True)
+        else:
+            self.station._say(t("con.no_rotor"), None)
+
+    def _on_turned(self, az: float):
+        self._rot_heading = float(az)
+        self.sector.set_heading(az)
         self._update_beam_info()
 
     def _update_beam_info(self):
         """Target · Rotator · Δ, zoals de mock-up (rotor = laatst gevraagde richting)."""
-        rot = getattr(getattr(self.az, "_canvas", None), "_heading", None)
+        rot = self._rot_heading
+        if rot is None:
+            rot = getattr(getattr(self.az, "_canvas", None), "_heading", None)
         m = S.MUTED
         parts = [f"<span style='color:{m}'>{t('con.target')}</span> "
                  + (f"{self._target_az:.0f}°" if self._target_az is not None else "—"),

@@ -76,6 +76,11 @@ class SatsPage(QWidget):
     def dock_buttons(self):
         return [self.btn_manage, self.btn_layer]
 
+    def prepare_show(self):
+        """Vóór het tonen: panelen op hoogte en het masker klaar (geen verspringen)."""
+        if self.width() > 0:
+            self._fit(force=True)
+
     def showEvent(self, ev):
         super().showEvent(ev)
         # Op het Sats-scherm wil je de satellieten zien
@@ -101,7 +106,7 @@ class SatsPage(QWidget):
         super().resizeEvent(ev)
         self._fit()
 
-    def _fit(self):
+    def _fit(self, force: bool = False):
         """Passes en Doppler zo hoog als hun inhoud, nooit hoger dan het scherm."""
         from .embed import fit_height
         w, h = self.width(), self.height()
@@ -109,8 +114,8 @@ class SatsPage(QWidget):
         dw = min(400, int(w * 0.28))
         ph = max(180, min(h, fit_height(self.passes)))
         dh = max(180, min(h, fit_height(self.doppler)))
-        if (self.passes.geometry().getRect() == (0, 0, pw, ph)
-                and self.doppler.geometry().getRect() == (w - dw, 0, dw, dh)):
+        if not force and (self.passes.geometry().getRect() == (0, 0, pw, ph)
+                          and self.doppler.geometry().getRect() == (w - dw, 0, dw, dh)):
             return
         self.passes.setGeometry(0, 0, pw, ph)
         self.doppler.setGeometry(w - dw, 0, dw, dh)

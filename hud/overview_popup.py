@@ -110,7 +110,7 @@ class OverviewPopup(GlassPanel):
     _HEAD = 12 + 30 + 8 + 14           # marges boven/onder + kopregel + tussenruimte
 
     def __init__(self, core, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 30))
+        super().__init__(parent)                  # zelfde glas als de andere panelen (semi-transparant)
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 12, 12, 14)
         v.setSpacing(8)

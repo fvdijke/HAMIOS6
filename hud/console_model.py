@@ -30,6 +30,7 @@ class Workable:
     km: int
     spotter: str = ""
     entity: str = ""
+    heard: str = ""                 # tijd (UTC "HH:MM") van de laatste spot
 
 
 def _band_mhz(band: str) -> float:

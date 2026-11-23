@@ -85,6 +85,7 @@ class AppConfig:
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
+    listen_notes:       str   = ""          # Listen: notitieblok (rechts, boven de favorieten)
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)
 
     # ── DX spots status ───────────────────────────────────────────────────────

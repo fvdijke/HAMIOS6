@@ -32,11 +32,55 @@ from .backdrop import MapBackdrop
 from .cat_controller import CatController
 from .catbar import CatBar
 from .dock import Dock, VIEWS
+from .glass import GlassPanel
 from .topbar import TopBar
 from .views import create_view
 
 _LEVEL_CHIP = {0: "poor", 1: "fair", 2: "good", 3: "good"}
 
+
+
+class _CatPill(GlassPanel):
+    """Console: '● CAT · FT-950 · 38400 Bd' en een knop CAT log (zoals de mock-up)."""
+
+    log_requested = Signal()
+
+    def __init__(self, cat, cfg, parent=None):
+        from PySide6.QtWidgets import QHBoxLayout, QPushButton
+        from .glass import label
+        from .strings import t
+        super().__init__(parent)
+        self._cat, self._cfg = cat, cfg
+        h = QHBoxLayout(self)
+        h.setContentsMargins(14, 0, 12, 0)
+        h.setSpacing(10)
+        self.text = label("", S.ui_font(12), S.TEXT_2)
+        self.text.setTextFormat(Qt.TextFormat.RichText)
+        h.addWidget(self.text, 1)
+        b = QPushButton(t("con.cat_log"))
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setFixedHeight(32)
+        b.setStyleSheet(f"QPushButton {{ color: {S.TEXT}; background: transparent; border: 1px solid"
+                        f" rgba(255,255,255,0.12); border-radius: 8px; padding: 0 10px; }}"
+                        f"QPushButton:hover {{ border-color: {S.ACCENT}; }}")
+        b.clicked.connect(self.log_requested)
+        h.addWidget(b)
+        cat.state_changed.connect(lambda _s: self.refresh())
+        self.refresh()
+
+    def refresh(self):
+        from .strings import t
+        online = self._cat.state == "online"
+        dot = S.GREEN_DOT if online else S.MUTED
+        baud = getattr(self._cfg, "cat_baud", "")
+        name = self._cat.radio_name or "CAT"
+        if online:
+            body = f"CAT · {name} · {baud} Bd"
+        else:
+            body = f"CAT · {name} · " + {"off": t("con.cat_short_off"), "connecting": t("cat.connecting"),
+                                         "offline": t("cat.offline"), "lost": t("cat.lost")}.get(self._cat.state, "")
+        self.text.setText(f"<span style='color:{dot}'>●</span>&nbsp;&nbsp;{body}")
+        self.text.setToolTip(t("con.connect_hint") if not online else "")
 
 
 def share_mask(page: QWidget, region) -> None:
@@ -89,6 +133,10 @@ class HudWindow(QMainWindow):
 
         self.topbar = TopBar(root)
         self.catbar = CatBar(self.cat, cfg, root)
+        self.cat_pill = _CatPill(self.cat, cfg, root)     # Console: kleine CAT-regel (mock-up)
+        self.cat_pill.log_requested.connect(lambda: self.views["console"]._open_log()
+                                            if "console" in self.views else None)
+        self.cat_pill.hide()
         self.dock = Dock(root)
 
         self.dock.view_selected.connect(self.show_view)
@@ -168,6 +216,19 @@ class HudWindow(QMainWindow):
             mode = "sharp"                     # geen Core: statische kaart
         if mode == "blur" and self.map is not None and self.map.isVisible():
             self.backdrop.set_source(self.map.grab())
+        # Eén tekenbeurt voor de hele wissel: geen tussenbeelden met half verplaatste
+        # panelen (en op een 4K-scherm veel sneller dan elke stap apart tekenen)
+        self._root.setUpdatesEnabled(False)
+        try:
+            self._switch_to(key, view, mode)
+        finally:
+            self._root.setUpdatesEnabled(True)
+            self._root.update()
+        self.view_changed.emit(key)
+
+    def _switch_to(self, key: str, view, mode: str):
+        if hasattr(view, "prepare_show"):
+            view.prepare_show()                       # panelen al op hun plek vóór het tonen
         self.stack.setCurrentWidget(view)
         share_mask(view, view.mask())
         if self.map is not None:
@@ -175,12 +236,12 @@ class HudWindow(QMainWindow):
         self.backdrop.setVisible(mode != "map")
         self.backdrop.set_mode("blur" if mode == "blur" else "sharp")
         self.catbar.setVisible(key != "console")
+        self.cat_pill.setVisible(key == "console")
         self.dock.set_panel_buttons(view.dock_buttons() if hasattr(view, "dock_buttons") else [])
         self.current = key
         if getattr(self.cfg, "hud_view", "") != key:
             self.cfg.hud_view = key
         self._layout()
-        self.view_changed.emit(key)
 
     def _toggle_overview(self, on: bool):
         if self.overview_popup is None:
@@ -338,10 +399,11 @@ class HudWindow(QMainWindow):
         if self.map is not None:
             self.map.setGeometry(r)
         self.backdrop.setGeometry(r)
-        cat_visible = not self.catbar.isHidden()
+        cat_visible = not self.catbar.isHidden() or not self.cat_pill.isHidden()
         top_w = r.width() - 2 * m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
         self.topbar.setGeometry(m, m, max(400, top_w), S.TOPBAR_H)
         self.catbar.move(r.width() - m - S.CATBAR_W, m)
+        self.cat_pill.setGeometry(r.width() - m - S.CATBAR_W, m, S.CATBAR_W, S.TOPBAR_H)
         dw = self.dock.preferred_width()
         self.dock.setGeometry((r.width() - dw) // 2, r.height() - m - S.DOCK_H, dw, S.DOCK_H)
         top = m + S.TOPBAR_H + m
@@ -368,7 +430,7 @@ class HudWindow(QMainWindow):
         layers = getattr(mp, "layers", None)
         if layers is not None and layers.parentWidget() is not self._root:
             layers = None                                # nog in de kaartpagina
-        for w in (self.stack, self.topbar, self.catbar, self.dock, self.overview_popup, layers,
+        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.dock, self.overview_popup, layers,
                   self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()

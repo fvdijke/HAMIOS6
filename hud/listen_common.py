@@ -258,6 +258,34 @@ class SelectedPanel(GlassPanel):
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
 
+        # Notities (bv. wat je hoorde, wanneer) — één notitieblok, automatisch bewaard
+        v.addSpacing(6)
+        v.addWidget(caps_label(t("listen.notes")))
+        from PySide6.QtWidgets import QPlainTextEdit
+        from PySide6.QtCore import QTimer
+        self.notes = QPlainTextEdit()
+        self.notes.setPlaceholderText(t("listen.notes_ph"))
+        self.notes.setPlainText(getattr(core.cfg, "listen_notes", "") or "")
+        self.notes.setFixedHeight(120)
+        self.notes.setFont(S.ui_font(12))
+        self.notes.setStyleSheet(f"QPlainTextEdit {{ color: {S.TEXT}; background: rgba(255,255,255,0.04);"
+                                 " border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 6px; }"
+                                 f"QPlainTextEdit:focus {{ border-color: {S.ACCENT}; }}")
+        self._notes_timer = QTimer(self)
+        self._notes_timer.setSingleShot(True)
+        self._notes_timer.setInterval(800)
+        self._notes_timer.timeout.connect(self._save_notes)
+        self.notes.textChanged.connect(self._notes_timer.start)
+        v.addWidget(self.notes)
+        self.stamp = QPushButton(t("listen.notes_stamp"))
+        self.stamp.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stamp.setToolTip(t("listen.notes_stamp_tip"))
+        self.stamp.setStyleSheet(f"QPushButton {{ color: {S.TEXT_2}; background: transparent; border: none;"
+                                 " text-align: left; padding: 0; }"
+                                 f"QPushButton:hover {{ color: {S.ACCENT}; }}")
+        self.stamp.clicked.connect(self._stamp)
+        v.addWidget(self.stamp)
+
         v.addSpacing(6)
         v.addWidget(caps_label(t("listen.favs")))
         self.favs_box = QVBoxLayout()
@@ -322,6 +350,26 @@ class SelectedPanel(GlassPanel):
     def say(self, text: str, color: str = S.MUTED):
         self.msg.setText(text)
         self.msg.setStyleSheet(f"color: {color}; background: transparent;")
+
+    # ── notities ─────────────────────────────────────────────────────────────
+    def _save_notes(self):
+        self._core.cfg.listen_notes = self.notes.toPlainText()
+        save_config(self._core.cfg)
+
+    def _stamp(self):
+        """Regel met UTC-tijd en de gekozen regel (frequentie · naam) in de notities zetten."""
+        now = _dt.datetime.now(_dt.timezone.utc)
+        what = ""
+        if self.detail:
+            what = f"  {self.detail.get('big', '')} · {self.detail.get('name', '')}"
+        line = f"{now:%Y-%m-%d %H:%M} UTC{what} — "
+        cur = self.notes.textCursor()
+        cur.movePosition(cur.MoveOperation.End)
+        if self.notes.toPlainText() and not self.notes.toPlainText().endswith("\n"):
+            cur.insertText("\n")
+        cur.insertText(line)
+        self.notes.setTextCursor(cur)
+        self.notes.setFocus()
 
     # ── favorieten ───────────────────────────────────────────────────────────
     def _favs(self) -> list:

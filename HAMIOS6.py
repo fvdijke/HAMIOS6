@@ -85,6 +85,23 @@ def setup_log(path: str = LOG_FILE, force: bool = False):
     return log
 
 
+def close_boot_splash():
+    """EXE: het opstartplaatje van de bootloader (tijdens het uitpakken) sluiten."""
+    try:
+        import pyi_splash                    # bestaat alleen in de EXE met Splash
+        pyi_splash.close()
+    except Exception:
+        pass
+
+
+def boot_text(text: str):
+    try:
+        import pyi_splash
+        pyi_splash.update_text(text)
+    except Exception:
+        pass
+
+
 def offer_v5_import(cfg, parent=None) -> int:
     """Vraag één keer of de v5-instellingen overgenomen moeten worden."""
     if v5_import.already_asked(APP_DIR):
@@ -93,6 +110,7 @@ def offer_v5_import(cfg, parent=None) -> int:
     if not src:
         v5_import.mark_asked(APP_DIR, None, 0)
         return 0
+    close_boot_splash()                     # anders kan het opstartplaatje deze vraag bedekken
     ans = QMessageBox.question(parent, t("import.title"), t("import.text", path=src),
                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                QMessageBox.StandardButton.Yes)
@@ -110,6 +128,7 @@ def offer_v5_import(cfg, parent=None) -> int:
 
 
 def main() -> int:
+    boot_text("HAMIOS 6 · starting…")
     setup_log()
     seed_bundled_files()
     app = QApplication(sys.argv)
@@ -134,6 +153,7 @@ def main() -> int:
         splash = SplashScreen(cfg)
         splash.show()
         app.processEvents()
+    close_boot_splash()
     cat = CatController(cfg)
     core = Core(cfg, cat)
     if splash is not None:

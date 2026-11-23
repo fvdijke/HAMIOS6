@@ -87,6 +87,8 @@ class SpacePage(QWidget):
 
         self.verify = EmbedPanel(t("space.verify"), VerifyWidget(core.verifier), self)
         self.iono = EmbedPanel(t("space.iono"), IonosondeWidget(cfg=cfg), self)
+        from .sun_panel import SunPanel
+        self.sun = SunPanel(core, self)                  # zonnevlekken (SDO + NOAA)
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -102,4 +104,6 @@ class SpacePage(QWidget):
         ch = int(h * 0.5)
         self.charts.setGeometry(x0 + lw + g, 0, mw, ch)
         self.verify.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
-        self.iono.setGeometry(x0 + w - rw, 0, rw, h)
+        ih = int(h * 0.48)
+        self.iono.setGeometry(x0 + w - rw, 0, rw, ih)
+        self.sun.setGeometry(x0 + w - rw, ih + g, rw, h - ih - g)

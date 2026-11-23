@@ -57,9 +57,25 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
+# Opstartplaatje van de bootloader: zichtbaar terwijl de EXE uitpakt (anders
+# ziet de gebruiker een paar seconden niets). HAMIOS6.py sluit het zodra het
+# eigen opstartscherm er staat. De tekstregel toont wat er geladen wordt.
+splash = Splash(
+    'splash_boot.png',
+    binaries=a.binaries,
+    datas=a.datas,
+    text_pos=(172, 196),
+    text_size=10,
+    text_color='#8b98a5',
+    minify_script=True,
+    always_on_top=True,
+)
+
 exe = EXE(
     pyz,
     a.scripts,
+    splash,
+    splash.binaries,
     a.binaries,
     a.zipfiles,
     a.datas,

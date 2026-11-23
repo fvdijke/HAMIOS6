@@ -35,10 +35,27 @@ def _ang(hour: float) -> float:
     return GAP_DEG / 2 + hour * (360 - GAP_DEG) / 24
 
 
+def qth_tz(cfg):
+    """(tzinfo, naam) van de QTH — zelfde bron als de klok in de bovenbalk; anders de pc-tijd."""
+    try:
+        import zoneinfo
+        from modules.header import tz_name_cached
+        name = tz_name_cached(float(cfg.qth_lat), float(cfg.qth_lon))
+        if name:
+            return zoneinfo.ZoneInfo(name)
+    except Exception:
+        pass
+    return _dt.datetime.now().astimezone().tzinfo
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 class BandRadar(QWidget):
+    """Banden × 24 uur in de tijd van je QTH: de wijzer staat op je eigen klok."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.tz = _dt.timezone.utc
+        self.off = 0                                  # uren QTH-tijd − UTC (afgerond)
         self.grid: dict[str, list[int]] = {}
         self.now = _dt.datetime.now(_dt.timezone.utc)
         self.muf = self.luf = None
@@ -73,11 +90,11 @@ class BandRadar(QWidget):
             pal.append(q)
         for bi, band in enumerate(BM.RADAR_BANDS):
             r0, r1 = r_in + bi * ring + 1, r_in + (bi + 1) * ring - 1
-            vals = self.grid.get(band, [0] * 24)
-            for h in range(24):
+            vals = self.grid.get(band, [0] * 24)       # per UTC-uur
+            for h in range(24):                         # h = uur in QTH-tijd
                 a0, a1 = _ang(h) + 0.6, _ang(h + 1) - 0.6
                 path = _segment(c, r0, r1, a0, a1)
-                p.fillPath(path, pal[BM.level_for(vals[h])])
+                p.fillPath(path, pal[BM.level_for(vals[(h - self.off) % 24])])
         # bandnamen in de opening
         f = S.mono_font(max(9, int(ring * 0.62)), QFont.Weight.Bold)
         p.setFont(f)
@@ -93,7 +110,7 @@ class BandRadar(QWidget):
             x, y = _polar(c, r_out + 12, _ang(h))
             p.drawText(QRectF(x - 14, y - 8, 28, 16), Qt.AlignmentFlag.AlignCenter, f"{h:02d}")
         # wijzer = nu
-        now = self.now.astimezone(_dt.timezone.utc)
+        now = self.now.astimezone(self.tz)              # wijzer = klok van de QTH
         hour = now.hour + now.minute / 60
         x, y = _polar(c, r_out + 2, _ang(hour))
         pen = QPen(QColor(S.ACCENT), 3)
@@ -134,11 +151,12 @@ class BandRadar(QWidget):
         a = (math.degrees(math.atan2(dx, -dy)) + 360) % 360
         if r_in <= r <= r_out and GAP_DEG / 2 <= a <= 360 - GAP_DEG / 2:
             bi = min(len(BM.RADAR_BANDS) - 1, int((r - r_in) // ring))
-            h = int((a - GAP_DEG / 2) / ((360 - GAP_DEG) / 24))
+            h = min(23, int((a - GAP_DEG / 2) / ((360 - GAP_DEG) / 24)))
             band = BM.RADAR_BANDS[bi]
-            pct = self.grid.get(band, [0] * 24)[min(23, h)]
+            utc = (h - self.off) % 24
+            pct = self.grid.get(band, [0] * 24)[utc]
             QToolTip.showText(ev.globalPosition().toPoint(),
-                              t("radar.tip", band=band, h=f"{h:02d}", pct=pct), self)
+                              t("radar.tip_tz", band=band, h=f"{h:02d}", utc=f"{utc:02d}", pct=pct), self)
         else:
             QToolTip.hideText()
 
@@ -382,7 +400,8 @@ class BandsPage(QWidget):
         rv = QVBoxLayout(self.radar_panel)
         rv.setContentsMargins(20, 18, 20, 18)
         rv.setSpacing(4)
-        rv.addWidget(caps_label(t("radar.title")))
+        self.radar_title = caps_label(t("radar.title"))
+        rv.addWidget(self.radar_title)
         self.radar_sub = label(t("radar.sub"), S.ui_font(13), S.TEXT_2)
         self.radar_sub.setWordWrap(True)
         rv.addWidget(self.radar_sub)
@@ -573,6 +592,10 @@ class BandsPage(QWidget):
         act = self._core.spot_history.activity(now, int(getattr(self._core.cfg, "band_activity_min", 60) or 60))
         cond = self._cond
         qth = self._qth_text()
+        tz = qth_tz(self._core.cfg)
+        self.radar.tz = tz
+        self.radar.off = round(now.astimezone(tz).utcoffset().total_seconds() / 3600)
+        self.radar_title.setText(t("radar.title_tz", tz=now.astimezone(tz).strftime("%Z") or "QTH").upper())
         self.radar.set_data(self._grid, now, cond.muf, cond.luf, top, qth)
         self.radar_sub.setText(t("radar.sub_qth", qth=qth, pos=self._qth_pos()))
         for b, row in self.rows.items():
