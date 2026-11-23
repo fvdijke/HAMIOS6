@@ -62,6 +62,11 @@ class WidgetTests(unittest.TestCase):
         v.set_items(items)
         self.assertEqual(v.sectors[285], 80)                       # beste kans in de sector
         self.assertEqual(v.sectors[0], 60)
+        self.assertEqual(v.labels.get(285, None), "")              # land komt uit entity (hier leeg)
+        items[0].entity = "United States"
+        v.set_items(items)
+        self.assertEqual(v.labels[285], "United States")
+        self.assertEqual(len(v.dots), 3)                           # stations op hun echte plek
         v.set_heading(290)
         v.set_target(292)
         self.assertEqual((v.heading, v.target), (290.0, 292.0))

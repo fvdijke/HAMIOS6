@@ -16,6 +16,6 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 
 | # | Punt | Aantekening |
 |---|------|-------------|
-| 8 | **Console: kaart in de beam-weergave** | Onder de kompasroos een azimutale (equidistante) wereldkaart vanuit de QTH, zodat te zien is naar welke landen de open richtingen en de antennebundel wijzen. Bron: de v5-AzimuthalWidget rendert die projectie al; die afbeelding als achtergrond in BeamSectorView, sectoren/bundel/doel erboven. |
+| 8 | **Console: kaart in de beam-weergave** | ✅ Gedaan (23-11): azimutale kaart rond de QTH in de HUD-kaartstijl onder de roos, landnamen bij de open richtingen, stations als stipjes. — Oorspronkelijk: onder de kompasroos een azimutale (equidistante) wereldkaart vanuit de QTH, zodat te zien is naar welke landen de open richtingen en de antennebundel wijzen. Bron: de v5-AzimuthalWidget rendert die projectie al; die afbeelding als achtergrond in BeamSectorView, sectoren/bundel/doel erboven. |
 | 9 | **Wereldkaart nog scherper (optioneel)** | Origineel 12000×6000 (20 MB) bij Wikimedia; vraagt een kaartbeeld groter dan de 4096-px scene. Voorlopig niet nodig (gebruiker, 23-11). |
-| 10 | **Tag v6.0.0-beta** | Wijst in de HAMIOS6-repo naar e8088e8; de gepubliceerde EXE is gebouwd van 92b146a. Eventueel tag verplaatsen of nieuwe tag. |
+| 10 | **Tag v6.0.0-beta** | ✅ Verplaatst naar de commit waarvan de gepubliceerde EXE gebouwd is. |

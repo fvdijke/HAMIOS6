@@ -526,6 +526,9 @@ class _OutlookBars(QWidget):
             p.drawRoundedRect(QRectF(i * (bw + gap), self.height() - hgt, bw, hgt), 2, 2)
 
 
+_BEAM_THREADS: set = set()                  # kaartthreads los van het widget (geen crash bij sluiten)
+
+
 class BeamSectorView(QWidget):
     """Beam view zoals de mock-up: kompasroos met de richtingen die nu open zijn
     (gearceerd, uit de werkbare stations), een gestippelde lijn naar het doel en
@@ -536,7 +539,12 @@ class BeamSectorView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.sectors: dict[int, int] = {}     # begin-graad (stappen van 15°) → beste kans %
+        self.labels: dict[int, str] = {}      # sector → land van het beste station
+        self.dots: list[tuple[float, float, int]] = []   # (lat, lon, kans) van werkbare stations
         self.qth = ""                          # midden = je QTH (locator)
+        self.lat0 = self.lon0 = None
+        self.map_img = None                    # azimutale kaart rond de QTH (achtergrond)
+        self._render = None
         self.target: float | None = None
         self.heading: float | None = None
         self.setMinimumSize(260, 260)
@@ -545,11 +553,35 @@ class BeamSectorView(QWidget):
 
     def set_items(self, items: list):
         sec: dict[int, int] = {}
+        lab: dict[int, str] = {}
         for w in items:
             k = int((w.bearing % 360) // 15) * 15
-            sec[k] = max(sec.get(k, 0), int(w.pct))
-        self.sectors = sec
+            if int(w.pct) > sec.get(k, -1):
+                sec[k] = int(w.pct)
+                lab[k] = getattr(w, "entity", "") or ""
+        self.sectors, self.labels = sec, lab
+        self.dots = [(w.lat, w.lon, int(w.pct)) for w in items]
         self.update()
+
+    def set_qth(self, lat: float, lon: float, map_path: str):
+        """Achtergrondkaart (azimutaal-equidistant rond de QTH) in een thread maken."""
+        key = (round(lat, 2), round(lon, 2), map_path)
+        if key == (self.lat0, self.lon0, getattr(self, "_map_path", None)) or not map_path:
+            return
+        self.lat0, self.lon0, self._map_path = key
+        from modules.azimuthal import _RenderThread
+        th = _RenderThread(map_path, float(lat), float(lon))
+        th.done.connect(self._on_map)
+        _BEAM_THREADS.add(th)
+        th.finished.connect(lambda t=th: (_BEAM_THREADS.discard(t), t.deleteLater()))
+        th.start()
+
+    def _on_map(self, img, _lat, _lon):
+        try:
+            self.map_img = img
+            self.update()
+        except RuntimeError:                   # widget al opgeruimd
+            pass
 
     def set_target(self, az):
         self.target = None if az is None else float(az) % 360
@@ -582,6 +614,16 @@ class BeamSectorView(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 30), 1))
         p.setBrush(QColor(4, 8, 14, 180))
         p.drawEllipse(c, r, r)
+        if self.map_img is not None and not self.map_img.isNull():   # landen onder de roos
+            clip = QPainterPath()
+            clip.addEllipse(c, r, r)
+            p.save()
+            p.setClipPath(clip)
+            p.setOpacity(0.78)
+            p.drawImage(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), self.map_img)
+            p.setOpacity(1.0)
+            p.fillPath(clip, QColor(4, 8, 14, 70))                    # iets donkerder: sectoren blijven leesbaar
+            p.restore()
         # open richtingen (gearceerd, sterker = grotere kans)
         acc = QColor(S.ACCENT)
         for start, pct in self.sectors.items():
@@ -594,6 +636,30 @@ class BeamSectorView(QWidget):
             path.arcTo(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr, 90 - start, -15)
             path.closeSubpath()
             p.fillPath(path, col)
+        # werkbare stations op hun echte plek (afstand vanaf de QTH)
+        if self.lat0 is not None and self.dots:
+            from modules.azimuthal import project
+            for lat, lon, pct in self.dots:
+                x, y = project(self.lat0, self.lon0, lat, lon)
+                col = QColor(S.ACCENT if pct > 60 else S.CYAN)
+                p.setPen(QPen(QColor(4, 8, 14, 200), 1))
+                p.setBrush(col)
+                p.drawEllipse(QRectF(c.x() + x * r - 3, c.y() + y * r - 3, 6, 6))
+        # landen bij de open richtingen
+        p.setFont(S.ui_font(10, QFont.Weight.DemiBold))
+        fm = p.fontMetrics()
+        for start, name in self.labels.items():
+            if not name or self.sectors.get(start, 0) < 30:
+                continue
+            q = self._pt(c, r * 0.72, start + 7.5)
+            w = fm.horizontalAdvance(name) + 10
+            box = QRectF(q.x() - w / 2, q.y() - 9, w, 18)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(4, 8, 14, 190))
+            p.drawRoundedRect(box, 6, 6)
+            p.setPen(QColor(S.TEXT))
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, name)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         # ringen en kruis
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(255, 255, 255, 22), 1))
@@ -892,7 +958,12 @@ class ConsolePage(QWidget):
         # open richtingen voor de beam view: alle spots (niet alleen de top 12)
         many = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
                            ENGINE, self._core.snr_db(), limit=80)
+        for w in many:
+            if not w.entity:
+                e = cty.lookup(w.call)
+                w.entity = e.name if e else ""
         self.sector.set_items(many)
+        self.sector.set_qth(c.qth_lat, c.qth_lon, self._beam_map_path())
         loc = (getattr(c, "qth_locator", "") or "").strip().upper()[:6]
         if self.sector.qth != loc:
             self.sector.qth = loc
@@ -906,6 +977,22 @@ class ConsolePage(QWidget):
         self._target_az = float(w.bearing)
         self.sector.set_target(self._target_az)
         self._update_beam_info()
+
+    def _beam_map_path(self) -> str:
+        """Kaart in de HUD-kaartstijl (gecachet), anders de gewone wereldkaart."""
+        import os
+        try:
+            from .map_canvas import _cache_file
+            p = _cache_file(self._core.map.style)
+            if os.path.exists(p):
+                return p
+        except Exception:
+            pass
+        from modules import mapview as _mv
+        for p in (_mv._HIRES_FILE, _mv.MAP_FILE):
+            if os.path.exists(p):
+                return p
+        return ""
 
     def _beam_mode(self, on_map: bool):
         self.beam_stack.setCurrentWidget(self.az if on_map else self.sector)
