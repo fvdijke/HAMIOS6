@@ -49,7 +49,27 @@ class StyledMapView(_mv.MapView):
         StyledMapView._style = style if style in MS.STYLES else "classic"
         self._style_thread = None
         self._dl_thread = None
+        self._hover_info = True
         super().__init__(parent)
+        self.viewport().installEventFilter(self)
+
+    # ── muis-over-info (Instellingen → Kaart) ─────────────────────────────────
+    def set_hover_info(self, on: bool):
+        """Aan: landprefixen, locator onder de muis en tooltips (zon, maan, spots)."""
+        self._hover_info = bool(on)
+        if not on:
+            self._clear_hover()
+
+    def _update_hover(self, vp_pos):
+        if not self._hover_info:
+            return
+        super()._update_hover(vp_pos)
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+        if obj is self.viewport() and ev.type() == QEvent.Type.ToolTip and not self._hover_info:
+            return True                                    # tooltips op de kaart uit
+        return super().eventFilter(obj, ev)
 
     @property
     def style(self) -> str:

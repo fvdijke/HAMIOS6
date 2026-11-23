@@ -67,6 +67,16 @@ class TopBar(GlassPanel):
         self.search.returnPressed.connect(lambda: self.search_requested.emit(self.search.text()))
         lay.addWidget(self.search)
 
+        self.badge = QLabel("")                  # aantal ongelezen meldingen, vóór de bel
+        self.badge.setFont(S.ui_font(12, QFont.Weight.Bold))
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.badge.setMinimumWidth(24)
+        self.badge.setFixedHeight(22)
+        self.badge.setStyleSheet(f"color: {S.ACCENT_INK}; background: {S.ACCENT}; border-radius: 11px; padding: 0 7px;")
+        self.badge.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.badge.mousePressEvent = lambda _e: self.alerts_requested.emit()
+        self.badge.hide()
+        lay.addWidget(self.badge)
         self.bell = IconButton(icon("bell"), t("top.alerts"))
         self.bell.clicked.connect(self.alerts_requested)
         lay.addWidget(self.bell)
@@ -106,7 +116,8 @@ class TopBar(GlassPanel):
         self.summary.setToolTip(text)
 
     def set_alert_count(self, n: int):
-        self.bell.set_badge(str(n) if n > 0 else "")
+        self.badge.setText(str(n) if n < 100 else "99+")
+        self.badge.setVisible(n > 0)
 
     def focus_search(self):
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)

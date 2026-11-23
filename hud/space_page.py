@@ -90,14 +90,16 @@ class SpacePage(QWidget):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        w, h, g = self.width(), self.height(), S.GAP
-        lw = min(420, int(w * 0.27))
-        rw = min(480, int(w * 0.30))
+        full, h, g = self.width(), self.height(), S.GAP
+        w = min(full, S.SPACE_MAX_W)                 # compact: niet over de hele schermbreedte
+        x0 = (full - w) // 2
+        lw = min(400, int(w * 0.28))
+        rw = min(440, int(w * 0.30))
         mw = w - lw - rw - 2 * g
         top = int(h * 0.42)
-        self.solar.setGeometry(0, 0, lw, top)
-        self.storm.setGeometry(0, top + g, lw, h - top - g)
+        self.solar.setGeometry(x0, 0, lw, top)
+        self.storm.setGeometry(x0, top + g, lw, h - top - g)
         ch = int(h * 0.5)
-        self.charts.setGeometry(lw + g, 0, mw, ch)
-        self.verify.setGeometry(lw + g, ch + g, mw, h - ch - g)
-        self.iono.setGeometry(w - rw, 0, rw, h)
+        self.charts.setGeometry(x0 + lw + g, 0, mw, ch)
+        self.verify.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
+        self.iono.setGeometry(x0 + w - rw, 0, rw, h)

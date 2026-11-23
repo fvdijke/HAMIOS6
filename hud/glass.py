@@ -264,6 +264,19 @@ def _icon_help():
     return _poly(p, (12, 17), (12, 17.2))
 
 
+def _icon_star():
+    import math as _m
+    p = _p()
+    pts = []
+    for i in range(10):
+        r = 9.5 if i % 2 == 0 else 4.2
+        a = _m.radians(-90 + i * 36)
+        pts.append((12 + r * _m.cos(a), 12.5 + r * _m.sin(a)))
+    _poly(p, *pts)
+    p.closeSubpath()
+    return p
+
+
 def _icon_grid():
     p = _p()
     for x, y in ((4, 4), (13, 4), (4, 13), (13, 13)):
@@ -285,7 +298,7 @@ def _icon_antenna():
 
 
 ICONS = {
-    "close": _icon_close, "help": _icon_help, "power": _icon_power, "grid": _icon_grid, "antenna": _icon_antenna,
+    "close": _icon_close, "help": _icon_help, "power": _icon_power, "grid": _icon_grid, "star": _icon_star, "antenna": _icon_antenna,
     "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),

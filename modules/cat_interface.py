@@ -73,6 +73,7 @@ class CatInterface:
         self._lock         = threading.Lock()
         self._log_callback  = None   # callable(direction, data)
         self._freq_callback = None   # callable(freq_hz: int | None)
+        self._meter_callback = None  # HAMIOS 6: callable(dict) — S-meter, TX, SWR, ALC, vermogen
         self._polling       = False
         self._poll_thread   = None
 
@@ -255,7 +256,57 @@ class CatInterface:
                 if cb:
                     try: cb(freq)
                     except Exception: pass
+                mcb = self._meter_callback
+                if mcb:
+                    try:
+                        m = self.read_meters()
+                        if m:
+                            mcb(m)
+                    except Exception:
+                        pass
             time.sleep(self._POLL_INTERVAL)
+
+    # ── HAMIOS 6: meters (alleen Yaesu CAT, b.v. FT-950) ──────────────────────
+    def _yaesu_query(self, cmd: bytes, prefix: bytes) -> str | None:
+        """Stuur een Yaesu-commando en geef de cijfers na het voorvoegsel, of None."""
+        import time
+        with self._lock:
+            self._serial.reset_input_buffer()
+            self._serial.write(cmd)
+            self._serial.flush()
+            time.sleep(0.06)
+            buf = b""
+            deadline = time.monotonic() + 0.4
+            while time.monotonic() < deadline:
+                if self._serial.in_waiting:
+                    buf += self._serial.read(self._serial.in_waiting)
+                    if b";" in buf:
+                        break
+                time.sleep(0.02)
+        i = buf.find(prefix)
+        if i < 0 or b"?" in buf:
+            return None
+        chunk = buf[i + len(prefix):]
+        end = chunk.find(b";")
+        d = chunk[:end] if end >= 0 else b""
+        return d.decode("ascii", "replace") if d.isdigit() else None
+
+    def read_meters(self) -> dict | None:
+        """{'s': 0..255, 'tx': bool, 'swr': 0..255, 'alc': 0..255, 'pwr': W} of None
+        (alleen Yaesu; andere radio's: geen meters). Ontbrekende waarden zijn None."""
+        if not self.connected or self._serial is None or self._kind() not in ("yaesu8", "yaesu9"):
+            return None
+        def num(cmd, prefix):
+            v = self._yaesu_query(cmd, prefix)
+            return int(v) if v else None
+        s = num(b"SM0;", b"SM0")
+        tx = self._yaesu_query(b"TX;", b"TX")
+        swr = num(b"RM6;", b"RM6")
+        alc = num(b"RM4;", b"RM4")
+        pwr = num(b"PC;", b"PC")
+        # Zenden: TX-status of (zoals getest met de FT-950) SWR-meter boven ruis
+        transmitting = (tx not in (None, "0")) or (swr is not None and swr > 5)
+        return {"s": s, "tx": transmitting, "swr": swr, "alc": alc, "pwr": pwr}
 
     def _read_freq_hz_raw(self):
         """

@@ -103,7 +103,8 @@ class HudMapTests(unittest.TestCase):
     def test_alerts_count_on_bell(self):
         self.core.alerts.add("⚡", "test", "#fff", "src")
         self.assertEqual(self.core.alerts.unread, 1)
-        self.assertEqual(self.win.topbar.bell._badge, "1")
+        self.assertEqual(self.win.topbar.badge.text(), "1")
+        self.assertFalse(self.win.topbar.badge.isHidden())
         self.win.topbar.bell.click()
         self.assertEqual(self.core.alerts.unread, 0)
 

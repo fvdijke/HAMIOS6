@@ -126,6 +126,31 @@ class ViewTests(unittest.TestCase):
         self.assertIn(d["tunes"][0][2], ("AM", "USB", "CW", "FM"))
         self.assertIsNotNone(v.find(d["fav"]))
 
+    def test_columns_resize_move_and_remember(self):
+        from PySide6.QtWidgets import QHeaderView
+        from hud.listen_views import DigitalView
+        v = DigitalView(self.core)
+        self._keep.append(v)
+        hh = v.table.horizontalHeader()
+        self.assertTrue(hh.sectionsMovable())
+        self.assertTrue(hh.stretchLastSection())
+        for i in range(hh.count()):
+            self.assertEqual(hh.sectionResizeMode(i), QHeaderView.ResizeMode.Interactive)
+        band = v.COLS.index("band")
+        hh.resizeSection(band, 150)                              # alleen deze kolom verandert
+        self.assertEqual(hh.sectionSize(band), 150)
+        tune = v.COLS.index("tune")
+        hh.moveSection(hh.visualIndex(tune), 0)                  # Tune naar voren
+        v.table._width_timer.timeout.emit()                      # bewaren (anders na 0,6 s)
+        saved = self.cfg.listen_col_widths
+        self.assertEqual(saved["digital:order"][0], "tune")
+        self.assertEqual(saved["digital"]["band"], 150)
+        v2 = DigitalView(self.core)                              # opnieuw openen: zelfde indeling
+        self._keep.append(v2)
+        hh2 = v2.table.horizontalHeader()
+        self.assertEqual(hh2.logicalIndex(0), tune)
+        self.assertEqual(hh2.sectionSize(band), 150)
+
     def test_digital_view_filter_and_mode(self):
         from hud.listen_views import DigitalView
         v = DigitalView(self.core)

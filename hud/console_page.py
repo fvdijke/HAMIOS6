@@ -54,6 +54,89 @@ def _btn(text: str, w: int = 0, h: int = 32, checkable=False) -> QPushButton:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+class _SMeter(QWidget):
+    """30 segmenten zoals de mock-up: tot S9 cyaan, daarboven oranje."""
+    SEGS = 30
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.frac = 0.0
+        self.active = False
+        self.setFixedHeight(14)
+
+    def set_value(self, frac):
+        self.active = frac is not None
+        self.frac = max(0.0, min(1.0, frac or 0.0))
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        n = self.SEGS
+        gap = 2
+        w = (self.width() - gap * (n - 1)) / n
+        lit = round(self.frac * n)
+        s9 = round(128 / 255 * n)
+        for i in range(n):
+            if self.active and i < lit:
+                col = QColor(S.CYAN if i < s9 else S.ACCENT)
+            else:
+                col = QColor(255, 255, 255, 20)
+            p.fillRect(QRectF(i * (w + gap), 0, w, self.height()), col)
+
+
+class _MeterBar(QWidget):
+    def __init__(self, color: str, parent=None):
+        super().__init__(parent)
+        self.color = QColor(color)
+        self.frac = 0.0
+        self.setFixedHeight(4)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 20))
+        p.drawRoundedRect(r, 2, 2)
+        if self.frac > 0:
+            p.setBrush(self.color)
+            p.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * self.frac, r.height()), 2, 2)
+
+
+class _MeterCard(QWidget):
+    """Klein vak: naam, waarde en een dun balkje (PWR / SWR / ALC)."""
+
+    def __init__(self, name: str, color: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("meter")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet("QWidget#meter { background: rgba(255,255,255,0.04);"
+                           " border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; }")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(10, 6, 10, 8)
+        v.setSpacing(6)
+        row = QHBoxLayout()
+        row.addWidget(label(name, S.ui_font(11), S.MUTED))
+        row.addStretch(1)
+        self.val = label("—", S.mono_font(12), S.TEXT)
+        row.addWidget(self.val)
+        v.addLayout(row)
+        self.bar = _MeterBar(color)
+        v.addWidget(self.bar)
+
+    def set_value(self, text: str, frac):
+        self.val.setText(text)
+        self.bar.frac = max(0.0, min(1.0, frac or 0.0))
+        self.bar.update()
+
+
+def _s_text(raw: int) -> str:
+    """Yaesu S-meter 0..255 → 'S7' / 'S9+20' (S9 ≈ 128, schaal bij benadering)."""
+    if raw <= 128:
+        return f"S{round(raw / 128 * 9)}"
+    return f"S9+{round((raw - 128) / 127 * 6) * 10}"
+
+
 class RigPanel(GlassPanel):
     MODES = ["LSB", "USB", "CW", "FT8", "AM", "FM"]
     STEPS = [(-1000, "−1k"), (-100, "−100"), (100, "+100"), (1000, "+1k")]
@@ -61,62 +144,98 @@ class RigPanel(GlassPanel):
     def __init__(self, core, parent=None):
         super().__init__(parent)
         self._core, self._cat = core, core.cat
+        self._open: set = set()
         h = QHBoxLayout(self)
         h.setContentsMargins(24, 14, 20, 14)
         h.setSpacing(28)
 
+        # ── VFO ──────────────────────────────────────────────────────────────
         left = QVBoxLayout()
-        left.setSpacing(2)
+        left.setSpacing(4)
         self.status = label("", S.ui_font(12), S.MUTED)
+        self.status.setTextFormat(Qt.TextFormat.RichText)
         self.freq = label("—", S.mono_font(52, QFont.Weight.Bold), S.TEXT)
         self.freq.setTextFormat(Qt.TextFormat.RichText)
-        self.sub = label("", S.mono_font(13), S.TEXT_2)
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        self.chip_mode = label("", S.mono_font(12), S.TEXT_2)
+        self.chip_band = label("", S.mono_font(12), S.TEXT_2)
+        for c in (self.chip_mode, self.chip_band):
+            c.setStyleSheet(f"color: {S.TEXT_2}; background: rgba(255,255,255,0.06); border-radius: 4px; padding: 2px 8px;")
+            chips.addWidget(c)
+        self.sub = label("", S.mono_font(12), S.MUTED)
+        chips.addWidget(self.sub)
+        chips.addStretch(1)
         left.addWidget(self.status)
         left.addWidget(self.freq)
-        left.addWidget(self.sub)
+        left.addLayout(chips)
         h.addLayout(left)
 
+        # ── meters + bediening ───────────────────────────────────────────────
         mid = QVBoxLayout()
         mid.setSpacing(8)
-        steps = QHBoxLayout()
-        steps.setSpacing(6)
+        srow = QHBoxLayout()
+        srow.setSpacing(10)
+        srow.addWidget(label("S", S.ui_font(11), S.MUTED))
+        self.smeter = _SMeter()
+        self.smeter.setToolTip(t("con.meters_tip"))
+        srow.addWidget(self.smeter, 1)
+        self.s_val = label("—", S.mono_font(13), S.TEXT)
+        self.s_val.setFixedWidth(60)
+        self.s_val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        srow.addWidget(self.s_val)
+        mid.addLayout(srow)
+        mrow = QHBoxLayout()
+        mrow.setSpacing(10)
+        self.m_pwr = _MeterCard("PWR", S.CYAN)
+        self.m_swr = _MeterCard("SWR", S.GREEN)
+        self.m_alc = _MeterCard("ALC", S.CYAN)
+        for m in (self.m_pwr, self.m_swr, self.m_alc):
+            m.setToolTip(t("con.meters_tip"))
+            mrow.addWidget(m, 1)
+        mid.addLayout(mrow)
+        ctl = QHBoxLayout()
+        ctl.setSpacing(6)
         self.step_btns = []
         for d, txt in self.STEPS:
-            b = _btn(txt, 64)
+            b = _btn(txt, 54, h=28)
             b.clicked.connect(lambda _=False, dd=d: self._step(dd))
-            steps.addWidget(b)
+            ctl.addWidget(b)
             self.step_btns.append(b)
         self.entry = QLineEdit()
         self.entry.setPlaceholderText(t("con.enter"))
-        self.entry.setFixedSize(150, 32)
-        self.entry.setFont(S.mono_font(13))
+        self.entry.setFixedSize(130, 28)
+        self.entry.setFont(S.mono_font(12))
         self.entry.setStyleSheet(f"QLineEdit {{ color: {S.TEXT}; background: rgba(255,255,255,0.05);"
                                  f" border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0 8px; }}"
                                  f"QLineEdit:focus {{ border-color: {S.ACCENT}; }}")
         self.entry.returnPressed.connect(self._enter)
-        steps.addSpacing(8)
-        steps.addWidget(self.entry)
-        steps.addStretch(1)
-        mid.addLayout(steps)
-        modes = QHBoxLayout()
-        modes.setSpacing(6)
-        self.mode_btns: dict[str, QPushButton] = {}
+        ctl.addWidget(self.entry)
+        ctl.addSpacing(8)
+        self.mode_btns: dict = {}
         for m in self.MODES:
-            b = _btn(m, 64, checkable=True)
+            b = _btn(m, 48, h=28, checkable=True)
             b.clicked.connect(lambda _=False, mm=m: self._set_mode(mm))
-            modes.addWidget(b)
+            ctl.addWidget(b)
             self.mode_btns[m] = b
-        modes.addStretch(1)
-        mid.addLayout(modes)
         self.msg = label("", S.ui_font(12), S.MUTED)
-        mid.addWidget(self.msg)
+        ctl.addWidget(self.msg, 1)
+        mid.addLayout(ctl)
         h.addLayout(mid, 1)
 
+        # ── RX / TX ──────────────────────────────────────────────────────────
+        self.rxtx = QLabel("RX")
+        self.rxtx.setFont(S.mono_font(14, QFont.Weight.Bold))
+        self.rxtx.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.rxtx.setFixedSize(64, 40)
+        h.addWidget(self.rxtx, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        # ── banden ───────────────────────────────────────────────────────────
         grid = QGridLayout()
         grid.setSpacing(6)
-        self.band_btns: dict[str, QPushButton] = {}
+        self.band_btns: dict = {}
         for i, (name, *_r) in enumerate(HAM_BANDS[:12]):
-            b = _btn(name, 54, checkable=True)
+            b = _btn(name, 50, h=30, checkable=True)
             b.clicked.connect(lambda _=False, n=name: self._band(n))
             grid.addWidget(b, i // 6, i % 6)
             self.band_btns[name] = b
@@ -125,10 +244,34 @@ class RigPanel(GlassPanel):
         self._cat.freq_changed.connect(lambda _h: self.refresh())
         self._cat.state_changed.connect(lambda _s: self.refresh())
         self._cat.mode_changed.connect(lambda _m: self.refresh())
+        self._cat.meters_changed.connect(self.set_meters)
+        core.propagation_updated.connect(self.refresh_open)
         self._msg_timer = QTimer(self)
         self._msg_timer.setSingleShot(True)
         self._msg_timer.timeout.connect(lambda: self.msg.setText(""))
+        self.refresh_open()
         self.refresh()
+
+    # ── weergave ─────────────────────────────────────────────────────────────
+    def refresh_open(self):
+        """Welke banden nu open zijn (≥ 50 %, zelfde model als Banden nu) → lichtblauw."""
+        try:
+            from modules.panels5 import _prop_now
+            cond = _prop_now(self._core.cfg)
+            self._open = {b for b, p in cond.band_pct.items() if p >= 50}
+        except Exception:
+            self._open = set()
+        self._style_bands()
+
+    def _style_bands(self):
+        cur = self._cat.band
+        for name, b in self.band_btns.items():
+            b.setChecked(name == cur)
+            if name in self._open and name != cur:
+                b.setStyleSheet(_BTN_QSS + "QPushButton { color: %s; border-color: rgba(63,208,255,0.35);"
+                                " background: rgba(63,208,255,0.08); }" % S.CYAN_LIGHT)
+            else:
+                b.setStyleSheet(_BTN_QSS)
 
     def refresh(self):
         cat = self._cat
@@ -141,21 +284,45 @@ class RigPanel(GlassPanel):
         port = getattr(cfg, "cat_port", "") or "—"
         state = {"online": t("con.state.online"), "off": t("cat.off"), "connecting": t("cat.connecting"),
                  "offline": t("cat.offline"), "lost": t("cat.lost")}.get(cat.state, "")
-        self.status.setText(f"<span style='color:{dot}'>●</span>  {cat.radio_name or 'CAT'} · {port} · {state}")
-        self.status.setTextFormat(Qt.TextFormat.RichText)
+        self.status.setText(f"<b style='color:{S.ACCENT}'>VFO A</b>&nbsp;&nbsp;{cat.radio_name or 'CAT'} · {port}"
+                            f" · {state}&nbsp;&nbsp;<span style='color:{dot}'>●</span>")
         if online:
             main, rest = format_freq(cat.freq)
             self.freq.setText(f"{main}<span style='color:{S.MUTED}'>{rest}</span>")
-            self.sub.setText(f"{cat.band or '—'} · {cat.mode or t('con.mode_unknown')} · MHz")
+            self.sub.setText("MHz")
         else:
             self.freq.setText("—")
             self.sub.setText(t("con.connect_hint"))
-        for name, b in self.band_btns.items():
-            b.setChecked(name == cat.band)
+        self.chip_mode.setText(cat.mode or t("con.mode_unknown"))
+        self.chip_band.setText(cat.band or "—")
+        self.chip_mode.setVisible(online)
+        self.chip_band.setVisible(online)
         for m, b in self.mode_btns.items():
             b.setChecked(m == cat.mode)
+        self._style_bands()
+        if not online:
+            self.set_meters({})
 
-    def _say(self, text: str, ok: bool | None):
+    def set_meters(self, m: dict):
+        s = m.get("s")
+        self.smeter.set_value(None if s is None else s / 255)
+        self.s_val.setText(_s_text(s) if s is not None else "—")
+        pwr, swr, alc = m.get("pwr"), m.get("swr"), m.get("alc")
+        self.m_pwr.set_value(f"{pwr} W" if pwr is not None else "—", (pwr or 0) / 100)
+        self.m_swr.set_value(("~%.1f" % (1 + swr / 64)) if swr is not None else "—", (swr or 0) / 255)
+        self.m_alc.set_value(f"{round((alc or 0) * 100 / 255)}%" if alc is not None else "—", (alc or 0) / 255)
+        if not m:
+            self.rxtx.setText("RX")
+            self.rxtx.setStyleSheet(f"color: {S.MUTED}; background: transparent;"
+                                    " border: 1px solid rgba(255,255,255,0.10); border-radius: 10px;")
+            return
+        tx = bool(m.get("tx"))
+        col, bg, bd = (S.RED, "rgba(255,93,93,0.12)", "rgba(255,93,93,0.4)") if tx else \
+            (S.GREEN, "rgba(61,220,132,0.10)", "rgba(61,220,132,0.35)")
+        self.rxtx.setText("TX" if tx else "RX")
+        self.rxtx.setStyleSheet(f"color: {col}; background: {bg}; border: 1px solid {bd}; border-radius: 10px;")
+
+    def _say(self, text: str, ok):
         self.msg.setText(text)
         col = S.GREEN if ok else (S.RED if ok is False else S.MUTED)
         self.msg.setStyleSheet(f"color: {col}; background: transparent;")
@@ -190,12 +357,13 @@ class RigPanel(GlassPanel):
         self._cat.tune(hz)
 
 
-# ══════════════════════════════════════════════════════════════════════════════
 class _ChanceBar(QWidget):
+    W = 64
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.pct = 0
-        self.setFixedSize(64, 6)
+        self.setFixedSize(self.W, 6)
 
     def set_pct(self, pct: int):
         self.pct = pct
@@ -284,6 +452,24 @@ class WorkablePanel(GlassPanel):
         head.addWidget(caps_label(t("con.workable")))
         head.addWidget(label(t("con.workable_sub"), S.ui_font(12), S.MUTED), 1)
         v.addLayout(head)
+        cols = QHBoxLayout()
+        cols.setContentsMargins(10, 0, 10, 6)
+        cols.setSpacing(10)
+        fh = S.ui_font(11, QFont.Weight.DemiBold)
+        fh.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
+        for key, wdt in (("con.col.dx", 84), ("con.col.band", 40), ("con.col.info", 0),
+                         ("con.col.brg", 40), ("con.col.chance", 0)):
+            lb = label(t(key).upper(), fh, S.MUTED)
+            if wdt:
+                lb.setFixedWidth(wdt)
+            cols.addWidget(lb, 1 if key == "con.col.info" else 0)
+            if key == "con.col.chance":
+                lb.setFixedWidth(_ChanceBar.W + 46)
+        v.addLayout(cols)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet("background: rgba(255,255,255,0.08);")
+        v.addWidget(line)
         self.empty = label(t("con.workable_none"), S.ui_font(13), S.MUTED)
         self.empty.setWordWrap(True)
         self.empty.setContentsMargins(10, 10, 10, 0)
@@ -379,30 +565,40 @@ class StationPanel(GlassPanel):
         self.msg = label("", S.ui_font(12), S.MUTED)
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
-        self.btn_tune = QPushButton(t("con.tune"))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.btn_tune = QPushButton(t("con.tune"))      # afstemmen en (met rotor) draaien, zoals de mock-up
         self.btn_tune.setFixedHeight(44)
         self.btn_tune.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_tune.setStyleSheet(_PRIMARY_QSS)
-        self.btn_tune.clicked.connect(self._tune)
-        v.addWidget(self.btn_tune)
-        row = QHBoxLayout()
-        self.btn_turn = _btn(t("con.turn"), h=38)
-        self.btn_turn.setFont(S.ui_font(13))
-        self.btn_turn.clicked.connect(self._turn)
-        self.btn_watch = _btn(t("con.watch"), h=38)
-        self.btn_watch.setFont(S.ui_font(13))
+        self.btn_tune.clicked.connect(self._tune_and_turn)
+        row.addWidget(self.btn_tune, 1)
+        from .glass import IconButton, icon
+        self.btn_watch = IconButton(icon("star"), t("con.watch"), size=44)
         self.btn_watch.clicked.connect(self._watch)
-        row.addWidget(self.btn_turn)
         row.addWidget(self.btn_watch)
         v.addLayout(row)
+        self.btn_turn = _btn(t("con.turn"), h=30)       # alleen draaien (zonder afstemmen)
+        self.btn_turn.setFont(S.ui_font(12))
+        self.btn_turn.clicked.connect(self._turn)
+        v.addWidget(self.btn_turn)
         self._set_enabled(False)
+
+    def _has_rotor(self) -> bool:
+        return getattr(self._core.cfg, "rotor_type", "") in ("gs232", "rotctld")
 
     def _set_enabled(self, on: bool):
         for b in (self.btn_tune, self.btn_turn, self.btn_watch):
             b.setEnabled(on)
-        rotor = getattr(self._core.cfg, "rotor_type", "") in ("gs232", "rotctld")
+        rotor = self._has_rotor()
         self.btn_turn.setEnabled(on and rotor)
+        self.btn_turn.setVisible(rotor)
         self.btn_turn.setToolTip("" if rotor else t("con.no_rotor"))
+
+    def _tune_and_turn(self):
+        self._tune()
+        if self.w and self._has_rotor():
+            self._turn()
 
     def set_station(self, w: CM.Workable):
         from modules.propagation import ENGINE
@@ -418,8 +614,13 @@ class StationPanel(GlassPanel):
         self.facts["freq"].setText(f"{w.freq_khz / 1000:.3f}")
         self.bars.set_values(CM.outlook(c.qth_lat, c.qth_lon, w.lat, w.lon, w.band, ENGINE,
                                         self._core.snr_db()))
-        self.btn_tune.setText(t("con.tune_to", f=f"{w.freq_khz / 1000:.3f}"))
+        rotor = self._has_rotor()
+        tune_txt = t("con.tune_to", f=f"{w.freq_khz / 1000:.3f}")
+        self.btn_tune.setText(t("con.tune_turn", tune=tune_txt, az=f"{w.bearing:.0f}") if rotor else tune_txt)
         self.btn_turn.setText(t("con.turn_to", az=f"{w.bearing:.0f}"))
+        on_wl = w.call in (getattr(c, "watchlist", []) or [])
+        self.btn_watch._accent = on_wl                 # oranje vlak = staat op de watchlist
+        self.btn_watch.update()
         self._set_enabled(True)
 
     def _say(self, text, ok):
@@ -450,6 +651,8 @@ class StationPanel(GlassPanel):
             wl.append(self.w.call)
             c.watchlist = wl
             save_config(c)
+        self.btn_watch._accent = True
+        self.btn_watch.update()
         self._say(t("con.watched", call=self.w.call), True)
 
 
@@ -475,6 +678,14 @@ class ConsolePage(QWidget):
         self.az = AzimuthalWidget(cfg=core.cfg, map_file=MAP_FILE)
         self.az.setStyleSheet(f"QWidget {{ background: transparent; color: {S.TEXT_2}; }}")
         bv.addWidget(self.az, 1)
+        self.beam_info = label("", S.mono_font(13), S.TEXT)
+        self.beam_info.setTextFormat(Qt.TextFormat.RichText)
+        self.beam_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        bv.addWidget(self.beam_info)
+        self._target_az = None
+        self._beam_timer = QTimer(self)
+        self._beam_timer.timeout.connect(self._update_beam_info)
+        self._beam_timer.start(1000)
         dxl = core.map._dx_spots
         core.spots_updated.connect(lambda _s: self.az.set_spots(dxl._raw_spots))
         core.map.path_target.connect(self.az.set_target)
@@ -511,6 +722,21 @@ class ConsolePage(QWidget):
         self.work.select(w.call)
         self.station.set_station(w)
         self.az.set_target(w.lat, w.lon, w.call)
+        self._target_az = float(w.bearing)
+        self._update_beam_info()
+
+    def _update_beam_info(self):
+        """Target · Rotator · Δ, zoals de mock-up (rotor = laatst gevraagde richting)."""
+        rot = getattr(getattr(self.az, "_canvas", None), "_heading", None)
+        m = S.MUTED
+        parts = [f"<span style='color:{m}'>{t('con.target')}</span> "
+                 + (f"{self._target_az:.0f}°" if self._target_az is not None else "—"),
+                 f"<span style='color:{m}'>{t('con.rotator')}</span> "
+                 + (f"<span style='color:{S.CYAN_LIGHT}'>{rot:.0f}°</span>" if rot is not None else "—")]
+        if self._target_az is not None and rot is not None:
+            d = abs((self._target_az - rot + 180) % 360 - 180)
+            parts.append(f"<span style='color:{m}'>Δ</span> {d:.0f}°")
+        self.beam_info.setText("&nbsp;&nbsp;&nbsp;&nbsp;".join(parts))
 
     def _open_log(self):
         from modules.cat_monitor import CatMonitorWindow
@@ -524,7 +750,7 @@ class ConsolePage(QWidget):
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
         w, h, g = self.width(), self.height(), S.GAP
-        rig_h = 150
+        rig_h = 168
         self.rig.setGeometry(0, 0, w, rig_h)
         y = rig_h + g
         bh = h - y

@@ -28,6 +28,8 @@ class CatController(QObject):
     freq_changed  = Signal(int)        # Hz (>0)
     mode_changed  = Signal(str)        # laatst gezette werkmode (CAT leest de mode niet terug)
     state_changed = Signal(str)        # zie module-docstring
+    meters_changed = Signal(dict)      # S-meter/TX/SWR/ALC/vermogen (alleen Yaesu)
+    _meters_thread = Signal(object)
     _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
     _connect_done = Signal(bool, str)
 
@@ -41,6 +43,8 @@ class CatController(QObject):
         self._state = "off"
         self.stack = BandStack()
         self._from_thread.connect(self._on_poll)
+        self.meters: dict = {}
+        self._meters_thread.connect(self._on_meters)
         self._connect_done.connect(self._on_connected)
 
     # ── eigenschappen ─────────────────────────────────────────────────────────
@@ -75,6 +79,7 @@ class CatController(QObject):
         self._set_state("connecting")
         self._cat._cfg = self._cfg
         self._cat._freq_callback = self._from_thread.emit
+        self._cat._meter_callback = self._meters_thread.emit
 
         def work():
             try:
@@ -144,6 +149,11 @@ class CatController(QObject):
         elif value and value > 0:
             self._update_freq(int(value))
             self._set_state("online")
+
+    def _on_meters(self, m):
+        if isinstance(m, dict):
+            self.meters = m
+            self.meters_changed.emit(m)
 
     def _update_freq(self, hz: int):
         if hz != self._freq:

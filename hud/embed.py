@@ -92,3 +92,31 @@ class EmbedPanel(GlassPanel):
         v.addLayout(head)
         self.widget = as_widget(widget)
         v.addWidget(self.widget, 1)
+
+
+def fit_height(panel: QWidget) -> int:
+    """Hoogte die een paneel nodig heeft om de inhoud van zijn tabellen helemaal te tonen.
+
+    Uitgangspunt is de gewone sizeHint; voor elke zichtbare tabel/lijst komt daar het
+    verschil bij tussen 'alle rijen' en wat die tabel zelf als hoogte voorstelt.
+    """
+    from PySide6.QtWidgets import QAbstractItemView, QTableView, QTreeView, QListView
+    h = panel.sizeHint().height()
+    for view in panel.findChildren(QAbstractItemView):
+        if not view.isVisibleTo(panel) or view.model() is None:
+            continue
+        model = view.model()
+        rows = model.rowCount()
+        if isinstance(view, QTableView):
+            need = sum(view.rowHeight(r) for r in range(rows))
+            if view.horizontalHeader().isVisibleTo(view):
+                need += view.horizontalHeader().height()
+        elif isinstance(view, (QTreeView, QListView)):
+            need = sum(view.sizeHintForRow(r) for r in range(rows)) if rows else 0
+            if isinstance(view, QTreeView) and not view.isHeaderHidden():
+                need += view.header().height()
+        else:
+            continue
+        need += 2 * view.frameWidth() + 6
+        h += max(0, need - view.sizeHint().height())
+    return h

@@ -1598,6 +1598,10 @@ class AlertsWidget(QWidget):
             self._dirty = True
             return
         self._dirty = False
+        self._build_items(self._collect_items())
+
+    def _collect_items(self) -> list[tuple]:
+        """[(kleur, icoon, tekst, detail, tijd)] — los van het tekenen (HAMIOS 6 tekent zelf)."""
         items: list[tuple] = []  # (kleur_hex, icon, tekst, detail)
         cfg = self._cfg
         data = self._solar_data
@@ -1648,7 +1652,9 @@ class AlertsWidget(QWidget):
             else:
                 tstr = tr("alert.sec_ago", s=secs)
             items.append((color, icon, text, detail or "", tstr))
+        return items
 
+    def _build_items(self, items: list[tuple]):
         # ── Bouw widgets ──────────────────────────────────────────────────────
         container = QWidget()
         container.setStyleSheet(f"background: {BG_PANEL};")

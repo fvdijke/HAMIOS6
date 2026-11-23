@@ -36,7 +36,7 @@ USER_AGENT = f"HAMIOS/{VERSION} (+https://hamios.space; HF propagation monitor)"
 # zonder login een 404. Bij een release: Hamios Website/hamios6/version.json
 # ophogen en uploaden (upload_to_strato.py hamios hamios6/version.json).
 VERSION_URL  = "https://hamios.space/hamios6/version.json"
-RELEASES_URL = "https://github.com/fvdijke/HAMIOS6/releases"
+RELEASES_URL = "https://hamios.space/#hamios6"   # bèta-pop-up met download (de v6-repo is privé)
 TIMEOUT_S    = 4
 
 _VALID = re.compile(r"^\d+(\.\d+)*$")

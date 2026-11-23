@@ -277,8 +277,9 @@ class RecRow(QFrame):
 
 
 class BriefingCard(GlassPanel):
-    MAX_RECS = 4
+    MAX_RECS = 6
     MAX_EVENTS = 3
+    MAX_COMING = 5
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -329,6 +330,20 @@ class BriefingCard(GlassPanel):
         self.trend.hide()
         v.addWidget(self.trend)
 
+        # HAMIOS 6: waar het oordeel op rust en zon/grijze lijn op de QTH
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet("background: rgba(255,255,255,0.07);")
+        v.addWidget(line)
+        self.basis = label("", S.ui_font(12), S.MUTED)
+        self.basis.setWordWrap(True)
+        self.basis.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(self.basis)
+        self.sunline = label("", S.ui_font(12), S.MUTED)
+        self.sunline.setWordWrap(True)
+        self.sunline.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(self.sunline)
+
         self.toast = label("", S.ui_font(12), S.MUTED)
         self.toast.hide()
         v.addWidget(self.toast)
@@ -370,7 +385,7 @@ class BriefingCard(GlassPanel):
             else:
                 row.set_rec(rec)
                 row.show()
-        items = adv.timeline[:3]
+        items = adv.timeline[: self.MAX_COMING]
         if items:
             parts = [f"{_adv.fmt_hhmm(it.time)}  {it.icon} {tr(it.key, **it.params)}" for it in items]
             self.coming.setText(f"<span style='color:{S.MUTED}'>{tr('adv.sec.timeline')}</span>"
@@ -386,9 +401,47 @@ class BriefingCard(GlassPanel):
             bits.append(tr("adv.es_line", foes=adv.es["foes"], station=adv.es["station"]))
         self.trend.setText("   ·   ".join(bits))
         self.trend.setVisible(bool(bits))
+        self._basis(adv)
+        self._sun()
         self.adjustSize()
         if self.parentWidget():
             self.parentWidget().update_layout()
+
+    def _basis(self, adv):
+        """Waar het oordeel op rust: sterke paden en waarnemingen per bron."""
+        m = S.MUTED
+        src = "  ·  ".join(f"{k} {v}" for k, v in sorted((adv.obs_by_source or {}).items(), key=lambda x: -x[1]) if v)
+        txt = (f"<span style='color:{m}'>{t('brief.basis')}</span>&nbsp;&nbsp;"
+               f"<span style='color:{S.TEXT_2}'>{t('brief.good_paths', n=adv.good)}</span>")
+        if src:
+            txt += f"&nbsp;&nbsp;·&nbsp;&nbsp;<span style='color:{S.TEXT_2}'>{src}</span>"
+        if adv.level_raw != adv.level:
+            txt += f"&nbsp;&nbsp;·&nbsp;&nbsp;<span style='color:{S.AMBER}'>{t('brief.adjusted')}</span>"
+        self.basis.setText(txt)
+
+    def _sun(self):
+        """Zon op de QTH: op/onder (lokaal) en de grijze-lijnvensters — beste kansen op lange paden."""
+        from modules.mapview import sun_times
+        c = self._core.cfg
+        try:
+            st = sun_times(c.qth_lat, c.qth_lon)
+        except Exception:
+            self.sunline.setText("")
+            return
+        def hm(d):
+            return d.astimezone().strftime("%H:%M") if d else "—"
+        m = S.MUTED
+        if st.get("polar"):
+            self.sunline.setText(f"<span style='color:{m}'>{t('brief.sun')}</span>&nbsp;&nbsp;"
+                                 + t("brief.polar_" + st["polar"]))
+            return
+        parts = [f"☀ {hm(st['rise'])} – {hm(st['set'])}"]
+        g = [w for w in (st.get("gray_am"), st.get("gray_pm")) if w]
+        if g:
+            parts.append(t("brief.greyline") + " " + " & ".join(f"{hm(a)}–{hm(b)}" for a, b in g))
+        self.sunline.setText(f"<span style='color:{m}'>{t('brief.sun')}</span>&nbsp;&nbsp;"
+                             f"<span style='color:{S.TEXT_2}'>" + "&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts)
+                             + f"</span>&nbsp;&nbsp;<span style='color:{m}'>({t('brief.local')})</span>")
 
     def _pick(self, rec):
         ok, msg = self._core.show_rec(rec)
@@ -729,19 +782,26 @@ class MapPage(QWidget):
 
     def update_layout(self):
         w, h, g = self.width(), self.height(), S.GAP
-        y = 0
-        for card in (self.space, self.lightning, self.nextpass):
-            card.adjustSize()
-            card.setGeometry(0, y, 260, card.sizeHint().height())
-            y += card.height() + 12
         side_w = S.CATBAR_W if self.side.isVisible() else 0
         self.side.setGeometry(w - S.CATBAR_W, 0, S.CATBAR_W, self.side.preferred_height(h))
-        left = 260 + g
+        # Briefing linksboven, de overige kaarten in een rij eronder (even breed)
         right = w - (side_w + g if side_w else 0)
-        bw = max(420, min(820, right - left))
+        bw = max(560, min(820, right))
         self.brief.setFixedWidth(bw)
         self.brief.adjustSize()
-        self.brief.move(left + max(0, (right - left - bw) // 2), 0)
+        self.brief.move(0, 0)
+        y = 0 if self.brief.isHidden() else self.brief.height() + 12
+        cards = (self.space, self.lightning, self.nextpass)
+        cw = 260                                        # oorspronkelijke breedte van de kaarten
+        for card in cards:
+            card.adjustSize()
+        ch = max(c.sizeHint().height() for c in cards)
+        x = 0
+        for card in cards:                              # rij onder de Briefing; past het niet, dan een nieuwe rij
+            if x and x + cw > bw:
+                x, y = 0, y + ch + 12
+            card.setGeometry(x, y, cw, ch)
+            x += cw + 12
         self.layers.adjustSize()
         lw = self.layers.sizeHint().width()
         lh = self.layers.sizeHint().height()

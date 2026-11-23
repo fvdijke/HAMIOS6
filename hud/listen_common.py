@@ -37,8 +37,9 @@ TABLE_QSS = (
     "QTableView::item { padding: 0 6px; border: none; }"
     "QTableView::item:hover { background: rgba(255,255,255,0.04); }"
     f"QHeaderView::section {{ background: transparent; color: {S.MUTED}; border: none;"
-    " border-bottom: 1px solid rgba(255,255,255,0.08); padding: 6px; font-size: 11px;"
-    " letter-spacing: 1px; }"
+    " border-bottom: 1px solid rgba(255,255,255,0.08); border-right: 1px solid rgba(255,255,255,0.10);"
+    " padding: 6px 8px; font-size: 11px; letter-spacing: 1px; }"
+    f"QHeaderView::section:hover {{ color: {S.TEXT}; background: rgba(255,255,255,0.05); }}"
     "QScrollBar:vertical { width: 8px; background: transparent; }"
     "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }"
     "QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }"
@@ -72,8 +73,15 @@ def pill(text: str) -> QPushButton:
     return b
 
 
-def setup_table(table, model, widths: dict, cols: list[str], stretch: str):
-    """Tabel in de stijl van de mock-up: rijen van 44 px, geen raster, kolombreedtes vast."""
+def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
+                cfg=None, store: str = ""):
+    """Tabel in de stijl van de mock-up: rijen van 44 px, geen raster.
+
+    Kolommen werken zoals in Verkenner/Excel: de rand van een kop verslepen = die
+    kolom breder of smaller (de kolommen rechts schuiven mee), een kop verslepen =
+    de kolom verplaatsen. Alleen de laatste kolom vult de rest van de breedte.
+    Met cfg en store worden breedte en volgorde onthouden in
+    cfg.listen_col_widths[store] (breedtes) en [store + ':order'] (volgorde)."""
     from PySide6.QtWidgets import QAbstractItemView, QHeaderView
     table.setModel(model)
     table.setItemDelegate(ListDelegate(table))
@@ -90,12 +98,47 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str):
     hh = table.horizontalHeader()
     hh.setHighlightSections(False)
     hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    allw = dict((getattr(cfg, "listen_col_widths", {}) or {})) if cfg is not None and store else {}
+    saved = dict(allw.get(store, {}))
+    order = [k for k in allw.get(store + ":order", []) if k in cols]
+    hh.setMinimumSectionSize(40)
+    hh.setSectionsMovable(True)                    # kop verslepen = kolom verplaatsen
+    hh.setStretchLastSection(True)                 # alleen de laatste kolom vult de rest
+    hh.setToolTip(t("listen.cols_tip"))
     for i, k in enumerate(cols):
-        if k == stretch:
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch)
-        else:
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)
-            hh.resizeSection(i, widths.get(k, 100))
+        hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
+        default = widths.get(k, 320 if k == stretch else 100)
+        hh.resizeSection(i, int(saved.get(k, default)))
+    if sorted(order) == sorted(cols):              # opgeslagen volgorde terugzetten
+        for target, k in enumerate(order):
+            hh.moveSection(hh.visualIndex(cols.index(k)), target)
+    if cfg is not None and store:
+        from PySide6.QtCore import QTimer
+        timer = QTimer(table)
+        timer.setSingleShot(True)
+        timer.setInterval(600)
+
+        def remember():
+            last = hh.logicalIndex(hh.count() - 1)       # vult de rest: breedte niet bewaren
+            data = dict(getattr(cfg, "listen_col_widths", {}) or {})
+            data[store] = {k: hh.sectionSize(i) for i, k in enumerate(cols) if i != last}
+            data[store + ":order"] = [cols[hh.logicalIndex(v)] for v in range(hh.count())]
+            cfg.listen_col_widths = data
+            save_config(cfg)
+        timer.timeout.connect(remember)
+        hh.sectionResized.connect(lambda *_a: timer.start())
+        hh.sectionMoved.connect(lambda *_a: timer.start())
+        table._width_timer = timer
+
+
+def on_tune_button(table, index) -> bool:
+    """Klik in de Tune-kolom: alleen afstemmen als de muis op de knop zelf staat."""
+    from PySide6.QtGui import QCursor
+    x = table.viewport().mapFromGlobal(QCursor.pos()).x()
+    left = table.columnViewportPosition(index.column())
+    if x < left or x > left + table.columnWidth(index.column()):
+        return True                                     # (geen muis, b.v. toetsenbord of test)
+    return x <= left + 6 + 78
 
 
 class ListDelegate(QStyledItemDelegate):
@@ -124,7 +167,8 @@ class ListDelegate(QStyledItemDelegate):
             p.setBrush(QColor(S.ACCENT))
             p.drawRect(QRectF(x - 1, track.top() - 4, 2, track.height() + 8))
         else:
-            btn = QRectF(r.left() + 6, r.center().y() - 14, r.width() - 12, 28)
+            bw = min(r.width() - 12, 78)               # knop houdt zijn maat, ook in een brede kolom
+            btn = QRectF(r.left() + 6, r.center().y() - 14, bw, 28)
             p.setPen(QPen(QColor(255, 154, 31, 140), 1))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(btn, 8, 8)

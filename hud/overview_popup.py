@@ -24,6 +24,8 @@ from .strings import t
 _COLOR = {
     "#4caf50": S.GREEN, "#f44336": S.RED, "#ffc107": S.AMBER, "#ff9800": S.ACCENT,
     "#2196f3": S.CYAN, "#03a9f4": S.CYAN, "#64b5f6": S.CYAN, "#29b6f6": S.CYAN,
+    "#ef5350": S.RED, "#ffa726": S.ACCENT, "#fff176": S.AMBER, "#4fc3f7": S.CYAN,
+    "#ff8a8a": S.RED, "#3fd0ff": S.CYAN,
 }
 
 

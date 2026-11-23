@@ -20,6 +20,69 @@ from .glass import GlassPanel, IconButton, caps_label, icon
 from .strings import t
 
 
+from modules.panels5 import AlertsWidget  # noqa: E402
+
+
+class HudAlertsWidget(AlertsWidget):
+    """Het v5-meldingenpaneel (zelfde regels en drempels), getekend als HUD-tegels."""
+
+    def _build_items(self, items: list[tuple]):
+        from PySide6.QtWidgets import QFrame, QLabel, QWidget
+        from .glass import label
+        from .overview_popup import _hud_color
+        box = QWidget()
+        box.setStyleSheet("background: transparent;")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 4, 0)
+        v.setSpacing(6)
+        if not items:
+            v.addWidget(label(tr_none(), S.ui_font(13), S.MUTED))
+        for clr, ic, text, detail, tstr in items:
+            col = _hud_color(clr)
+            f = QFrame()
+            f.setObjectName("alert")
+            f.setStyleSheet("QFrame#alert { background: rgba(255,255,255,0.045);"
+                            " border: 1px solid rgba(255,255,255,0.07);"
+                            f" border-left: 3px solid {col}; border-radius: 10px; }}")
+            h = QHBoxLayout(f)
+            h.setContentsMargins(12, 9, 10, 9)
+            h.setSpacing(10)
+            i = QLabel(ic)
+            i.setFont(S.ui_font(14))
+            i.setStyleSheet("background: transparent; border: none;")
+            i.setAlignment(Qt.AlignmentFlag.AlignTop)
+            h.addWidget(i)
+            col_v = QVBoxLayout()
+            col_v.setSpacing(2)
+            m = label(text, S.ui_font(13), S.TEXT)
+            m.setWordWrap(True)
+            m.setStyleSheet("color: %s; background: transparent; border: none;" % S.TEXT)
+            col_v.addWidget(m)
+            if detail:
+                d = label(detail, S.ui_font(11), S.MUTED)
+                d.setWordWrap(True)
+                d.setStyleSheet("color: %s; background: transparent; border: none;" % S.MUTED)
+                col_v.addWidget(d)
+            h.addLayout(col_v, 1)
+            if tstr:
+                ts = label(tstr, S.mono_font(11), S.MUTED)
+                ts.setStyleSheet("color: %s; background: transparent; border: none;" % S.MUTED)
+                ts.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+                h.addWidget(ts)
+            v.addWidget(f)
+        v.addStretch(1)
+        self._scroll.setWidget(box)
+        self._scroll.viewport().setStyleSheet("background: transparent;")
+        from modules.i18n import tr
+        n = len(items)
+        self._count_lbl.setText(tr("alerts.count1" if n == 1 else "alerts.count", n=n))
+
+
+def tr_none() -> str:
+    from modules.i18n import tr
+    return tr("alerts.none_active")
+
+
 class AlertsPopup(GlassPanel):
     def __init__(self, core, parent=None):
         super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 34))
@@ -35,8 +98,7 @@ class AlertsPopup(GlassPanel):
         head.addWidget(close)
         v.addLayout(head)
 
-        from modules.panels5 import AlertsWidget
-        self.aw = AlertsWidget(cfg=core.cfg)
+        self.aw = HudAlertsWidget(cfg=core.cfg)
         # elke melding die het v5-paneel zelf maakt telt mee op de bel
         orig = self.aw.add_alert
         self._feeding = False

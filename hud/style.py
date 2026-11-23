@@ -47,6 +47,7 @@ TOPBAR_H     = 56
 CATBAR_W     = 364
 DOCK_H       = 72
 SETTINGS_MAX_W = 1240   # instellingen: niet over de hele schermbreedte
+SPACE_MAX_W  = 1480     # Space-scherm: compact in de breedte
 FIELD_MAX_W  = 240      # invoervelden in instellingen
 
 

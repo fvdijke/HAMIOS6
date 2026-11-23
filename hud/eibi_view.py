@@ -23,7 +23,7 @@ from modules.config import save_config
 
 from . import style as S
 from .glass import label
-from .listen_common import FIELD_QSS, pill, setup_table
+from .listen_common import FIELD_QSS, on_tune_button, pill, setup_table
 from .strings import t
 
 BANDS = [  # (label, van kHz, tot kHz) — zelfde indeling als v5
@@ -235,7 +235,7 @@ class EibiView(QWidget):
 
         self.model = EibiModel(self)
         self.table = QTableView()
-        setup_table(self.table, self.model, WIDTHS, COLS, "station")
+        setup_table(self.table, self.model, WIDTHS, COLS, "station", core.cfg, "eibi")
         self.table.clicked.connect(self._clicked)
         v.addWidget(self.table, 1)
         self.status = label("", S.ui_font(12), S.MUTED)
@@ -339,7 +339,7 @@ class EibiView(QWidget):
         r = self.model.recs[index.row()]
         d = detail_for(r)
         self.picked.emit(d)
-        if COLS[index.column()] == "tune":
+        if COLS[index.column()] == "tune" and on_tune_button(self.table, index):
             txt, hz, mode = d["tunes"][0]
             self.tune.emit(hz, mode, r.name)
 

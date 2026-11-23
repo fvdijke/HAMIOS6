@@ -109,6 +109,9 @@ def build() -> list[Tab]:
             Section("6:layers.style", [
                 F("map_follow_theme", "check", "6:set6.follow"),
             ], extra="map_styles", wide=True),
+            Section("6:set6.hover", [
+                F("map_hover_info", "check", "6:set6.hover_info", tip="6:set6.hover_tip"),
+            ]),
             Section("sec.grat", [
                 F("grat_step", "choice", "set.map.grat_step", options=[(10, "10°"), (20, "20°"), (30, "30°")]),
                 F("sun_icon_px", "int", "set.map.sun_size", lo=12, hi=48, suffix=" px"),
@@ -224,7 +227,7 @@ def build() -> list[Tab]:
                 F("theme", "choice", "sec.theme", options=_themes()),
             ], extra="theme_actions"),
             Section("6:set6.start", [
-                F("hud_view", "choice", "6:set6.start_view",
+                F("start_view", "choice", "6:set6.start_view",
                   options=[(k, f"6:view.{k}") for k in ("map", "bands", "console", "sats", "listen", "space")]),
                 F("show_splash", "check", "about.splash"),
             ]),

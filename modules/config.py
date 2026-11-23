@@ -78,10 +78,13 @@ class AppConfig:
     map_style:          str   = "classic"   # classic/dark/light/contrast/satellite/night/relief
     map_follow_theme:   bool  = False       # kaartstijl volgt het thema
     hud_view:           str   = "map"       # laatst gekozen scherm
+    start_view:         str   = "map"       # scherm bij het opstarten (Instellingen → Layout)
+    map_hover_info:     bool  = True        # kaart: info onder de muis (prefixen, locator, tooltips)
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
+    listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)
 
     # ── DX spots status ───────────────────────────────────────────────────────

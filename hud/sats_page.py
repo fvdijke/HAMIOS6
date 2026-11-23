@@ -57,6 +57,9 @@ class SatsPage(QWidget):
         from modules.doppler import DopplerWidget
         self.doppler_w = DopplerWidget(cfg=cfg, source=core.sat_source)
         self.doppler = EmbedPanel(t("sats.doppler"), self.doppler_w, self)
+        fol = getattr(self.doppler_w, "_follow", None)
+        if fol is not None:
+            fol.setToolTip(t("sats.follow_tip"))
 
         self.btn_manage = PanelButton("sats", t("sats.manage_short"), checkable=False)
         self.btn_manage.clicked.connect(lambda: core.open_sat_dialog(self.window()))
@@ -66,6 +69,9 @@ class SatsPage(QWidget):
 
         core.sats_changed.connect(self._refresh)
         self._refresh()
+        self._fit_timer = QTimer(self)               # inhoud verandert (passen berekend, Doppler-lijst)
+        self._fit_timer.timeout.connect(lambda: self.isVisible() and self._fit())
+        self._fit_timer.start(1500)
 
     def dock_buttons(self):
         return [self.btn_manage, self.btn_layer]
@@ -93,10 +99,21 @@ class SatsPage(QWidget):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
+        self._fit()
+
+    def _fit(self):
+        """Passes en Doppler zo hoog als hun inhoud, nooit hoger dan het scherm."""
+        from .embed import fit_height
         w, h = self.width(), self.height()
-        self.passes.setGeometry(0, 0, min(560, int(w * 0.38)), h)
+        pw = min(560, int(w * 0.38))
         dw = min(400, int(w * 0.28))
-        self.doppler.setGeometry(w - dw, 0, dw, h)
+        ph = max(180, min(h, fit_height(self.passes)))
+        dh = max(180, min(h, fit_height(self.doppler)))
+        if (self.passes.geometry().getRect() == (0, 0, pw, ph)
+                and self.doppler.geometry().getRect() == (w - dw, 0, dw, dh)):
+            return
+        self.passes.setGeometry(0, 0, pw, ph)
+        self.doppler.setGeometry(w - dw, 0, dw, dh)
         region = QRegion(self.passes.geometry()).united(QRegion(self.doppler.geometry()))
         self.setMask(region)
         from .window import share_mask

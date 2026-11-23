@@ -136,14 +136,20 @@ def main() -> int:
         app.processEvents()
     cat = CatController(cfg)
     core = Core(cfg, cat)
-    win = HudWindow(cfg, cat=cat, core=core)
     if splash is not None:
         splash.attach(core, cat)
-        splash.finished.connect(win.showMaximized)
-    else:
-        win.showMaximized()
+    # Gegevens al ophalen terwijl het venster wordt opgebouwd: de downloads lopen in
+    # threads en hun signalen komen pas binnen als de event-loop draait (dan bestaat
+    # het venster al), dus geen scherm mist de eerste gegevens.
     core.start()
     cat.start()
+    win = HudWindow(cfg, cat=cat, core=core)
+    if splash is not None:
+        splash.finished.connect(win.showMaximized)
+        if splash._closed:                       # al overgeslagen (klik) tijdens het opbouwen
+            win.showMaximized()
+    else:
+        win.showMaximized()
     code = app.exec()
     save_config(cfg)
     return code

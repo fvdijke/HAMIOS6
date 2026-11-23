@@ -133,7 +133,7 @@ class HudWindow(QMainWindow):
         QShortcut(QKeySequence("F1"), self, activated=self.open_help)
 
         self.current = ""
-        start = getattr(cfg, "hud_view", "map")
+        start = getattr(cfg, "start_view", "map") or "map"      # opstarten: standaard de Kaart
         self.dock.select(start if start in VIEWS else "map")
 
     def _make_view(self, key: str) -> QWidget:

@@ -204,6 +204,8 @@ class Core(QObject):
         c, m = self.cfg, self.map
         self.set_qth(c.qth_lat, c.qth_lon)
         m.set_overlay_font_size(c.overlay_font_size)
+        if hasattr(m, "set_hover_info"):
+            m.set_hover_info(getattr(c, "map_hover_info", True))
         m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
         m.set_grat_step(getattr(c, "grat_step", 30))
         m.set_sun_size(getattr(c, "sun_icon_px", 24))

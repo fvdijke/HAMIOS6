@@ -46,8 +46,11 @@ class BandRadar(QWidget):
         self.setMouseTracking(True)
         self.setMinimumSize(320, 320)
 
-    def set_data(self, grid, now, muf, luf, highlight=""):
+    qth = ""
+
+    def set_data(self, grid, now, muf, luf, highlight="", qth: str = ""):
         self.grid, self.now, self.muf, self.luf, self.highlight = grid, now, muf, luf, highlight
+        self.qth = qth
         self.update()
 
     # geometrie: ringen tussen r_in en r_out
@@ -118,6 +121,11 @@ class BandRadar(QWidget):
         luf = "—" if self.luf is None else f"{self.luf:.1f}"
         p.drawText(QRectF(c.x() - 80, c.y() + r_in * 0.22, 160, 18), Qt.AlignmentFlag.AlignCenter,
                    t("radar.mhz_luf", luf=luf))
+        if self.qth:                                   # voor welke QTH de radar geldt
+            p.setPen(QColor(S.CYAN_LIGHT))
+            p.setFont(S.mono_font(11, QFont.Weight.DemiBold))
+            p.drawText(QRectF(c.x() - 80, c.y() + r_in * 0.47, 160, 16), Qt.AlignmentFlag.AlignCenter,
+                       f"QTH {self.qth}")
 
     def mouseMoveEvent(self, ev):
         c, r_in, r_out, ring = self._geom()
@@ -291,6 +299,45 @@ class BandRow(QFrame):
                            % ("rgba(255,154,31,0.08)" if highlight else "transparent"))
 
 
+class _InfoBlock(QWidget):
+    """Kopje + regels rijke tekst (Openingen vandaag, Spots per continent)."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("info")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet("QWidget#info { background: rgba(255,255,255,0.04);"
+                           " border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; }")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(6)
+        v.addWidget(caps_label(title))
+        self.body = label("", S.mono_font(12), S.TEXT_2)
+        self.body.setTextFormat(Qt.TextFormat.RichText)
+        self.body.setWordWrap(True)
+        v.addWidget(self.body)
+        v.addStretch(1)
+
+    def set_html(self, html: str):
+        self.body.setText(html)
+
+
+def openings_today(grid: dict, bands: list) -> dict:
+    """band → [(van_uur, tot_uur)] UTC waarin de band open is (≥ 50 %), vandaag."""
+    out = {}
+    for b in bands:
+        vals = grid.get(b, [])
+        wins, start = [], None
+        for h, v in enumerate(list(vals) + [0]):
+            if v >= 50 and start is None:
+                start = h
+            elif v < 50 and start is not None:
+                wins.append((start, h))
+                start = None
+        out[b] = wins
+    return out
+
+
 class _InfoCard(QWidget):
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
@@ -415,6 +462,13 @@ class BandsPage(QWidget):
         lv.addLayout(rows_box)
         self.toast = label("", S.ui_font(12), S.MUTED)
         lv.addWidget(self.toast)
+        extra = QHBoxLayout()                        # HAMIOS 6: meer om te lezen onder de lijst
+        extra.setSpacing(12)
+        self.info_open = _InfoBlock(t("bands.info.openings"))
+        self.info_cont = _InfoBlock(t("bands.info.continents"))
+        extra.addWidget(self.info_open, 3)
+        extra.addWidget(self.info_cont, 2)
+        lv.addLayout(extra)
         lv.addStretch(1)
 
         # ── v5: "Next 24 hours" (heatmap vanaf nu + MUF/LUF-curve) als extra
@@ -459,6 +513,22 @@ class BandsPage(QWidget):
         self._cond = ENGINE.conditions(c.qth_lat, c.qth_lon, now, snr)
         self.refresh_rows()
 
+    def _qth_text(self) -> str:
+        c = self._core.cfg
+        loc = (getattr(c, "qth_locator", "") or "").strip()
+        if len(loc) < 4:
+            try:
+                from modules.settings_dialog import latlon_to_locator
+                loc = latlon_to_locator(c.qth_lat, c.qth_lon)
+            except Exception:
+                loc = ""
+        return loc.upper()[:6] or "—"
+
+    def _qth_pos(self) -> str:
+        c = self._core.cfg
+        lat, lon = float(c.qth_lat), float(c.qth_lon)
+        return f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'} {abs(lon):.2f}°{'E' if lon >= 0 else 'W'}"
+
     def _activity_header(self, font) -> QWidget:
         """'ACTIVITEIT ·' met een keuzelijst voor het venster (15 min … 1 jaar)."""
         from PySide6.QtWidgets import QComboBox
@@ -502,7 +572,9 @@ class BandsPage(QWidget):
         trends = adv.trends if adv else {}
         act = self._core.spot_history.activity(now, int(getattr(self._core.cfg, "band_activity_min", 60) or 60))
         cond = self._cond
-        self.radar.set_data(self._grid, now, cond.muf, cond.luf, top)
+        qth = self._qth_text()
+        self.radar.set_data(self._grid, now, cond.muf, cond.luf, top, qth)
+        self.radar_sub.setText(t("radar.sub_qth", qth=qth, pos=self._qth_pos()))
         for b, row in self.rows.items():
             region, dpct = self._dirs.get(b, ("", 0))
             pct = max(int(cond.band_pct.get(b, 0)), int(dpct))   # zelfde maat als het advies
@@ -510,6 +582,49 @@ class BandsPage(QWidget):
             row.set_row(pct, act.get(b), sum(act.get(b, [])), _region(region) if region else "—",
                         mode, khz, b == top, int(trends.get(b, 0)))
         self._cards(adv, now)
+        self._info(now)
+
+    def _info(self, now):
+        """Openingen vandaag (uit het model) en spots per continent (laatste uur)."""
+        m, c2 = S.MUTED, S.TEXT_2
+        wins = openings_today(self._grid, BM.RADAR_BANDS)
+        cells = []
+        for b in BM.RADAR_BANDS:
+            ws = wins.get(b) or []
+            if ws == [(0, 24)]:
+                txt = t("bands.info.all_day")
+            else:
+                txt = "  ".join(f"{a:02d}–{e:02d}" for a, e in ws[:2]) + (" …" if len(ws) > 2 else "")
+            open_now = any(a <= now.hour < e for a, e in ws)
+            bc = S.LEVEL_COLORS[3] if open_now else (S.TEXT if ws else m)
+            cells.append(f"<td style='padding:1px 10px 1px 0; color:{bc}'><b>{b}</b></td>"
+                         f"<td style='padding:1px 18px 1px 0; color:{c2 if ws else m}'>{txt or t('bands.info.closed')}</td>")
+        rows = ["<tr>" + cells[i] + (cells[i + 1] if i + 1 < len(cells) else "") + "</tr>"
+                for i in range(0, len(cells), 2)]
+        self.info_open.set_html("<table cellspacing='0'>" + "".join(rows) + "</table>"
+                                f"<div style='color:{m}'>{t('bands.info.openings_note')}</div>")
+        from modules import cty
+        counts: dict = {}
+        cut = now - _dt.timedelta(hours=1)
+        from .bands_model import _spot_time
+        for s in self._core.dx_spots or []:
+            if _spot_time(s.get("time", ""), now) < cut:
+                continue
+            e = cty.lookup(s.get("dx", ""))
+            k = (e.cont if e else "") or "?"
+            counts[k] = counts.get(k, 0) + 1
+        total = sum(counts.values()) or 1
+        names = {"EU": t("cont.EU"), "NA": t("cont.NA"), "SA": t("cont.SA"), "AS": t("cont.AS"),
+                 "AF": t("cont.AF"), "OC": t("cont.OC"), "AN": t("cont.AN")}
+        lines = []
+        for k, n in sorted(counts.items(), key=lambda x: -x[1])[:6]:
+            w = max(2, int(n / total * 120))
+            lines.append(f"<tr><td style='padding:1px 8px 1px 0; color:{S.TEXT}'>{names.get(k, k)}</td>"
+                         f"<td style='padding:1px 8px 1px 0'><span style='background:{S.CYAN}'>"
+                         f"{'&nbsp;' * max(1, w // 6)}</span></td>"
+                         f"<td style='color:{c2}'>{n}</td></tr>")
+        self.info_cont.set_html("<table cellspacing='0'>" + "".join(lines) + "</table>" if lines
+                                else f"<span style='color:{m}'>{t('bands.info.no_spots')}</span>")
 
     def _cards(self, adv, now):
         from modules.advice_panel import _region

@@ -7,8 +7,10 @@ de opstartstappen die live meelopen met wat de kern echt doet:
   instellingen en kaart · DXCC-database · NOAA · ionosondes ·
   DX-cluster en WSPR · radio (CAT) · satellieten (TLE)
 
-Het scherm sluit vanzelf zodra alles binnen is (of na TIMEOUT_S); een klik
-of Enter slaat het over. De update-check loopt mee: is er een nieuwere
+Het scherm sluit vanzelf zodra alles binnen is, of zodra de belangrijkste
+stappen (ESSENTIAL) klaar zijn en er GRACE_S seconden voorbij zijn; uiterlijk
+na TIMEOUT_S. Wat dan nog loopt (radio, spots) komt in het hoofdvenster binnen.
+Een klik of Enter slaat het over. De update-check loopt mee: is er een nieuwere
 versie, dan verschijnt een groen label. Nooit blokkerend.
 """
 
@@ -30,7 +32,9 @@ from .backdrop import blur_pixmap, _cover
 from .glass import GlassPanel, IconMark, caps_label, label
 from .strings import t
 
-TIMEOUT_S = 20
+TIMEOUT_S = 10
+GRACE_S = 4                         # na zoveel seconden niet meer op trage stappen wachten
+ESSENTIAL = ("files", "noaa")       # zonder deze heeft het hoofdscherm nog niets te tonen
 STEPS = ["files", "cty", "noaa", "iono", "spots", "cat", "tle"]
 
 
@@ -209,10 +213,26 @@ class SplashScreen(QWidget):
         done = sum(1 for s in self.steps.values() if s.done)
         self.bar.set_fraction(done / len(self.steps))
         if done == len(self.steps):
-            QTimer.singleShot(900, self, self.finish)
+            QTimer.singleShot(700, self, self.finish)
+        else:
+            self._maybe_finish()
+
+    def _maybe_finish(self):
+        """Belangrijkste stappen klaar en GRACE_S voorbij: niet op radio/spots blijven wachten."""
+        import time
+        if self._closed or not getattr(self, "_t0", None):
+            return
+        if all(self.steps[k].done for k in ESSENTIAL if k in self.steps) and \
+                time.monotonic() - self._t0 >= GRACE_S:
+            QTimer.singleShot(500, self, self.finish)
 
     def attach(self, core, cat):
         """Volg de echte opstart van de kern en de radio."""
+        import time
+        self._t0 = time.monotonic()
+        self._grace = QTimer(self)
+        self._grace.timeout.connect(self._maybe_finish)
+        self._grace.start(500)
         from modules import cty
         from modules.layers import format_tle_age, tle_cache_age_seconds, tle_cache_is_stale
         c = self._cfg

@@ -330,15 +330,22 @@ class SatelliteDialog(QDialog):
     # ── Boom bouwen ───────────────────────────────────────────────────────────
     def _on_sel_toggle(self, on: bool):
         """Toggle-knop: AAN = alleen geselecteerd, UIT = categorie-filter."""
+        import time as _time
+        t0 = _time.perf_counter()
         self._populate_tree()
-        # Onmiddellijk opslaan zodat de staat bewaard blijft
+        print(f"sat-dialog: Selected {'aan' if on else 'uit'} in {_time.perf_counter() - t0:.2f} s")  # bèta-log
+        # Opslaan na het tekenen (HAMIOS 6): de klik voelt meteen
         if self._cfg is not None:
             self._cfg.sat_filter_sel = on
-            try:
-                from .config import save_config
-                save_config(self._cfg)
-            except Exception:
-                pass
+
+            def _save():
+                try:
+                    from .config import save_config
+                    save_config(self._cfg)
+                except Exception:
+                    pass
+            from PySide6.QtCore import QTimer as _QT
+            _QT.singleShot(0, _save)
 
     def _set_cat(self, cat: str):
         """Categorie-filter; schakelt de toggle-knop niet uit."""
@@ -347,6 +354,8 @@ class SatelliteDialog(QDialog):
 
     def _populate_tree(self):
         self._tree.blockSignals(True)
+        self._tree.setUpdatesEnabled(False)          # HAMIOS 6: niet per rij hertekenen
+        self._tree.setUniformRowHeights(True)
         self._tree.clear()
 
         f8b = QFont("Segoe UI", 8); f8b.setBold(True)
@@ -407,6 +416,7 @@ class SatelliteDialog(QDialog):
             placeholder.setFlags(placeholder.flags() & ~Qt.ItemIsEnabled)
             self._tree.addTopLevelItem(placeholder)
 
+        self._tree.setUpdatesEnabled(True)
         self._tree.blockSignals(False)
 
     def _on_item_changed(self, item: QTreeWidgetItem, col: int):

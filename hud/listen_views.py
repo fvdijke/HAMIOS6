@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QTableView, QVB
 
 from . import style as S
 from .glass import label
-from .listen_common import FIELD_QSS, MODE_COLORS, pill, setup_table
+from .listen_common import FIELD_QSS, MODE_COLORS, on_tune_button, pill, setup_table
 from .strings import t
 
 
@@ -105,6 +105,7 @@ class _ListBase(QWidget):
     COLS: list[str] = []
     WIDTHS: dict = {}
     STRETCH = ""
+    STORE = ""
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -122,7 +123,7 @@ class _ListBase(QWidget):
         v.addLayout(self.flt)
         self.model = _Model(self.COLS, self.headers(), self)
         self.table = QTableView()
-        setup_table(self.table, self.model, self.WIDTHS, self.COLS, self.STRETCH)
+        setup_table(self.table, self.model, self.WIDTHS, self.COLS, self.STRETCH, core.cfg, self.STORE)
         self.table.clicked.connect(self._clicked)
         v.addWidget(self.table, 1)
         self.status = label("", S.ui_font(12), S.MUTED)
@@ -151,7 +152,7 @@ class _ListBase(QWidget):
         row = self.model.rows[index.row()]
         d = self.detail(row)
         self.picked.emit(d)
-        if self.COLS[index.column()] == "tune" and d.get("tunes"):
+        if self.COLS[index.column()] == "tune" and d.get("tunes") and on_tune_button(self.table, index):
             _txt, hz, mode = d["tunes"][0]
             self.tune.emit(hz, mode, d.get("name", ""))
 
@@ -168,12 +169,12 @@ class SpyView(_ListBase):
     COLS = ["dot", "name", "country", "freqs", "mode", "tune"]
     WIDTHS = {"dot": 34, "country": 150, "freqs": 240, "mode": 90, "tune": 90}
     STRETCH = "name"
+    STORE = "spy"
 
     def __init__(self, core, parent=None):
         super().__init__(core, parent)
-        from modules.spy_dialog import _load_stations
-        from modules.spy_en import localize
-        self.all = [self._row(s) for s in localize(_load_stations())]
+        self._picked_row = None
+        self.load()
         self.search.setPlaceholderText(t("listen.spy_search"))
         self.country = self.combo(t("listen.country"),
                                   [(c, c) for c in sorted({r["country"] for r in self.all if r["country"]})])
@@ -183,8 +184,53 @@ class SpyView(_ListBase):
         self.active_only.toggled.connect(lambda _on: self.apply_filter())
         self.flt.addWidget(self.active_only)
         self.flt.addStretch(1)
-        self.flt.addWidget(label(t("listen.spy_src"), S.ui_font(12), S.MUTED))
+        from PySide6.QtWidgets import QPushButton
+        self.add_btn = QPushButton("+ " + t("spyed.station"))
+        self.del_btn = QPushButton(t("spyed.remove"))
+        for b in (self.add_btn, self.del_btn):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(f"QPushButton {{ color: {S.TEXT}; background: rgba(255,255,255,0.05); border: 1px solid"
+                            f" rgba(255,255,255,0.12); border-radius: 10px; padding: 7px 12px; }}"
+                            f"QPushButton:hover {{ border-color: {S.ACCENT}; }}"
+                            "QPushButton:disabled { color: rgba(255,255,255,0.25); }")
+        self.add_btn.setToolTip(t("spyed.add_tip"))
+        self.del_btn.setToolTip(t("spyed.remove_tip"))
+        self.del_btn.setEnabled(False)
+        self.add_btn.clicked.connect(self.open_editor)
+        self.del_btn.clicked.connect(self.remove_selected)
+        self.flt.addWidget(self.add_btn)
+        self.flt.addWidget(self.del_btn)
         self.apply_filter()
+
+    # ── eigen stations ───────────────────────────────────────────────────────
+    def load(self):
+        from modules.spy_dialog import _load_stations
+        from modules.spy_en import localize
+        self.all = [self._row(s) for s in localize(_load_stations())]
+
+    def reload(self):
+        self.load()
+        self.apply_filter()
+
+    def open_editor(self):
+        from .sheet import open_sheet
+        from .spy_editor import SpyEditor
+        dlg = SpyEditor()
+        dlg.accepted.connect(self.reload)
+        open_sheet(self, dlg, t("spyed.title"), size=(620, 560))
+
+    def remove_selected(self):
+        from .spy_editor import remove_station
+        r = self._picked_row
+        if r and r["_s"].get("custom") and remove_station(r["_s"].get("name", "")):
+            self._picked_row = None
+            self.del_btn.setEnabled(False)
+            self.reload()
+
+    def detail(self, r: dict) -> dict:
+        self._picked_row = r
+        self.del_btn.setEnabled(bool(r["_s"].get("custom")))
+        return self._detail(r)
 
     def headers(self) -> dict:
         return {"dot": "", "name": t("listen.col.name"), "country": t("listen.col.country"),
@@ -195,7 +241,7 @@ class SpyView(_ListBase):
         active = bool(s.get("active"))
         freqs = [f for f in s.get("frequencies", []) if _khz(f) is not None]
         return {"_s": s, "dot": "●" if active else "○", "_dot_color": S.GREEN if active else S.MUTED,
-                "name": s.get("name", ""), "country": s.get("country", ""),
+                "name": s.get("name", "") + ("  ✎" if s.get("custom") else ""), "country": s.get("country", ""),
                 "freqs": "  ".join(f.replace(" kHz", "") for f in freqs), "_freqs": freqs,
                 "mode": s.get("mode", ""), "_active": active, "_tip": s.get("info", "")}
 
@@ -218,7 +264,7 @@ class SpyView(_ListBase):
         self.model.set_rows(rows)
         self.status.setText(t("listen.spy_count", n=len(rows), total=len(self.all)))
 
-    def detail(self, r: dict) -> dict:
+    def _detail(self, r: dict) -> dict:
         s = r["_s"]
         mode = _radio_mode(r["mode"])
         freqs = r["_freqs"]
@@ -230,7 +276,7 @@ class SpyView(_ListBase):
             tunes.append((txt, int(round(k * 1000)), mode))
         note = "\n\n".join(x for x in (s.get("schedule", ""), s.get("info", "")) if x)
         return {
-            "big": f"{first:g} kHz" if first else "—", "name": r["name"],
+            "big": f"{first:g} kHz" if first else "—", "name": s.get("name", ""),
             "info": " · ".join(x for x in (r["country"], r["mode"]) if x),
             "facts": [(t("listen.fact.status"), t("listen.active") if r["_active"] else t("listen.inactive"),
                        S.GREEN if r["_active"] else S.MUTED),
@@ -238,11 +284,11 @@ class SpyView(_ListBase):
                       (t("listen.fact.country"), r["country"] or "—", None),
                       (t("listen.fact.freqs"), str(len(freqs)), None)],
             "note": note, "tunes": tunes,
-            "fav": {"khz": first, "name": r["name"], "mode": mode, "tab": "spy"} if first else None,
+            "fav": {"khz": first, "name": s.get("name", ""), "mode": mode, "tab": "spy"} if first else None,
         }
 
     def find(self, fav: dict) -> dict | None:
-        return next((r for r in self.all if r["name"] == fav.get("name")), None)
+        return next((r for r in self.all if r["_s"].get("name") == fav.get("name")), None)
 
     def status_for(self, fav: dict):
         r = self.find(fav)
@@ -263,6 +309,7 @@ class DigitalView(_ListBase):
     COLS = ["mhz", "mode", "band", "region", "note", "tune"]
     WIDTHS = {"mhz": 120, "mode": 100, "band": 80, "region": 140, "tune": 90}
     STRETCH = "note"
+    STORE = "digital"
 
     def __init__(self, core, parent=None):
         super().__init__(core, parent)
