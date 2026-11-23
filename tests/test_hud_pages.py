@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtWidgets import QApplication
 
 import hud.console_page
-import hud.settings_sheet
+import hud.settings_page
 import hud.core
 import hud.map_page
 import hud.window
@@ -132,21 +132,52 @@ class HudPagesTests(unittest.TestCase):
             for b in self.win.dock.buttons.values():
                 self.assertGreaterEqual(b.width(), b.sizeHint().width() - 1, (v, b.text()))
 
-    def test_settings_sheet_opens_with_hud_tab_and_applies(self):
+    def test_settings_screen_tabs_fields_and_live_apply(self):
         self.win.open_settings()
-        sheet = self.win.settings
-        self.assertFalse(sheet.isHidden())
-        tabs = sheet.dlg._tabs
-        self.assertIn("HAMIOS 6", tabs.tabText(0))
-        self.assertGreaterEqual(tabs.count(), 9)               # 8 v5-tabbladen + HAMIOS 6
-        # het v5-venster geeft een nieuw object door: waarden komen in het gedeelde cfg
-        from dataclasses import replace
-        new = replace(self.cfg, callsign="PA0TST", grat_step=10)
-        self.core.apply_settings(new)
-        self.assertIs(self.core.cfg, self.cfg)
+        scr = self.win.settings
+        self.assertFalse(scr.isHidden())
+        self.assertEqual(len(scr.nav_buttons), 8)
+        for key in scr.nav_buttons:                              # elk tabblad bouwt zonder fouten
+            scr.show_tab(key)
+        scr.show_tab("station")
+        w, _set = scr.editors["callsign"]
+        w.setText("pa0tst")
+        w.textEdited.emit("pa0tst")
         self.assertEqual(self.cfg.callsign, "PA0TST")
-        sheet.close_sheet()
-        self.assertTrue(sheet.isHidden())
+        scr._locator("JO21DN")                                    # locator vult lat/lon
+        self.assertAlmostEqual(self.cfg.qth_lat, 51.5, delta=0.2)
+        self.assertAlmostEqual(self.cfg.qth_lon, 4.25, delta=0.2)
+        scr.show_tab("alerts")
+        k_en, _ = scr.editors["k_alert_en"]
+        k_spin, _ = scr.editors["k_alert"]
+        k_en.setChecked(False)
+        self.assertFalse(k_spin.isEnabled())                      # afhankelijk veld volgt
+        k_en.setChecked(True)
+        self.assertTrue(k_spin.isEnabled())
+        scr.close_sheet()
+        self.assertTrue(scr.isHidden())
+
+    def test_settings_search_and_presets(self):
+        self.win.open_settings()
+        scr = self.win.settings
+        scr.search.setText("baud")
+        self.assertIn("cat_baud", scr.editors)
+        self.assertIn("rotor_baud", scr.editors)
+        scr.search.clear()
+        scr.show_tab("cat")
+        scr._preset("Yaesu (FT-950/2000/DX/3000/5000)", 38400, 8, "Geen", "2")
+        self.assertEqual(self.cfg.cat_baud, 38400)
+        self.assertEqual(scr.editors["cat_baud"][0].currentData(), 38400)
+        scr.show_tab("lightning")
+        r, _ = scr.editors["lightning_radius"]
+        r.setValue(250)
+        self.assertEqual(self.cfg.lightning_beep_r, 250)           # zelfde waarde, zoals v5
+
+    def test_core_apply_settings_copies_new_object(self):
+        from dataclasses import replace
+        self.core.apply_settings(replace(self.cfg, callsign="PA0TST", grat_step=10))
+        self.assertEqual(self.cfg.callsign, "PA0TST")
+        self.assertEqual(self.cfg.grat_step, 10)
 
     def test_cat_reconnects_only_when_cat_settings_change(self):
         from dataclasses import replace

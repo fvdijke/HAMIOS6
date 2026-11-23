@@ -1,0 +1,744 @@
+"""
+HAMIOS 6 — Instellingen in HUD-stijl.
+
+Een glazen blad over het scherm: links de tabbladen en een zoekveld, rechts
+kaarten per onderwerp in twee kolommen. Alles wordt opgebouwd uit
+hud/settings_schema.py; elk veld werkt direct (de kern past het toe en
+bewaart het). De logica komt uit v5 (poorten zoeken, CAT-test, presets,
+CAT-terminal, bronnen, thema-designer, profielen) — alleen de vorm is nieuw.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from dataclasses import asdict
+
+from PySide6.QtCore import Qt, QTimer, Signal, QSize
+from PySide6.QtGui import QColor, QFont, QIcon, QPixmap
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
+                               QPushButton, QSpinBox, QDoubleSpinBox, QComboBox, QCheckBox,
+                               QRadioButton, QButtonGroup, QScrollArea, QFrame, QToolButton,
+                               QMessageBox, QSizePolicy)
+
+from modules.config import AppConfig, save_config
+from modules.i18n import tr
+
+from . import map_styles as MS
+from . import settings_schema as SS
+from . import style as S
+from .glass import GlassPanel, IconButton, caps_label, icon, label
+from .strings import t
+
+
+def L(key: str) -> str:
+    """Label: '6:sleutel' = HAMIOS 6-tekst, 'a.b' = v5-sleutel, anders letterlijk."""
+    if not isinstance(key, str):
+        return str(key)
+    if key.startswith("6:"):
+        return t(key[2:])
+    if key and " " not in key and not key[0].isdigit():
+        return tr(key)                  # v5-sleutel; onbekend → de tekst zelf
+    return key
+
+
+def _clean(text: str) -> str:
+    """v5-labels eindigen vaak op ':' en beginnen soms met een emoji."""
+    text = text.strip().rstrip(":").strip()
+    parts = text.split("  ", 1)
+    if len(parts) == 2 and len(parts[0]) <= 2:
+        text = parts[1].strip()
+    return text
+
+
+QSS = f"""
+QWidget {{ color: {S.TEXT}; font-size: 13px; font-family: "{S.ui_font().family()}"; }}
+QLabel {{ background: transparent; }}
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px; padding: 4px 8px; min-height: 22px; color: {S.TEXT};
+    selection-background-color: rgba(255,154,31,0.35); }}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {S.ACCENT}; }}
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{
+    color: rgba(255,255,255,0.3); border-color: rgba(255,255,255,0.05); }}
+QComboBox QAbstractItemView {{ background: #0d141b; color: {S.TEXT}; border: 1px solid rgba(255,255,255,0.15);
+    selection-background-color: rgba(255,154,31,0.25); }}
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ width: 16px; }}
+QCheckBox, QRadioButton {{ spacing: 10px; background: transparent; }}
+QCheckBox:disabled, QRadioButton:disabled {{ color: rgba(255,255,255,0.3); }}
+QPushButton {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px; padding: 6px 14px; color: {S.TEXT}; }}
+QPushButton:hover {{ border-color: {S.ACCENT}; }}
+QPushButton#primary {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; border: none; font-weight: 600; }}
+QPushButton#danger {{ color: {S.RED}; }}
+QScrollArea {{ background: transparent; border: none; }}
+QScrollBar:vertical {{ width: 8px; background: transparent; }}
+QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+"""
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+class _Card(QFrame):
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.setStyleSheet("QFrame#card { background: rgba(255,255,255,0.03);"
+                           " border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; }")
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(16, 14, 16, 14)
+        self.v.setSpacing(8)
+        self.v.addWidget(caps_label(_clean(title)))
+
+
+class SettingsScreen(GlassPanel):
+    closed = Signal()
+
+    def __init__(self, core, window, parent=None):
+        super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 30))
+        self._core, self._window = core, window
+        self.tabs = SS.build()
+        self.current = "station"
+        self.editors: dict[str, tuple] = {}            # attr → (widget, setter)
+        self._apply_timer = QTimer(self)
+        self._apply_timer.setSingleShot(True)
+        self._apply_timer.setInterval(250)
+        self._apply_timer.timeout.connect(self._apply_now)
+        self._cat_mon = None
+        self.setStyleSheet(QSS)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        outer.addLayout(row)
+
+        # ── zijbalk ──────────────────────────────────────────────────────────
+        nav = QWidget()
+        nav.setFixedWidth(250)
+        nav.setObjectName("nav")
+        nav.setStyleSheet("QWidget#nav { border-right: 1px solid rgba(255,255,255,0.07); }")
+        nv = QVBoxLayout(nav)
+        nv.setContentsMargins(14, 18, 12, 14)
+        nv.setSpacing(4)
+        title = QHBoxLayout()
+        title.addWidget(label(t("top.settings"), S.display_font(20), S.TEXT))
+        title.addStretch(1)
+        nv.addLayout(title)
+        nv.addSpacing(8)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(t("set6.find"))
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._on_search)
+        nv.addWidget(self.search)
+        nv.addSpacing(8)
+        self.nav_buttons: dict[str, QPushButton] = {}
+        group = QButtonGroup(self)
+        self.nav_group = group
+        for tab in self.tabs:
+            b = QPushButton(_clean(L(tab.title)))
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFixedHeight(40)
+            b.setStyleSheet(
+                f"QPushButton {{ text-align: left; padding: 0 12px; border: none; border-radius: 10px;"
+                f" background: transparent; color: {S.TEXT_2}; font-size: 14px; }}"
+                f"QPushButton:checked {{ background: rgba(255,154,31,0.14); color: {S.ACCENT}; font-weight: 600; }}"
+                f"QPushButton:hover:!checked {{ background: rgba(255,255,255,0.05); }}")
+            b.clicked.connect(lambda _=False, k=tab.key: self.show_tab(k))
+            group.addButton(b)
+            nv.addWidget(b)
+            self.nav_buttons[tab.key] = b
+        nv.addStretch(1)
+        row.addWidget(nav)
+
+        # ── inhoud ───────────────────────────────────────────────────────────
+        right = QVBoxLayout()
+        right.setContentsMargins(26, 16, 18, 14)
+        right.setSpacing(10)
+        head = QHBoxLayout()
+        self.h_title = label("", S.display_font(22), S.TEXT)
+        head.addWidget(self.h_title)
+        head.addStretch(1)
+        self.status = label(t("set6.live"), S.ui_font(12), S.GREEN)
+        head.addWidget(self.status)
+        close = IconButton(icon("close"), t("set6.close"), size=36)
+        close.clicked.connect(self.close_sheet)
+        head.addWidget(close)
+        right.addLayout(head)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.viewport().setAutoFillBackground(False)
+        self.scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }"
+                                  " QScrollArea > QWidget > QWidget { background: transparent; }")
+        right.addWidget(self.scroll, 1)
+        foot = QHBoxLayout()
+        self.reset_btn = QPushButton(t("set6.default_tab"))
+        self.reset_btn.setObjectName("danger")
+        self.reset_btn.clicked.connect(self._reset_tab)
+        foot.addWidget(self.reset_btn)
+        foot.addStretch(1)
+        right.addLayout(foot)
+        row.addLayout(right, 1)
+        self.hide()
+
+    # ── openen / sluiten ──────────────────────────────────────────────────────
+    def open_sheet(self, tab: str | None = None):
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.show_tab(tab or self.current)
+        self.show()
+        self.raise_()
+
+    def close_sheet(self):
+        if self.isHidden():
+            return
+        if self._apply_timer.isActive():
+            self._apply_timer.stop()
+            self._apply_now()
+        save_config(self._core.cfg)
+        self.hide()
+        self.closed.emit()
+
+    # ── tabbladen ─────────────────────────────────────────────────────────────
+    def show_tab(self, key: str):
+        tab = next((tb for tb in self.tabs if tb.key == key), self.tabs[0])
+        self.current = tab.key
+        for k, b in self.nav_buttons.items():
+            b.setChecked(k == tab.key)
+        self.h_title.setText(_clean(L(tab.title)))
+        self.reset_btn.setVisible(any(sec.fields for sec in tab.sections))
+        self._render(tab.sections)
+
+    def _on_search(self, text: str):
+        q = text.strip().lower()
+        if not q:
+            self.show_tab(self.current)
+            return
+        hits = []
+        for tab in self.tabs:
+            for sec in tab.sections:
+                fields = [f for f in sec.fields
+                          if q in _clean(L(f.label)).lower() or q in f.attr.lower()
+                          or q in _clean(L(sec.title)).lower()]
+                if fields:
+                    hits.append(SS.Section(f"{_clean(L(tab.title))} · {_clean(L(sec.title))}", fields))
+        self.nav_group.setExclusive(False)
+        for b in self.nav_buttons.values():
+            b.setChecked(False)
+        self.nav_group.setExclusive(True)
+        n = sum(len(s.fields) for s in hits)
+        self.h_title.setText(t("set6.found", n=n) if n else t("set6.none_found"))
+        self.reset_btn.hide()
+        self._render(hits)
+
+    # ── opbouwen ──────────────────────────────────────────────────────────────
+    def _render(self, sections: list):
+        self.editors.clear()
+        page = QWidget()
+        grid = QGridLayout(page)
+        grid.setContentsMargins(0, 0, 8, 0)
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(16)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        r = c = 0
+        for sec in sections:
+            card = _Card(L(sec.title))
+            for f in sec.fields:
+                self._add_field(card.v, f)
+            if sec.extra:
+                getattr(self, f"_extra_{sec.extra}")(card.v)
+            if sec.note:
+                n = label(L(sec.note), S.ui_font(12), S.MUTED)
+                n.setWordWrap(True)
+                card.v.addWidget(n)
+            card.v.addStretch(1)
+            if sec.wide:
+                if c:
+                    r, c = r + 1, 0
+                grid.addWidget(card, r, 0, 1, 2)
+                r += 1
+            else:
+                grid.addWidget(card, r, c)
+                c = 1 - c
+                if c == 0:
+                    r += 1
+        grid.setRowStretch(r + 1, 1)
+        page.setAutoFillBackground(False)
+        page.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.scroll.setWidget(page)
+        self._sync_enabled()
+
+    def _add_field(self, lay: QVBoxLayout, f: SS.Field):
+        cfg = self._core.cfg
+        val = getattr(cfg, f.attr)
+        tip = L(f.tip) if f.tip else ""
+        if f.kind == "check":
+            w = QCheckBox(_clean(L(f.label)))
+            w.setChecked(bool(val))
+            w.toggled.connect(lambda v, ff=f: self._set(ff, bool(v)))
+            setter = lambda v, ww=w: ww.setChecked(bool(v))
+            w.setToolTip(tip)
+            lay.addWidget(w)
+            self.editors[f.attr] = (w, setter)
+            return
+        if f.kind == "lang":
+            box = QHBoxLayout()
+            grp = QButtonGroup(self)
+            for code, name in (("en", "English"), ("nl", "Nederlands")):
+                rb = QRadioButton(name)
+                rb.setChecked(val == code)
+                rb.toggled.connect(lambda on, cc=code, ff=f: on and self._set(ff, cc))
+                grp.addButton(rb)
+                box.addWidget(rb)
+            box.addStretch(1)
+            lay.addLayout(box)
+            self.editors[f.attr] = (grp, lambda v, g=grp: [b.setChecked(b.text().lower()[:2] == v)
+                                                          for b in g.buttons()])
+            return
+        if f.kind in ("int", "float"):
+            w = QDoubleSpinBox() if f.kind == "float" else QSpinBox()
+            if f.kind == "float":
+                w.setDecimals(f.decimals)
+            w.setRange(f.lo, f.hi)
+            w.setSingleStep(f.step)
+            w.setSuffix(f.suffix)
+            if f.hex:
+                w.setDisplayIntegerBase(16)
+                w.setPrefix("0x")
+            w.setValue(val)
+            w.setMinimumWidth(110)
+            w.valueChanged.connect(lambda v, ff=f: self._set(ff, v))
+            setter = lambda v, ww=w: ww.setValue(v)
+        elif f.kind == "choice":
+            w = QComboBox()
+            for data, lbl in f.options:
+                w.addItem(L(lbl), data)
+            idx = w.findData(val)
+            if idx < 0:
+                w.addItem(str(val), val)
+                idx = w.count() - 1
+            w.setCurrentIndex(idx)
+            w.currentIndexChanged.connect(lambda _i, ww=w, ff=f: self._set(ff, ww.currentData()))
+            setter = lambda v, ww=w: ww.setCurrentIndex(max(0, ww.findData(v)))
+        elif f.kind == "port":
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 0, 0, 0)
+            cb = QComboBox()
+            cb.setEditable(True)
+            cb.lineEdit().setPlaceholderText(f.placeholder)
+            scan = QPushButton("↻")
+            scan.setToolTip(t("set6.scan"))
+            scan.setFixedWidth(40)
+            h.addWidget(cb, 1)
+            h.addWidget(scan)
+            self._fill_ports(cb, val)
+            scan.clicked.connect(lambda: self._fill_ports(cb, self._core.cfg.cat_port))
+            cb.currentTextChanged.connect(lambda _txt, ff=f: self._set(ff, self._port_of(cb)))
+            setter = lambda v, c=cb: c.setEditText(str(v))
+        else:                                   # text, upper, locator
+            w = QLineEdit(str(val or ""))
+            w.setPlaceholderText(f.placeholder)
+            if f.kind == "upper":
+                w.textEdited.connect(lambda txt, ff=f: self._set(ff, txt.strip().upper()))
+            elif f.kind == "locator":
+                w.editingFinished.connect(lambda ww=w, ff=f: self._locator(ww.text()))
+            else:
+                w.textEdited.connect(lambda txt, ff=f: self._set(ff, txt.strip()))
+            setter = lambda v, ww=w: ww.setText(str(v or ""))
+        w.setToolTip(tip)
+        row = QHBoxLayout()
+        lbl = label(_clean(L(f.label)), S.ui_font(13), S.TEXT_2)
+        lbl.setMinimumWidth(170)
+        lbl.setWordWrap(True)
+        row.addWidget(lbl, 1)
+        row.addWidget(w, 1)
+        lay.addLayout(row)
+        self.editors[f.attr] = (w, setter)
+
+    # ── waarden ───────────────────────────────────────────────────────────────
+    def _set(self, f: SS.Field, value):
+        cfg = self._core.cfg
+        if getattr(cfg, f.attr) == value:
+            return
+        setattr(cfg, f.attr, value)
+        for extra in f.also_set:
+            setattr(cfg, extra, value)
+        if f.attr in ("qth_lat", "qth_lon"):
+            from modules.settings_dialog import latlon_to_locator
+            cfg.qth_locator = latlon_to_locator(cfg.qth_lat, cfg.qth_lon)
+            self._refresh_editor("qth_locator")
+        if f.attr == "map_follow_theme":
+            self._core.set_map_style(cfg.map_style, follow_theme=bool(value))
+        if f.attr == "theme" and getattr(cfg, "map_follow_theme", False):
+            self._core.set_map_style(cfg.map_style)
+        self._sync_enabled()
+        self._apply_timer.start()
+
+    def _apply_now(self):
+        self._core.apply_settings(self._core.cfg)
+        save_config(self._core.cfg)
+
+    def _refresh_editor(self, attr: str):
+        ed = self.editors.get(attr)
+        if ed:
+            w, setter = ed
+            w.blockSignals(True)
+            setter(getattr(self._core.cfg, attr))
+            w.blockSignals(False)
+
+    def _sync_enabled(self):
+        cfg = self._core.cfg
+        for f in SS.all_fields(self.tabs):
+            if not f.enabled_if or f.attr not in self.editors:
+                continue
+            v = getattr(cfg, f.enabled_if, False)
+            on = (f.enabled_if_text in str(v)) if f.enabled_if_text else bool(v)
+            self.editors[f.attr][0].setEnabled(on)
+
+    def _locator(self, text: str):
+        from modules.settings_dialog import locator_to_latlon
+        cfg = self._core.cfg
+        res = locator_to_latlon(text)
+        cfg.qth_locator = text.strip().upper()
+        if res:
+            cfg.qth_lat, cfg.qth_lon = res
+            for a in ("qth_lat", "qth_lon"):
+                self._refresh_editor(a)
+        self._apply_timer.start()
+
+    def _reset_tab(self):
+        if QMessageBox.question(self, t("set6.default_tab"), t("set6.reset_q")) != QMessageBox.StandardButton.Yes:
+            return
+        tab = next(tb for tb in self.tabs if tb.key == self.current)
+        d = AppConfig()
+        for sec in tab.sections:
+            for f in sec.fields:
+                setattr(self._core.cfg, f.attr, getattr(d, f.attr))
+                for extra in f.also_set:
+                    setattr(self._core.cfg, extra, getattr(d, extra))
+        self.show_tab(self.current)
+        self._apply_timer.start()
+
+    # ── seriële poorten ───────────────────────────────────────────────────────
+    @staticmethod
+    def _fill_ports(cb: QComboBox, current: str):
+        from modules.settings_dialog import _list_serial_ports
+        cb.blockSignals(True)
+        cb.clear()
+        for port, desc in _list_serial_ports():
+            cb.addItem(f"{port}  —  {desc}" if desc else port, port)
+        i = cb.findData(current)
+        if i >= 0:
+            cb.setCurrentIndex(i)
+        else:
+            cb.setEditText(current or "")
+        cb.blockSignals(False)
+
+    @staticmethod
+    def _port_of(cb: QComboBox) -> str:
+        i = cb.currentIndex()
+        if i >= 0 and cb.itemText(i) == cb.currentText():
+            return str(cb.itemData(i) or cb.currentText()).strip()
+        return cb.currentText().split("—")[0].strip()
+
+    # ══ eigen onderdelen per sectie ════════════════════════════════════════════
+    def _buttons(self, lay, *buttons) -> QHBoxLayout:
+        row = QHBoxLayout()
+        for b in buttons:
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        return row
+
+    def _extra_map_styles(self, lay):
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        self._style_btns = {}
+        for i, st in enumerate(MS.STYLES):
+            b = QToolButton()
+            b.setCheckable(True)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            b.setText(t(f"map.{st}") + ("" if MS.is_available(st) else "  ⬇"))
+            pm = QPixmap.fromImage(MS.preview(st))
+            if not pm.isNull():
+                b.setIcon(QIcon(pm.scaled(176, 88, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                          Qt.TransformationMode.SmoothTransformation)))
+                b.setIconSize(QSize(176, 88))
+            b.setMinimumSize(190, 120)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(f"QToolButton {{ background: rgba(255,255,255,0.03); color: {S.TEXT};"
+                            f" border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 6px; }}"
+                            f"QToolButton:checked {{ border: 2px solid {S.ACCENT}; background: rgba(255,154,31,0.08); }}"
+                            f"QToolButton:disabled {{ color: rgba(255,255,255,0.3); }}")
+            b.setChecked(st == getattr(self._core.cfg, "map_style", "classic"))
+            b.clicked.connect(lambda _=False, s=st: self._pick_style(s))
+            grid.addWidget(b, i // 4, i % 4)
+            self._style_btns[st] = b
+        lay.addLayout(grid)
+        note = label(t("set6.style_note"), S.ui_font(12), S.MUTED)
+        note.setWordWrap(True)
+        lay.addWidget(note)
+        self._sync_styles()
+
+    def _pick_style(self, st: str):
+        self._core.set_map_style(st)
+        self._sync_styles()
+
+    def _sync_styles(self):
+        cfg = self._core.cfg
+        follow = bool(getattr(cfg, "map_follow_theme", False))
+        for st, b in getattr(self, "_style_btns", {}).items():
+            b.setChecked(st == cfg.map_style)
+            b.setEnabled(not follow)
+
+    def _extra_lightning_status(self, lay):
+        on = bool(getattr(self._core.cfg, "show_lightning", False))
+        lay.addWidget(label("● " + (t("set6.lightn_on") if on else t("set6.lightn_off")),
+                            S.ui_font(12), S.GREEN if on else S.MUTED))
+
+    def _preview(self, pitch_attr, dur_attr):
+        from modules.sound import play_beep
+        c = self._core.cfg
+        threading.Thread(target=play_beep, args=(int(getattr(c, pitch_attr)), int(getattr(c, dur_attr))),
+                         daemon=True).start()
+
+    def _extra_preview_alert(self, lay):
+        b = QPushButton("▶  " + t("set6.preview"))
+        b.clicked.connect(lambda: self._preview("lightning_alert_pitch", "lightning_alert_duration"))
+        self._buttons(lay, b)
+
+    def _extra_preview_warn(self, lay):
+        b = QPushButton("▶  " + t("set6.preview"))
+        b.clicked.connect(lambda: self._preview("lightning_beep_pitch", "lightning_beep_duration"))
+        self._buttons(lay, b)
+
+    def _extra_cat_actions(self, lay):
+        term = QPushButton(t("set6.terminal"))
+        term.clicked.connect(self._open_terminal)
+        test = QPushButton(t("set6.test"))
+        test.setObjectName("primary")
+        self.cat_status = label("", S.ui_font(12), S.MUTED)
+        self.cat_status.setWordWrap(True)
+        test.clicked.connect(self._test_cat)
+        self._buttons(lay, test, term)
+        lay.addWidget(self.cat_status)
+
+    def _open_terminal(self):
+        from modules.cat_monitor import CatMonitorWindow
+        if self._cat_mon is None or not self._cat_mon.isVisible():
+            self._cat_mon = CatMonitorWindow(self._core.cat._cat if self._core.cat else None)
+        self._cat_mon.show()
+        self._cat_mon.raise_()
+
+    def _test_cat(self):
+        """Zelfde test als v5: poort openen en de radio om zijn ID vragen."""
+        from copy import copy
+        from modules.cat_interface import CatInterface, get_instance
+        from modules.settings_dialog import _RADIO_ID_MAP, _friendly_serial_error
+        existing = get_instance()
+        if existing and existing.connected:
+            existing.disconnect()
+        cat = CatInterface(copy(self._core.cfg))
+        ok, err = cat.connect()
+        if not ok:
+            self.cat_status.setText("✘  " + _friendly_serial_error(err))
+            self.cat_status.setStyleSheet(f"color: {S.RED}; background: transparent;")
+        else:
+            id_ok, resp = cat.identify()
+            cat.disconnect()
+            if id_ok:
+                self.cat_status.setText(tr("cat.status.ok", rig=_RADIO_ID_MAP.get(resp, resp)))
+                self.cat_status.setStyleSheet(f"color: {S.GREEN}; background: transparent;")
+            else:
+                self.cat_status.setText(tr("cat.status.open"))
+                self.cat_status.setStyleSheet(f"color: {S.AMBER}; background: transparent;")
+        if self._core.cat is not None:
+            self._core.cat.apply_config(self._core.cfg)      # weer verbinden zoals ingesteld
+
+    def _extra_cat_presets(self, lay):
+        lay.addWidget(label(t("set6.presets"), S.ui_font(12), S.MUTED))
+        row = []
+        for name, rtype, baud, bits, par, stop in [
+            ("FT-950", "Yaesu (FT-950/2000/DX/3000/5000)", 38400, 8, "Geen", "2"),
+            ("FT-817", "Yaesu (FT-817/857/897)", 9600, 8, "Geen", "2"),
+            ("TS-590", "Kenwood / Elecraft", 9600, 8, "Geen", "1"),
+            ("K3/KX3", "Kenwood / Elecraft", 38400, 8, "Geen", "1"),
+        ]:
+            b = QPushButton(name)
+            b.setToolTip(f"{rtype} · {baud} baud {bits}N{stop}")
+            b.clicked.connect(lambda _=False, v=(rtype, baud, bits, par, stop): self._preset(*v))
+            row.append(b)
+        self._buttons(lay, *row)
+
+    def _preset(self, rtype, baud, bits, par, stop):
+        c = self._core.cfg
+        c.cat_radio_type, c.cat_baud, c.cat_databits, c.cat_parity, c.cat_stopbits = rtype, baud, bits, par, stop
+        for a in ("cat_radio_type", "cat_baud", "cat_databits", "cat_parity", "cat_stopbits"):
+            self._refresh_editor(a)
+        self._sync_enabled()
+        self._apply_timer.start()
+
+    def _extra_resources(self, lay):
+        from modules.resources_tab import ResourceManagerTab
+        w = ResourceManagerTab(self)
+        w.setMinimumHeight(420)
+        lay.addWidget(w)
+
+    def _extra_theme_actions(self, lay):
+        des = QPushButton(t("set6.designer"))
+        des.clicked.connect(self._designer)
+        rst = QPushButton(t("set6.restart"))
+        rst.clicked.connect(lambda: self._window.restart_app() if hasattr(self._window, "restart_app") else None)
+        self._buttons(lay, des, rst)
+        n = label(t("set6.theme_note"), S.ui_font(12), S.MUTED)
+        n.setWordWrap(True)
+        lay.addWidget(n)
+
+    def _designer(self):
+        from modules import theme_engine as te
+        from modules.theme_designer import ThemeDesignerDialog
+        c = self._core.cfg
+        start = c.custom_theme if c.theme == "custom" and c.custom_theme else te.palette_for(c.theme, c.custom_theme)
+        dlg = ThemeDesignerDialog(start, self)
+        if dlg.exec():
+            c.custom_theme = dlg.palette()
+            c.theme = "custom"
+            self._refresh_editor("theme")
+            self._apply_timer.start()
+
+    # ── profielen ─────────────────────────────────────────────────────────────
+    def _extra_profiles(self, lay):
+        from modules.profiel_manager import ProfileManager
+        new = QHBoxLayout()
+        self.prof_name = QLineEdit()
+        self.prof_name.setPlaceholderText(t("set6.prof_new"))
+        save = QPushButton(t("set6.prof_save"))
+        save.setObjectName("primary")
+        save.clicked.connect(self._save_profile)
+        new.addWidget(self.prof_name, 1)
+        new.addWidget(save)
+        lay.addLayout(new)
+        names = ProfileManager.list_named_profiles()
+        if not names:
+            lay.addWidget(label(t("set6.prof_none"), S.ui_font(12), S.MUTED))
+        for name in names:
+            row = QHBoxLayout()
+            row.addWidget(label(name, S.ui_font(14), S.TEXT), 1)
+            for txt, fn, obj in ((t("set6.prof_load"), self._load_profile, "primary"),
+                                 (t("set6.prof_over"), self._overwrite_profile, ""),
+                                 (t("set6.prof_del"), self._delete_profile, "danger")):
+                b = QPushButton(txt)
+                if obj:
+                    b.setObjectName(obj)
+                b.clicked.connect(lambda _=False, n=name, f=fn: f(n))
+                row.addWidget(b)
+            lay.addLayout(row)
+        d = QPushButton(t("set6.prof_default"))
+        d.clicked.connect(lambda: (ProfileManager.set_default_profile(*self._snapshot()),
+                                   self._say(t("set6.prof_saved", name="default"))))
+        r = QPushButton(t("set6.prof_reset"))
+        r.clicked.connect(self._reset_default)
+        self._buttons(lay, d, r)
+
+    def _snapshot(self):
+        layout = self._window.current_layout_dict() if hasattr(self._window, "current_layout_dict") else {}
+        return asdict(self._core.cfg), layout
+
+    def _apply_profile(self, config: dict, layout: dict):
+        c = self._core.cfg
+        for k, v in (config or {}).items():
+            if hasattr(c, k) and k not in ("layouts", "dialog_geometries"):
+                setattr(c, k, v)
+        self._core.apply_settings(c)
+        save_config(c)
+        if layout and hasattr(self._window, "apply_layout_dict"):
+            self._window.apply_layout_dict(layout)
+        self.show_tab(self.current)
+
+    def _save_profile(self):
+        from modules.profiel_manager import ProfileManager
+        name = self.prof_name.text().strip()
+        if not name:
+            return
+        ProfileManager.save_profile(name, *self._snapshot())
+        self._say(t("set6.prof_saved", name=name))
+        self.show_tab(self.current)
+
+    def _load_profile(self, name: str):
+        from modules.profiel_manager import ProfileManager
+        p = ProfileManager.get_profile(name)
+        if p:
+            self._apply_profile(p.config, p.layout)
+            self._say(t("set6.prof_loaded", name=name))
+
+    def _overwrite_profile(self, name: str):
+        from modules.profiel_manager import ProfileManager
+        ProfileManager.update_profile(name, *self._snapshot())
+        self._say(t("set6.prof_saved", name=name))
+
+    def _delete_profile(self, name: str):
+        from modules.profiel_manager import ProfileManager
+        if QMessageBox.question(self, t("set6.prof_del"), tr("prof.delete_q", name=name)) \
+                == QMessageBox.StandardButton.Yes:
+            ProfileManager.delete_profile(name)
+            self.show_tab(self.current)
+
+    def _reset_default(self):
+        from modules.profiel_manager import ProfileManager
+        res = ProfileManager.reset_to_default()
+        if res:
+            self._apply_profile(*res)
+
+    def _say(self, text: str):
+        self.status.setText(text)
+        QTimer.singleShot(3000, self, lambda: self.status.setText(t("set6.live")))
+
+    # ── over ──────────────────────────────────────────────────────────────────
+    def _extra_version(self, lay):
+        from modules.version import VERSION_LABEL
+        lay.addWidget(label(f"HAMIOS {VERSION_LABEL}", S.display_font(18), S.TEXT))
+        lay.addWidget(label(tr("set.about.dev_line"), S.ui_font(12), S.MUTED))
+        self.upd = label(t("set6.update_unknown"), S.ui_font(13), S.TEXT_2)
+        lay.addWidget(self.upd)
+        b = QPushButton(t("set6.check_update"))
+        b.clicked.connect(self._check_update)
+        self._buttons(lay, b)
+
+    def _check_update(self):
+        from modules import version as V
+        self.upd.setText("…")
+
+        def run():
+            pub = V.fetch_published_version()
+            new = V.newer_version(pub) if pub else ""
+            QTimer.singleShot(0, self, lambda: self.upd.setText(
+                t("set6.update_new", v=new) if new else (t("set6.up_to_date") if pub else t("set6.update_unknown"))))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _extra_deps(self, lay):
+        from modules.settings_dialog import _check_dep
+        for pkg in ("PySide6", "numpy", "pyserial", "websocket-client", "timezonefinder"):
+            ok = _check_dep(pkg) if pkg != "numpy" else _has("numpy")
+            lay.addWidget(label(("✔  " if ok else "✕  ") + pkg, S.mono_font(12), S.GREEN if ok else S.RED))
+
+    def _extra_files(self, lay):
+        from modules.startup import file_status
+        for info in file_status():
+            ok = info["exists"]
+            txt = f"{'✔' if ok else '✕'}  {info['name']}" + (f"  ·  {info['size_kb']} KB" if ok else "")
+            lb = label(txt, S.mono_font(11), S.TEXT_2 if ok else S.RED)
+            lb.setToolTip(info["path"])
+            lay.addWidget(lb)
+
+
+def _has(mod: str) -> bool:
+    try:
+        __import__(mod)
+        return True
+    except ImportError:
+        return False

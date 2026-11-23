@@ -151,6 +151,23 @@ def render_style(style: str, base: QImage, out_w: int, out_h: int) -> QImage:
                       Qt.TransformationMode.SmoothTransformation)
 
 
+def preview(style: str, w: int = 176, h: int = 88) -> QImage:
+    """Klein voorbeeldplaatje van een stijl (voor de instellingen), direct uit
+    de wereldkaart of de gedownloade kaart; leeg als er niets is."""
+    src = os.path.join(APP_DIR, "worldmap_eq.jpg")
+    if style in DOWNLOADS:
+        if not os.path.exists(download_path(style)):
+            return QImage()
+        if style == "night":
+            return QImage(download_path("night")).scaled(
+                w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    if not os.path.exists(src):
+        return QImage()
+    base = QImage(src)
+    return render_style(style, base, w, h) if style != "satellite" else base.scaled(
+        w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+
+
 class StyleRenderThread(QThread):
     done = Signal(str, QImage)
 

@@ -83,9 +83,9 @@ class HudWindow(QMainWindow):
         self._antenna_proc = None
         if core is not None:
             from .alerts_popup import AlertsPopup
-            from .settings_sheet import SettingsSheet
-            self.settings = SettingsSheet(core, self, root)
-            self.settings.closed.connect(self._layout)
+            from .settings_page import SettingsScreen
+            self.settings = SettingsScreen(core, self, root)
+            self.settings.closed.connect(self._settings_closed)
             self.alerts_popup = AlertsPopup(core, root)
             core.language_changed.connect(self._on_language)
             core.advice_updated.connect(self._on_advice)
@@ -190,8 +190,22 @@ class HudWindow(QMainWindow):
         if self.settings is not None:
             if self.alerts_popup is not None:
                 self.alerts_popup.hide()
+            # achter Instellingen: de vervaagde kaart, niet het huidige scherm
+            if self.map is not None and self.map.isVisible():
+                self.backdrop.set_source(self.map.grab())
+            self.stack.hide()
+            if self.map is not None:
+                self.map.hide()
+            self.backdrop.show()
+            self.backdrop.set_mode("blur")
+            self.dock.hide()
             self.settings.open_sheet()
             self._layout()
+
+    def _settings_closed(self):
+        self.stack.show()
+        self.dock.show()
+        self.show_view(self.current or "map")
 
     def open_help(self):
         from modules.help_dialog import HelpDialog
