@@ -175,6 +175,7 @@ class HudWindow(QMainWindow):
             core.advice_updated.connect(self._on_advice)
             on(self, core.alerts.changed, lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
+            core.update_available.connect(self.topbar.set_update)
             self._on_map_style(core.map.style)
             core.qth_changed.connect(self.topbar.set_qth)
             self.topbar.set_qth(core.cfg.qth_lat, core.cfg.qth_lon)

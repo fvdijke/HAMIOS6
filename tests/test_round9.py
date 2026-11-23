@@ -112,6 +112,27 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(self.cfg.sat_path, [])
         self.win.dock.select("map")
 
+    def test_update_button_and_alert(self):
+        import tempfile, time
+        from unittest import mock
+        f = os.path.join(tempfile.mkdtemp(), "version.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write('{"version": "99.0.0"}')
+        tb = self.win.topbar
+        self.assertTrue(tb.update_btn.isHidden())
+        with mock.patch.dict(os.environ, {"HAMIOS_UPDATE_URL": f, "HAMIOS_UPDATE_CHECK": "1"}):
+            self.core.check_update()
+            end = time.time() + 5
+            while tb.update_btn.isHidden() and time.time() < end:
+                self.app.processEvents()
+                time.sleep(0.02)
+        self.assertFalse(tb.update_btn.isHidden())
+        self.assertIn("99.0.0", tb.update_btn.text())
+        self.assertTrue(any("99.0.0" in a.text for a in self.core.alerts.items))
+        n = len(self.core.alerts.items)
+        self.core._on_update_found("99.0.0")                   # zelfde versie: geen tweede melding
+        self.assertEqual(len(self.core.alerts.items), n)
+
     def test_band_list_shows_all_bands(self):
         from modules.propagation import BANDS
         b = self.win.views["map"].layers.band

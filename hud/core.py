@@ -86,6 +86,8 @@ class Core(QObject):
     advice_updated      = Signal(object)     # advisor.Advice
     propagation_updated = Signal()
     qth_changed         = Signal(float, float)
+    update_available    = Signal(str)        # nieuwere HAMIOS-versie op hamios.space
+    _update_found       = Signal(str)
     map_style_changed   = Signal(str)
     spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
     sats_changed        = Signal()           # selectie/TLE van satellieten gewijzigd
@@ -93,6 +95,8 @@ class Core(QObject):
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
+        self._update_found.connect(self._on_update_found)
+        self._update_seen = ""
         self.cfg = cfg
         self.cat = cat
         self.solar: dict = {}
@@ -167,6 +171,10 @@ class Core(QObject):
         self._propmap_timer.start(10 * 60_000)
         self.apply_config()
         QTimer.singleShot(6000, self, self._check_tle_age)
+        QTimer.singleShot(8000, self, self.check_update)            # na het opstarten
+        self._update_timer = QTimer(self)
+        self._update_timer.timeout.connect(self.check_update)
+        self._update_timer.start(6 * 3600_000)                       # en elke 6 uur
         if hasattr(self.map, "download_missing_maps"):
             # v5 geeft de threads terug zonder ze te starten (de v5-splash deed dat);
             # zonder start() kwam de scherpe kaart (3840 px) er nooit
@@ -516,6 +524,26 @@ class Core(QObject):
         if getattr(self.cfg, "sat_zone_ping", True):
             from modules.sound import play_sat_enter
             threading.Thread(target=play_sat_enter, daemon=True).start()
+
+    def check_update(self):
+        """Nieuwere versie op hamios.space? → update_available + één melding (bel)."""
+        from modules import version as V
+        if not V.update_check_enabled():
+            return
+
+        def run():
+            pub = V.fetch_published_version()
+            new = V.newer_version(pub) if pub else ""
+            if new:
+                self._update_found.emit(new)
+        threading.Thread(target=run, daemon=True, name="update-check").start()
+
+    def _on_update_found(self, new: str):
+        self.update_available.emit(new)
+        if new != getattr(self, "_update_seen", ""):
+            self._update_seen = new
+            from .strings import t
+            self.alerts.add("⬆", t("update.alert", v=new), "#3ddc84", t("update.source"))
 
     def set_sat_hours(self, back_h: int, fwd_h: int):
         """Lengte van de satellietbaan: uren terug (verleden) en vooruit (toekomst)."""

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QLabel
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QLabel, QPushButton
 
 from . import style as S
 from .glass import GlassPanel, IconButton, IconMark, icon, label
@@ -46,6 +46,16 @@ class TopBar(GlassPanel):
 
         lay.addWidget(IconMark("bolt", 18, S.ACCENT))
         lay.addWidget(label("HAMIOS 6", S.display_font(17), S.TEXT))
+        self.update_btn = QPushButton("")              # verschijnt alleen bij een nieuwere versie
+        self.update_btn.setFont(S.ui_font(12, QFont.Weight.DemiBold))
+        self.update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_btn.setStyleSheet(
+            f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.GREEN}; border: none;"
+            f" border-radius: 10px; padding: 3px 10px; }}"
+            f"QPushButton:hover {{ background: #5ef0a0; }}")
+        self.update_btn.clicked.connect(self._open_update)
+        self.update_btn.hide()
+        lay.addWidget(self.update_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.chip = _Chip("—", S.MUTED, "rgba(255,255,255,0.06)")
         lay.addWidget(self.chip, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -103,6 +113,18 @@ class TopBar(GlassPanel):
         fg, bg = colors.get(level, colors["none"])
         self.chip.setText(text)
         self.chip.set_colors(fg, bg)
+
+    def set_update(self, version: str):
+        """Groene knop 'Update x.y.z' naast de naam; klik = downloadpagina."""
+        self.update_btn.setText(t("update.button", v=version))
+        self.update_btn.setToolTip(t("update.tip", v=version))
+        self.update_btn.setVisible(bool(version))
+
+    def _open_update(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from modules.version import RELEASES_URL
+        QDesktopServices.openUrl(QUrl(RELEASES_URL))
 
     def set_summary(self, text: str):
         self.summary.setText(text)

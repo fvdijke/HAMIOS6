@@ -46,8 +46,9 @@ changed. Window layouts and v5 profiles are not copied — they belong to the v5
 they really happen: settings and world map, DXCC database, NOAA space weather, ionosondes, DX cluster
 and WSPR, radio (CAT) and satellites. The start screen closes by itself when everything is in, or
 after 20 seconds; a click or Enter skips it. Turn it off with <i>Show at start-up</i>.</p>
-<p>HAMIOS 6 checks for a newer version at start-up; a green label means an update is available.
-<i>Settings → About</i> has a <i>Check for updates</i> button.</p>
+<p>HAMIOS 6 checks for a newer version at start-up and every 6 hours. When one is available, a green
+<i>Update</i> button appears next to the name at the top (click it to download) and a notice is added
+under the bell. <i>Settings → About</i> has a <i>Check for updates</i> button.</p>
 """),
     ("🖥 The six views", "Map", """
 <h3>Map</h3>
@@ -185,8 +186,9 @@ v5-tegels.</p>
 ze echt gebeuren: instellingen en wereldkaart, DXCC-database, NOAA-ruimteweer, ionosondes, DX-cluster
 en WSPR, radio (CAT) en satellieten. Het opstartscherm sluit vanzelf als alles binnen is, of na 20
 seconden; een klik of Enter slaat het over. Zet het uit met <i>Tonen bij het opstarten</i>.</p>
-<p>HAMIOS 6 zoekt bij het opstarten naar een nieuwere versie; een groen label betekent dat er een
-update is. <i>Instellingen → Over</i> heeft een knop <i>Zoeken naar updates</i>.</p>
+<p>HAMIOS 6 zoekt bij het opstarten en daarna elke 6 uur naar een nieuwere versie. Is die er, dan
+verschijnt bovenin naast de naam een groene knop <i>Update</i> (klik = downloaden) en staat er een
+melding onder het belletje. <i>Instellingen → Over</i> heeft een knop <i>Zoeken naar updates</i>.</p>
 """),
     ("🖥 De zes schermen", "Kaart", """
 <h3>Kaart</h3>
