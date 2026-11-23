@@ -80,3 +80,11 @@ def display_font(px: int = 18, weight: QFont.Weight = QFont.Weight.Bold) -> QFon
     f.setPixelSize(px)
     f.setWeight(weight)
     return f
+
+
+def apply_app_font(app) -> None:
+    """Standaardlettertype van de hele app = HUD-lettertype (9,5 pt). v5-onderdelen
+    zonder eigen lettertype krijgen zo dezelfde letter als de HUD."""
+    f = QFont(_pick("ui", _UI))
+    f.setPointSizeF(9.5)
+    app.setFont(f)

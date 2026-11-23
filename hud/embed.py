@@ -65,7 +65,8 @@ def as_widget(w: QWidget) -> QWidget:
             if b.text().strip().lower() in _CLOSE_TEXTS:
                 b.hide()
     w.setStyleSheet(EMBED_QSS)
-    return w
+    from .hudify import keep_hud
+    return keep_hud(w)
 
 
 def no_hscroll(w: QWidget):

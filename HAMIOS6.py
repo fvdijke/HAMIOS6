@@ -51,6 +51,8 @@ def offer_v5_import(cfg, parent=None) -> int:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("HAMIOS 6")
+    from hud.style import apply_app_font
+    apply_app_font(app)
     ico = os.path.join(APP_DIR, "hamios.ico")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))

@@ -585,7 +585,8 @@ class SettingsScreen(GlassPanel):
 
     def _extra_resources(self, lay):
         from modules.resources_tab import ResourceManagerTab
-        w = ResourceManagerTab(self)
+        from .hudify import keep_hud
+        w = keep_hud(ResourceManagerTab(self))
         w.setMinimumHeight(420)
         lay.addWidget(w)
 

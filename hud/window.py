@@ -43,6 +43,8 @@ class HudWindow(QMainWindow):
 
     def __init__(self, cfg, cat: CatController | None = None, core=None, parent=None):
         super().__init__(parent)
+        from PySide6.QtWidgets import QApplication
+        S.apply_app_font(QApplication.instance())
         self.cfg = cfg
         self.core = core
         self.setWindowTitle(f"HAMIOS {VERSION_LABEL}")

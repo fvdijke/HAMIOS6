@@ -424,7 +424,8 @@ class SidePanel(GlassPanel):
             group.addButton(b)
             bar.addWidget(b)
             self.tab_buttons[key] = b
-            self.stack.addWidget(self._make(key))
+            from .hudify import keep_hud
+            self.stack.addWidget(keep_hud(self._make(key)))
         v.addLayout(bar)
         v.addWidget(self.stack, 1)
         self.select(getattr(core.cfg, "hud_side_tab", "spots"))
