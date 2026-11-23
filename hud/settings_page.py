@@ -95,6 +95,7 @@ class _Card(QFrame):
 
 class SettingsScreen(GlassPanel):
     closed = Signal()
+    resized = Signal()                 # andere inhoud → venster past de hoogte aan
 
     def __init__(self, core, window, parent=None):
         super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 30))
@@ -117,6 +118,7 @@ class SettingsScreen(GlassPanel):
 
         # ── zijbalk ──────────────────────────────────────────────────────────
         nav = QWidget()
+        self._nav = nav
         nav.setFixedWidth(250)
         nav.setObjectName("nav")
         nav.setStyleSheet("QWidget#nav { border-right: 1px solid rgba(255,255,255,0.07); }")
@@ -162,11 +164,17 @@ class SettingsScreen(GlassPanel):
         self.h_title = label("", S.display_font(22), S.TEXT)
         head.addWidget(self.h_title)
         head.addStretch(1)
-        self.status = label(t("set6.live"), S.ui_font(12), S.GREEN)
+        self.status = label("", S.ui_font(12), S.GREEN)
         head.addWidget(self.status)
-        close = IconButton(icon("close"), t("set6.close"), size=36)
-        close.clicked.connect(self.close_sheet)
-        head.addWidget(close)
+        head.addSpacing(8)
+        self.close_btn = QPushButton(t("set6.close"))
+        self.close_btn.setToolTip(t("set6.close_tip"))
+        self.close_btn.clicked.connect(lambda: self.close_sheet(save=False))
+        head.addWidget(self.close_btn)
+        self.save_btn = QPushButton(t("set6.save_close"))
+        self.save_btn.setObjectName("primary")
+        self.save_btn.clicked.connect(lambda: self.close_sheet(save=True))
+        head.addWidget(self.save_btn)
         right.addLayout(head)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -190,19 +198,53 @@ class SettingsScreen(GlassPanel):
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
+        import copy
+        from dataclasses import asdict
+        self._snapshot = copy.deepcopy(asdict(self._core.cfg))     # voor Sluiten zonder opslaan
         self.show_tab(tab or self.current)
         self.show()
         self.raise_()
+        self.setFocus()
 
-    def close_sheet(self):
+    def close_sheet(self, save: bool = False):
+        """Opslaan en sluiten, of sluiten en alles terugzetten zoals het bij openen was."""
         if self.isHidden():
             return
         if self._apply_timer.isActive():
             self._apply_timer.stop()
             self._apply_now()
-        save_config(self._core.cfg)
+        cfg = self._core.cfg
+        snap = getattr(self, "_snapshot", None)
+        if not save and snap is not None:
+            changed = False
+            mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme"}
+            for k, v in snap.items():
+                if k in mine and getattr(cfg, k, None) != v:      # alleen wat dit scherm instelt
+                    setattr(cfg, k, v)
+                    changed = True
+            if changed:
+                self._core.apply_settings(cfg)
+        save_config(cfg)            # bij Sluiten: de oude waarden (ook na een tussentijds opgeslagen profiel)
+        self._snapshot = None
         self.hide()
         self.closed.emit()
+
+    def keyPressEvent(self, ev):
+        if ev.key() == Qt.Key.Key_Escape:
+            self.close_sheet(save=False)
+            return
+        super().keyPressEvent(ev)
+
+    def preferred_height(self, width: int) -> int:
+        """Zo hoog als het huidige tabblad nodig heeft (navigatie minstens helemaal zichtbaar)."""
+        page = self.scroll.widget()
+        ph = 0
+        if page is not None:
+            inner = max(300, width - 250 - 26 - 18 - 12)
+            lay = page.layout()
+            ph = lay.totalHeightForWidth(inner) if lay.hasHeightForWidth() else page.sizeHint().height()
+        content = 16 + 44 + 10 + ph + 10 + 40 + 14
+        return max(self._nav.sizeHint().height(), content) + 6
 
     # ── tabbladen ─────────────────────────────────────────────────────────────
     def show_tab(self, key: str):
@@ -273,6 +315,7 @@ class SettingsScreen(GlassPanel):
         page.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.scroll.setWidget(page)
         self._sync_enabled()
+        QTimer.singleShot(0, self, self.resized.emit)
 
     def _add_field(self, lay: QVBoxLayout, f: SS.Field):
         cfg = self._core.cfg
@@ -357,8 +400,10 @@ class SettingsScreen(GlassPanel):
         lbl = label(_clean(L(f.label)), S.ui_font(13), S.TEXT_2)
         lbl.setMinimumWidth(170)
         lbl.setWordWrap(True)
+        row.setSpacing(12)
         row.addWidget(lbl, 1)
-        row.addWidget(w, 1)
+        w.setFixedWidth(S.FIELD_MAX_W)               # compact en gelijk: veld direct naast het label
+        row.addWidget(w, 0)
         lay.addLayout(row)
         self.editors[f.attr] = (w, setter)
 
@@ -382,8 +427,8 @@ class SettingsScreen(GlassPanel):
         self._apply_timer.start()
 
     def _apply_now(self):
+        """Direct tonen (voorbeeld); opslaan gebeurt pas bij Opslaan en sluiten."""
         self._core.apply_settings(self._core.cfg)
-        save_config(self._core.cfg)
 
     def _refresh_editor(self, attr: str):
         ed = self.editors.get(attr)
@@ -705,7 +750,7 @@ class SettingsScreen(GlassPanel):
 
     def _say(self, text: str):
         self.status.setText(text)
-        QTimer.singleShot(3000, self, lambda: self.status.setText(t("set6.live")))
+        QTimer.singleShot(3000, self, lambda: self.status.setText(""))
 
     # ── over ──────────────────────────────────────────────────────────────────
     def _extra_version(self, lay):

@@ -80,6 +80,9 @@ class AppConfig:
     hud_view:           str   = "map"       # laatst gekozen scherm
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
+    listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
+    listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
+    band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)
 
     # ── DX spots status ───────────────────────────────────────────────────────
     dx_own_continent:  bool  = False

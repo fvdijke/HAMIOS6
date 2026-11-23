@@ -25,6 +25,7 @@ from .strings import t
 class ListenPage(QWidget):
     backdrop = "blur"
     TABS = ["eibi", "spy", "digital"]
+    current = ""
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -54,7 +55,8 @@ class ListenPage(QWidget):
             head.addWidget(b)
             self.tab_buttons[key] = b
         head.addStretch(1)
-        head.addWidget(label(t("listen.hint"), S.ui_font(12), S.MUTED))
+        self.hint = label(t("listen.hint"), S.ui_font(12), S.MUTED)
+        head.addWidget(self.hint)
         v.addLayout(head)
         self.stack = QStackedWidget()
         self._built: dict[str, QWidget] = {}
@@ -63,10 +65,11 @@ class ListenPage(QWidget):
 
     def _make(self, key: str) -> QWidget:
         """Lijsten pas bouwen als je het tabblad opent (EiBi laadt een groot bestand)."""
-        if key == "eibi":
-            from modules.eibi_dialog import EibiDialog
-            w = EibiDialog(self)
-        elif key == "spy":
+        if key == "eibi":                         # eigen HUD-scherm (mock-up), met paneel rechts
+            from .eibi_view import EibiView
+            self.eibi = EibiView(self._core, side_parent=self)
+            return self.eibi
+        if key == "spy":
             from modules.spy_dialog import SpyStationsDialog
             w = SpyStationsDialog(self)
         else:
@@ -85,7 +88,22 @@ class ListenPage(QWidget):
         self.stack.setCurrentWidget(self._built[key])
         for k, b in self.tab_buttons.items():
             b.setChecked(k == key)
+        self.current = key
+        self.hint.setVisible(key != "eibi")
+        self._place()
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        self.panel.setGeometry(self.rect())
+        self._place()
+
+    def _place(self):
+        side = getattr(getattr(self, "eibi", None), "side", None)
+        show = side is not None and getattr(self, "current", "") == "eibi"
+        if side is not None:
+            side.setVisible(show)
+        if show:
+            sw = S.CATBAR_W
+            self.panel.setGeometry(0, 0, self.width() - sw - S.GAP, self.height())
+            side.setGeometry(self.width() - sw, 0, sw, self.height())
+        else:
+            self.panel.setGeometry(self.rect())

@@ -134,7 +134,9 @@ class Core(QObject):
         self.map._psk.reports_updated.connect(self._on_psk)
         self.psk_reports: list = []
         from .bands_model import SpotHistory
-        self.spot_history = SpotHistory()
+        import os as _os
+        from modules._appdir import APP_DIR as _APP
+        self.spot_history = SpotHistory(path=_os.path.join(_APP, "config", "hamios6_spot_activity.json"))
         self.dx_spots: list = []
         self.map._dx_spots.spots_updated.connect(self._on_spots)
 
@@ -176,6 +178,7 @@ class Core(QObject):
         self.wspr.stop()
         self.iono.stop()
         self.verifier.save()
+        self.spot_history.save()
 
     def _every(self, ms: int, fn):
         t = QTimer(self)

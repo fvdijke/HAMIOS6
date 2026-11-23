@@ -97,6 +97,7 @@ class HudWindow(QMainWindow):
             from .overview_popup import OverviewPopup
             self.overview_popup = OverviewPopup(core, root)
             self.overview_popup.closed.connect(lambda: self.dock.overview.setChecked(False))
+            self.overview_popup.resized.connect(self._layout)
             self.dock.overview_toggled.connect(self._toggle_overview)
         else:
             self.dock.overview.hide()
@@ -115,6 +116,7 @@ class HudWindow(QMainWindow):
             from .settings_page import SettingsScreen
             self.settings = SettingsScreen(core, self, root)
             self.settings.closed.connect(self._settings_closed)
+            self.settings.resized.connect(self._layout)
             self.alerts_popup = AlertsPopup(core, root)
             core.language_changed.connect(self._on_language)
             core.advice_updated.connect(self._on_advice)
@@ -347,17 +349,26 @@ class HudWindow(QMainWindow):
         self.stack.setGeometry(QRect(m, top, r.width() - 2 * m, max(100, bottom - top)))
         for sheet in (self.settings, self.help):
             if sheet is not None and not sheet.isHidden():
-                sheet.setGeometry(QRect(m, top, r.width() - 2 * m, r.height() - top - m))
+                sw = r.width() - 2 * m
+                sh = r.height() - top - m
+                if sheet is self.settings:
+                    sw = min(sw, S.SETTINGS_MAX_W)          # compact, gecentreerd
+                    sh = min(sh, sheet.preferred_height(sw))  # zo hoog als de inhoud
+                sheet.setGeometry(QRect((r.width() - sw) // 2, top, sw, sh))
         op = self.overview_popup
         if op is not None and not op.isHidden():
             ow = min(1180, r.width() - 2 * m)
-            oh = max(260, min(560, bottom - top))
+            oh = max(140, min(op.preferred_height(ow), bottom - top))   # zo hoog als de kaartjes
             op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = r.width() - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
             self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
-        for w in (self.stack, self.topbar, self.catbar, self.dock, self.overview_popup,
+        mp = self.views.get("map")
+        layers = getattr(mp, "layers", None)
+        if layers is not None and layers.parentWidget() is not self._root:
+            layers = None                                # nog in de kaartpagina
+        for w in (self.stack, self.topbar, self.catbar, self.dock, self.overview_popup, layers,
                   self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()

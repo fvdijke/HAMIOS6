@@ -63,7 +63,11 @@ class BandRadar(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         c, r_in, r_out, ring = self._geom()
-        pal = [QColor(x) for x in S.OPENNESS]
+        pal = []
+        for col, a in zip(S.LEVEL_COLORS, S.LEVEL_ALPHA):         # zelfde kleuren als 'Banden nu'
+            q = QColor(col)
+            q.setAlpha(a)
+            pal.append(q)
         for bi, band in enumerate(BM.RADAR_BANDS):
             r0, r1 = r_in + bi * ring + 1, r_in + (bi + 1) * ring - 1
             vals = self.grid.get(band, [0] * 24)
@@ -206,10 +210,24 @@ class _PctBar(QWidget):
         p.drawRoundedRect(0, 0, int(self.width() * self.pct / 100), self.height(), 3, 3)
 
 
-_STATUS = {0: ("band.closed", S.RED, "rgba(255,93,93,0.14)"),
-           1: ("band.fair", S.AMBER, "rgba(255,197,66,0.14)"),
-           2: ("band.good", "#8fe8ff", "rgba(63,208,255,0.14)"),
-           3: ("band.excellent", S.GREEN, "rgba(61,220,132,0.14)")}
+def _window_label(minutes: int) -> str:
+    """15 → '15 min', 180 → '3 h', 10080 → '7 d', 129600 → '3 mo', 525600 → '1 yr'."""
+    if minutes < 60:
+        return t("bands.win.min", n=minutes)
+    if minutes < 1440:
+        return t("bands.win.h", n=minutes // 60)
+    d = minutes // 1440
+    if d >= 365:
+        return t("bands.win.yr", n=d // 365)
+    if d >= 90:
+        return t("bands.win.mo", n=d // 30)
+    return t("bands.win.d", n=d)
+
+
+_STATUS = {0: ("band.closed", S.LEVEL_COLORS[0], "rgba(255,93,93,0.14)"),
+           1: ("band.fair", S.LEVEL_COLORS[1], "rgba(255,197,66,0.14)"),
+           2: ("band.good", S.LEVEL_COLORS[2], "rgba(63,208,255,0.14)"),
+           3: ("band.excellent", S.LEVEL_COLORS[3], "rgba(61,220,132,0.14)")}
 _COLS = (54, 98, 0, 52, 112, 118, 100)        # 0 = rekt mee
 
 
@@ -328,7 +346,7 @@ class BandsPage(QWidget):
         for lvl, key in enumerate(("band.closed", "band.fair", "band.good", "band.excellent")):
             sw = QLabel()
             sw.setFixedSize(12, 12)
-            sw.setStyleSheet(f"background: {S.OPENNESS[lvl]}; border-radius: 3px;")
+            sw.setStyleSheet(f"background: {S.LEVEL_COLORS[lvl]}; border-radius: 3px;")
             legend.addWidget(sw)
             legend.addWidget(label(t(key), S.ui_font(12), S.TEXT_2))
             legend.addSpacing(10)
@@ -374,6 +392,9 @@ class BandsPage(QWidget):
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
         for key, cw in zip(("bands.col.band", "bands.col.status", "bands.col.activity",
                             "bands.col.spots", "bands.col.dir", "bands.col.try", "bands.col.model"), _COLS):
+            if key == "bands.col.activity":
+                hdr.addWidget(self._activity_header(f), 1)
+                continue
             lb = label(t(key).upper(), f, S.MUTED)
             if cw:
                 lb.setFixedWidth(cw)
@@ -438,6 +459,39 @@ class BandsPage(QWidget):
         self._cond = ENGINE.conditions(c.qth_lat, c.qth_lon, now, snr)
         self.refresh_rows()
 
+    def _activity_header(self, font) -> QWidget:
+        """'ACTIVITEIT ·' met een keuzelijst voor het venster (15 min … 1 jaar)."""
+        from PySide6.QtWidgets import QComboBox
+        box = QWidget()
+        h = QHBoxLayout(box)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+        h.addWidget(label(t("bands.col.activity_lbl").upper(), font, S.MUTED))
+        cb = QComboBox()
+        cb.setFont(S.ui_font(11, QFont.Weight.DemiBold))
+        cb.setCursor(Qt.CursorShape.PointingHandCursor)
+        cb.setStyleSheet(
+            f"QComboBox {{ color: {S.ACCENT}; background: transparent; border: 1px solid rgba(255,154,31,0.35);"
+            " border-radius: 6px; padding: 1px 6px; }"
+            f"QComboBox QAbstractItemView {{ background: #0d141b; color: {S.TEXT};"
+            " selection-background-color: rgba(255,154,31,0.25); }")
+        cur = int(getattr(self._core.cfg, "band_activity_min", 60) or 60)
+        for m in BM.ACTIVITY_WINDOWS:
+            cb.addItem(_window_label(m), m)
+        cb.setCurrentIndex(max(0, cb.findData(cur)))
+        cb.setToolTip(t("bands.activity_tip"))
+        cb.currentIndexChanged.connect(lambda _i: self._set_activity(cb.currentData()))
+        self.activity_cb = cb
+        h.addWidget(cb)
+        h.addStretch(1)
+        return box
+
+    def _set_activity(self, minutes: int):
+        from modules.config import save_config
+        self._core.cfg.band_activity_min = int(minutes)
+        save_config(self._core.cfg)
+        self.refresh_rows()
+
     def refresh_rows(self):
         if not self._grid:
             return
@@ -446,7 +500,7 @@ class BandsPage(QWidget):
         adv = self._core.advice
         top = adv.recs[0].band if adv and adv.recs else ""
         trends = adv.trends if adv else {}
-        act = self._core.spot_history.activity(now)
+        act = self._core.spot_history.activity(now, int(getattr(self._core.cfg, "band_activity_min", 60) or 60))
         cond = self._cond
         self.radar.set_data(self._grid, now, cond.muf, cond.luf, top)
         for b, row in self.rows.items():

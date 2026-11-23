@@ -33,6 +33,9 @@ FIELD_FILL   = QColor(255, 255, 255, 13)  # zoekveld, knoppen
 FIELD_STROKE = QColor(255, 255, 255, 26)
 
 # Openheid van een band (gesloten → uitstekend), ook voor de band radar
+# Banden: gesloten · matig · goed · uitstekend — zelfde kleuren in de lijst en de radar
+LEVEL_COLORS = [RED, AMBER, "#8fe8ff", GREEN]
+LEVEL_ALPHA  = [95, 200, 200, 215]      # radar: gesloten rustiger, zodat open banden opvallen
 OPENNESS = ["#2b3643", "#1f5a73", "#2fa6c9", "#8fe8ff"]
 
 # ── Maten (px) ────────────────────────────────────────────────────────────────
@@ -43,6 +46,8 @@ RADIUS_SMALL = 10     # knoppen, velden
 TOPBAR_H     = 56
 CATBAR_W     = 364
 DOCK_H       = 72
+SETTINGS_MAX_W = 1240   # instellingen: niet over de hele schermbreedte
+FIELD_MAX_W  = 240      # invoervelden in instellingen
 
 
 # ── Lettertypen ───────────────────────────────────────────────────────────────

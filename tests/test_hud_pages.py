@@ -22,6 +22,7 @@ import hud.map_page
 import hud.window
 from modules.config import AppConfig
 from hud.bands_model import RADAR_BANDS
+from hud import style as S
 from hud.cat_controller import CatController
 from hud.console_model import Workable
 from hud.core import Core
@@ -106,9 +107,33 @@ class HudPagesTests(unittest.TestCase):
             self.assertTrue(pop.isVisible(), key)
             self.assertTrue(dock.overview.isVisible(), key)
         self.assertLessEqual(pop.geometry().bottom(), dock.geometry().top())
+        from hud.overview_popup import HudPropTips
+        self.assertIsInstance(pop.tips, HudPropTips)          # HUD-kaartjes, geen v5-blokken
+        self.assertEqual(HudPropTips.CARD_H, 0)               # zo hoog als de tekst
+        self.assertLessEqual(pop.height(), max(140, pop.preferred_height(pop.width())))
         pop.hide_popup()                                      # kruisje
         self.assertFalse(pop.isVisible())
         self.assertFalse(dock.overview.isChecked())
+
+    def test_path_forecast_square_cells_and_fitting_panel(self):
+        self.win.resize(1600, 1000)
+        self.win.dock.select("map")
+        page = self.win.views["map"]
+        side = page.side
+        side.select("spots")
+        _app.processEvents()
+        page.update_layout()
+        self.assertEqual(side.height(), page.height())        # tabellen: volle hoogte
+        side.select("path")
+        self.core.map.show_path(-33.87, 151.21, "VK2")
+        for _ in range(5):
+            _app.processEvents()
+        page.update_layout()
+        grid = side._path_w._grid
+        cw, ch = grid._geom()
+        self.assertEqual(cw, ch)                              # vierkantjes
+        self.assertLess(side.height(), page.height())         # paneel zo hoog als de inhoud
+        self.assertGreaterEqual(side.height(), grid.height())
 
     def test_mouse_reaches_map_between_panels(self):
         """Hover (landprefixen), klikken en zoomen: de muis moet bij de kaart komen."""
@@ -224,6 +249,53 @@ class HudPagesTests(unittest.TestCase):
         self.assertTrue(k_spin.isEnabled())
         scr.close_sheet()
         self.assertTrue(scr.isHidden())
+
+    def test_settings_close_reverts_save_keeps(self):
+        self.win.open_settings()
+        scr = self.win.settings
+        old = self.cfg.callsign
+        w, _set = scr.editors["callsign"]
+        w.setText("pa9zzz")
+        w.textEdited.emit("pa9zzz")
+        self.assertEqual(self.cfg.callsign, "PA9ZZZ")        # direct zichtbaar (voorbeeld)
+        scr.close_sheet(save=False)                          # Sluiten: terug
+        self.assertEqual(self.cfg.callsign, old)
+        self.win.open_settings()
+        w, _set = scr.editors["callsign"]
+        w.setText("pa9zzz")
+        w.textEdited.emit("pa9zzz")
+        scr.close_sheet(save=True)                           # Opslaan en sluiten: blijft
+        self.assertEqual(self.cfg.callsign, "PA9ZZZ")
+        self.cfg.callsign = old
+
+    def test_settings_height_follows_content(self):
+        self.win.resize(1600, 1000)
+        self.win.open_settings()
+        scr = self.win.settings
+        scr.show_tab("station")
+        for _ in range(3):
+            _app.processEvents()
+        self.win._layout()
+        avail = self.win._root.height() - (S.MARGIN + S.TOPBAR_H + S.MARGIN) - S.MARGIN
+        self.assertLessEqual(scr.height(), avail)
+        self.assertLessEqual(scr.width(), S.SETTINGS_MAX_W)
+        self.assertGreaterEqual(scr.height(), scr._nav.sizeHint().height())
+        scr.close_sheet()
+
+    def test_layers_popup_on_top_of_overview(self):
+        self.win.dock.select("map")
+        page = self.win.views["map"]
+        page.btn_layers.setChecked(True)
+        self.win.dock.overview.setChecked(True)
+        kids = [c for c in self.win._root.children() if c in (page.layers, self.win.overview_popup)]
+        self.assertIs(page.layers.parentWidget(), self.win._root)
+        self.assertEqual(kids[-1], page.layers)               # Lagen ligt bovenop
+        self.win.dock.select("bands")
+        self.assertFalse(page.layers.isVisible())             # niet op andere schermen
+        self.win.dock.select("map")
+        self.assertTrue(page.layers.isVisible())
+        page.btn_layers.setChecked(False)
+        self.win.dock.overview.setChecked(False)
 
     def test_settings_search_and_presets(self):
         self.win.open_settings()

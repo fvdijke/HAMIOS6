@@ -47,6 +47,23 @@ class BandsModelTests(unittest.TestCase):
         self.assertNotIn("40m", act)
         self.assertEqual(h.counts(NOW), {"12m": 1, "15m": 1})
 
+    def test_activity_windows_and_persistence(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "act.json")
+            h = BM.SpotHistory(path=path)
+            spots = [{"time": "13:35", "dx": "N0YO", "freq_khz": 24916.0, "band": "12m"},
+                     {"time": "11:00", "dx": "OLD", "freq_khz": 7010.0, "band": "40m"}]
+            h.add(spots, NOW)
+            self.assertNotIn("40m", h.counts(NOW, 60))           # buiten het uur
+            self.assertEqual(h.counts(NOW, 180).get("40m"), 1)    # binnen 3 uur
+            self.assertEqual(sum(len(v) for v in h.activity(NOW, 180).values()), 24)   # 12 blokjes per band
+            h.save(NOW)
+            h2 = BM.SpotHistory(path=path)                        # herstart
+            h2.add(spots, NOW)                                    # dezelfde spots komen opnieuw binnen
+            self.assertEqual(h2.counts(NOW, 7 * 1440), {"12m": 1, "40m": 1})   # niet dubbel geteld
+            self.assertEqual(len(BM.ACTIVITY_WINDOWS), 10)
+
     def test_spot_time_across_midnight(self):
         late = dt.datetime(2026, 11, 22, 0, 10, tzinfo=dt.timezone.utc)
         self.assertEqual(BM._spot_time("23:55", late).day, 21)

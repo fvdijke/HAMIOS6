@@ -3,7 +3,7 @@ HAMIOS 6 — rekenwerk voor het Bands-scherm (geen Qt-widgets, los te testen).
 
   radar_grid       openheid per band per UTC-uur van vandaag (band radar)
   level_for        kans (%) → 0 gesloten · 1 matig · 2 goed · 3 uitstekend
-  SpotHistory      DX-spots van het laatste uur, per band in blokjes van 5 min
+  SpotHistory      DX-spots per band in 12 blokjes over een te kiezen venster (15 min … 1 jaar)
   best_directions  per band de DX-regio met de grootste kans nu
   next_change      eerstvolgende uur waarop een band opengaat of sluit
   try_freq         frequentie om te proberen (mode-filter: Alle/FT8/CW/SSB)
@@ -72,14 +72,65 @@ def next_change(grid: dict[str, list[int]], now: _dt.datetime) -> tuple[int, str
     return None
 
 
+# Te kiezen vensters voor de kolom Activiteit (minuten)
+ACTIVITY_WINDOWS = [15, 60, 180, 360, 720, 1440, 7 * 1440, 30 * 1440, 90 * 1440, 365 * 1440]
+_KEEP_MIN = 1440                   # fijne gegevens (per spot) zo lang in het geheugen
+_KEEP_HOURS = 366 * 24             # telling per uur zo lang bewaard
+
+
 class SpotHistory:
-    """Onthoudt DX-spots (uniek op tijd+call+freq) met hun aankomsttijd en geeft
-    per band de activiteit van het laatste uur in 12 blokjes van 5 minuten."""
+    """DX-spots per band, voor de kolom Activiteit (12 blokjes over een te kiezen venster).
 
-    def __init__(self, window_min: int = 60):
-        self.window = _dt.timedelta(minutes=window_min)
+    - Per spot (uniek op tijd+call+freq) voor de laatste 24 uur, in het geheugen.
+    - Per uur een telling per band, bewaard in een klein JSON-bestand (tot een jaar),
+      voor vensters van dagen, weken en maanden. Na een herstart worden spots die
+      al geteld waren niet nog eens geteld.
+    Alleen spots die binnenkomen terwijl HAMIOS draait worden geteld.
+    """
+
+    def __init__(self, window_min: int = 60, path: str | None = None):
+        self.window = _dt.timedelta(minutes=window_min)      # standaardvenster (compatibel)
         self._seen: dict[tuple, tuple[_dt.datetime, str]] = {}
+        self._hourly: dict[str, dict[str, int]] = {}         # "YYYY-MM-DDTHH" → {band: n}
+        self._path = path
+        self._until: _dt.datetime | None = None              # tot hier al geteld (vorige sessie)
+        self._dirty = False
+        self._saved_at: _dt.datetime | None = None
+        if path:
+            self._load()
 
+    # ── opslag ───────────────────────────────────────────────────────────────
+    def _load(self):
+        import json
+        try:
+            with open(self._path, encoding="utf-8") as f:
+                data = json.load(f)
+            self._hourly = {k: {b: int(n) for b, n in v.items()} for k, v in data.get("hourly", {}).items()}
+            u = data.get("until")
+            self._until = _dt.datetime.fromisoformat(u) if u else None
+        except (OSError, ValueError, AttributeError, TypeError):
+            self._hourly, self._until = {}, None
+
+    def save(self, now: _dt.datetime | None = None):
+        if not self._path or not self._dirty:
+            return
+        import json
+        import os
+        latest = max((t for t, _b in self._seen.values()), default=None)
+        until = max(x for x in (latest, self._until) if x is not None) if (latest or self._until) else None
+        data = {"until": until.isoformat() if until else None, "hourly": self._hourly}
+        tmp = self._path + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(self._path), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, separators=(",", ":"))
+            os.replace(tmp, self._path)
+            self._dirty = False
+            self._saved_at = now or _dt.datetime.now(_dt.timezone.utc)
+        except OSError:
+            pass
+
+    # ── spots ────────────────────────────────────────────────────────────────
     def add(self, spots: list[dict], now: _dt.datetime | None = None):
         now = now or _dt.datetime.now(_dt.timezone.utc)
         for s in spots:
@@ -87,22 +138,52 @@ class SpotHistory:
             if not band:
                 continue
             key = (s.get("time", ""), s.get("dx", ""), round(float(s.get("freq_khz") or 0), 1))
-            if key not in self._seen:
-                self._seen[key] = (_spot_time(s.get("time", ""), now), band)
-        cutoff = now - self.window
+            if key in self._seen:
+                continue
+            t = _spot_time(s.get("time", ""), now)
+            self._seen[key] = (t, band)
+            if self._until is None or t > self._until:
+                hk = t.strftime("%Y-%m-%dT%H")
+                slot = self._hourly.setdefault(hk, {})
+                slot[band] = slot.get(band, 0) + 1
+                self._dirty = True
+        cutoff = now - _dt.timedelta(minutes=_KEEP_MIN)
         self._seen = {k: v for k, v in self._seen.items() if v[0] >= cutoff}
+        oldest = (now - _dt.timedelta(hours=_KEEP_HOURS)).strftime("%Y-%m-%dT%H")
+        if self._hourly and min(self._hourly) < oldest:
+            self._hourly = {k: v for k, v in self._hourly.items() if k >= oldest}
+        if self._dirty and (self._saved_at is None or now - self._saved_at >= _dt.timedelta(minutes=10)):
+            self.save(now)
 
-    def activity(self, now: _dt.datetime | None = None) -> dict[str, list[int]]:
+    def activity(self, now: _dt.datetime | None = None, window_min: int | None = None) -> dict[str, list[int]]:
+        """Per band 12 blokjes over het venster (oudste links, nu rechts)."""
         now = now or _dt.datetime.now(_dt.timezone.utc)
+        win = int(window_min or self.window.total_seconds() // 60)
         out: dict[str, list[int]] = {}
-        for t, band in self._seen.values():
-            age = (now - t).total_seconds() / 60
-            if 0 <= age < 60:
-                out.setdefault(band, [0] * 12)[11 - int(age // 5)] += 1
+        if win <= _KEEP_MIN:
+            step = win / 12
+            for t, band in self._seen.values():
+                age = (now - t).total_seconds() / 60
+                if 0 <= age < win:
+                    out.setdefault(band, [0] * 12)[11 - int(age // step)] += 1
+            return out
+        hours = win / 60
+        step = hours / 12
+        top = now.replace(minute=0, second=0, microsecond=0)
+        for hk, bands in self._hourly.items():
+            try:
+                t = _dt.datetime.strptime(hk, "%Y-%m-%dT%H").replace(tzinfo=_dt.timezone.utc)
+            except ValueError:
+                continue
+            age = (top - t).total_seconds() / 3600
+            if 0 <= age < hours:
+                i = 11 - int(age // step)
+                for band, n in bands.items():
+                    out.setdefault(band, [0] * 12)[i] += n
         return out
 
-    def counts(self, now: _dt.datetime | None = None) -> dict[str, int]:
-        return {b: sum(v) for b, v in self.activity(now).items()}
+    def counts(self, now: _dt.datetime | None = None, window_min: int | None = None) -> dict[str, int]:
+        return {b: sum(v) for b, v in self.activity(now, window_min).items()}
 
 
 def _spot_time(hhmm: str, now: _dt.datetime) -> _dt.datetime:

@@ -273,8 +273,8 @@ def _icon_grid():
 
 def _icon_power():
     p = _p()
-    p.arcMoveTo(4, 4, 16, 16, 60)
-    p.arcTo(4, 4, 16, 16, 60, 300)          # open ring, opening bovenaan
+    p.arcMoveTo(4, 4, 16, 16, 125)
+    p.arcTo(4, 4, 16, 16, 125, 290)         # ring met de opening precies boven, rond het streepje
     return _poly(p, (12, 3), (12, 11))
 
 
@@ -290,8 +290,8 @@ ICONS = {
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),
     "right": lambda: _poly(_p(), (9, 5), (16, 12), (9, 19)),
-    "expand": lambda: _poly(_poly(_poly(_p(), (14, 4), (20, 4), (20, 10)), (20, 4), (12, 12)),
-                            (10, 20), (4, 20), (4, 14)),
+    "expand": lambda: _poly(_poly(_poly(_poly(_p(), (14, 4), (20, 4), (20, 10)), (20, 4), (13, 11)),
+                                  (10, 20), (4, 20), (4, 14)), (4, 20), (11, 13)),
     "map": _icon_map, "bands": _icon_bands, "console": _icon_console,
     "sats": _icon_sats, "listen": _icon_listen, "space": _icon_space,
 }

@@ -422,6 +422,8 @@ _EMBED_QSS = (
 
 class SidePanel(GlassPanel):
     TABS = ["spots", "wspr", "mysignal", "watch", "path"]
+    FIT = {"path"}                      # deze tabbladen: paneel zo hoog als de inhoud
+    size_changed = Signal()
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -489,7 +491,11 @@ class SidePanel(GlassPanel):
             w.hit.connect(self._on_watch_hit)
         else:
             from modules.path_forecast import PathForecastWidget
+            from .path_grid import hudify_path_forecast
             w = PathForecastWidget(cfg=c)
+            grid = hudify_path_forecast(w)                # vierkante vakjes
+            self._path_w = w
+            w.installEventFilter(self)                      # nieuwe hoogte → paneel past zich aan
             m.path_target.connect(w.set_target)
             m.path_target.connect(lambda *_: self.select("path"))
             w.show_on_map.connect(m.show_path)
@@ -516,6 +522,28 @@ class SidePanel(GlassPanel):
             b.setChecked(k == key)
         if getattr(self._core.cfg, "hud_side_tab", "") != key:
             self._core.cfg.hud_side_tab = key
+        self.size_changed.emit()
+
+    def current_key(self) -> str:
+        return self.TABS[self.stack.currentIndex()]
+
+    def preferred_height(self, max_h: int) -> int:
+        """Hoogte voor het huidige tabblad: vol voor tabellen, passend voor Path."""
+        if self.current_key() not in self.FIT:
+            return max_h
+        page = self.stack.currentWidget()
+        m = self.layout().contentsMargins()
+        inner_w = self.width() - m.left() - m.right()
+        lay = page.layout()
+        need = lay.totalHeightForWidth(inner_w) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
+        h = m.top() + 30 + self.layout().spacing() + need + m.bottom()
+        return max(160, min(max_h, h))
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+        if ev.type() == QEvent.Type.LayoutRequest:      # raster kreeg gegevens of andere breedte
+            self.size_changed.emit()
+        return False
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -539,7 +567,7 @@ _CHECK_QSS = (f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transpar
 
 class LayersPopup(GlassPanel):
     def __init__(self, core, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 235), stroke=QColor(255, 255, 255, 30))
+        super().__init__(parent, fill=QColor(9, 13, 19, 252), stroke=QColor(255, 255, 255, 30))
         self._core = core
         self.setStyleSheet(_CHECK_QSS)
         v = QVBoxLayout(self)
@@ -651,6 +679,7 @@ class MapPage(QWidget):
         self.nextpass = NextPassCard(core, self)
         self.brief = BriefingCard(core, self)
         self.side = SidePanel(core, self)
+        self.side.size_changed.connect(lambda: QTimer.singleShot(0, self, self.update_layout))
         self.layers = LayersPopup(core, self)
         self.layers.hide()
 
@@ -668,9 +697,20 @@ class MapPage(QWidget):
 
     def _toggle_layers(self, on: bool):
         if on:
+            self._lift_layers()
             self.layers.sync()
         self.layers.setVisible(on)
         self.update_layout()
+
+    def _lift_layers(self):
+        """Lagen-paneel naar het hoofdvenster: dan ligt het altijd bovenop
+        (ook boven de Overzicht-pop-up en de andere panelen)."""
+        win = self.window()
+        host = win.centralWidget() if hasattr(win, "centralWidget") and win.centralWidget() else None
+        if host is not None and self.layers.parentWidget() is not host:
+            vis = self.layers.isVisible()
+            self.layers.setParent(host)
+            self.layers.setVisible(vis)
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -678,7 +718,14 @@ class MapPage(QWidget):
 
     def showEvent(self, ev):
         super().showEvent(ev)
+        if self.btn_layers.isChecked():          # terug op de Kaart: Lagen weer tonen
+            self.layers.show()
         self.update_layout()
+
+    def hideEvent(self, ev):
+        super().hideEvent(ev)
+        if self.layers.parentWidget() is not self:   # ligt in het hoofdvenster: meeverbergen
+            self.layers.hide()
 
     def update_layout(self):
         w, h, g = self.width(), self.height(), S.GAP
@@ -688,7 +735,7 @@ class MapPage(QWidget):
             card.setGeometry(0, y, 260, card.sizeHint().height())
             y += card.height() + 12
         side_w = S.CATBAR_W if self.side.isVisible() else 0
-        self.side.setGeometry(w - S.CATBAR_W, 0, S.CATBAR_W, h)
+        self.side.setGeometry(w - S.CATBAR_W, 0, S.CATBAR_W, self.side.preferred_height(h))
         left = 260 + g
         right = w - (side_w + g if side_w else 0)
         bw = max(420, min(820, right - left))
@@ -697,15 +744,19 @@ class MapPage(QWidget):
         self.brief.move(left + max(0, (right - left - bw) // 2), 0)
         self.layers.adjustSize()
         lw = self.layers.sizeHint().width()
-        self.layers.setGeometry((w - lw) // 2, h - self.layers.sizeHint().height(), lw,
-                                self.layers.sizeHint().height())
+        lh = self.layers.sizeHint().height()
+        pos = QPoint((w - lw) // 2, h - lh)
+        host = self.layers.parentWidget()
+        if host is not None and host is not self:
+            pos = self.mapTo(host, pos)
+        self.layers.setGeometry(pos.x(), pos.y(), lw, lh)
         self.layers.raise_()
         self._update_mask()
 
     def _update_mask(self):
         region = QRegion()
         for wdg in (self.space, self.lightning, self.nextpass, self.brief, self.side, self.layers):
-            if not wdg.isHidden():
+            if not wdg.isHidden() and wdg.parentWidget() is self:
                 region = region.united(QRegion(wdg.geometry()))
         if region.isEmpty():
             region = QRegion(0, 0, 1, 1)
