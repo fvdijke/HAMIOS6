@@ -23,6 +23,8 @@ GREEN       = "#6fe3a1"
 GREEN_DOT   = "#3ddc84"
 AMBER       = "#ffd08a"
 RED         = "#ff8a8a"
+DANGER      = "#c62828"     # Afsluiten-knop (rood vlak)
+DANGER_HOVER = "#e53935"
 
 GLASS_FILL   = QColor(9, 13, 19, 190)     # rgba(9,13,19,0.74)
 GLASS_STROKE = QColor(255, 255, 255, 20)  # rgba(255,255,255,0.08)

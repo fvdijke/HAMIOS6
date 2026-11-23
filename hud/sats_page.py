@@ -99,3 +99,5 @@ class SatsPage(QWidget):
         self.doppler.setGeometry(w - dw, 0, dw, h)
         region = QRegion(self.passes.geometry()).united(QRegion(self.doppler.geometry()))
         self.setMask(region)
+        from .window import share_mask
+        share_mask(self, region)

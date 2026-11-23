@@ -102,6 +102,7 @@ class PanelButton(QPushButton):
 
 class Dock(GlassPanel):
     view_selected = Signal(str)
+    overview_toggled = Signal(bool)          # propagatie-overzicht als pop-up (op elk scherm)
 
     def __init__(self, parent=None):
         super().__init__(parent, radius=18)
@@ -122,6 +123,11 @@ class Dock(GlassPanel):
             self.buttons[key] = b
         lay.addWidget(seg)
 
+        # vaste knop, op elk scherm: propagatie-overzicht (v5) als pop-up
+        self.overview = PanelButton("grid", t("dock.overview"))
+        self.overview.toggled.connect(self.overview_toggled)
+        lay.addWidget(self.overview)
+
         self._sep = QFrame()
         self._sep.setFixedSize(1, 36)
         self._sep.setStyleSheet("background: rgba(255,255,255,0.10);")
@@ -141,9 +147,9 @@ class Dock(GlassPanel):
         seg = sum(b.sizeHint().width() for b in self.buttons.values())             + 2 * (len(self.buttons) - 1) + 8
         panel = [self._panel_lay.itemAt(i).widget() for i in range(self._panel_lay.count())]
         panel = [w for w in panel if w is not None]
-        extra = 0
+        extra = 6 + self.overview.width()
         if panel:
-            extra = 6 + 1 + 6 + sum(w.width() for w in panel) + 4 * (len(panel) - 1)
+            extra += 6 + 1 + 6 + sum(w.width() for w in panel) + 4 * (len(panel) - 1)
         return 8 + seg + extra + 8
 
     def select(self, key: str):

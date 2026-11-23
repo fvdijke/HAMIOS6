@@ -64,3 +64,5 @@ config/hamios_transmitters.json
 config/hamios_eibi*
 config/hamios_spy_stations.json
 config/hamios_tle*.json
+config/ui/
+config/hamios6.log

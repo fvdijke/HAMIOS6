@@ -97,6 +97,36 @@ class HudPagesTests(unittest.TestCase):
         page.station._tune()                                      # zonder CAT: nette melding
         self.assertTrue(page.station.msg.text())
 
+    def test_overview_popup_from_dock_on_every_view(self):
+        dock, pop = self.win.dock, self.win.overview_popup
+        self.assertIsNotNone(pop)
+        dock.overview.setChecked(True)
+        for key in ("map", "bands", "console", "space"):
+            dock.select(key)
+            self.assertTrue(pop.isVisible(), key)
+            self.assertTrue(dock.overview.isVisible(), key)
+        self.assertLessEqual(pop.geometry().bottom(), dock.geometry().top())
+        pop.hide_popup()                                      # kruisje
+        self.assertFalse(pop.isVisible())
+        self.assertFalse(dock.overview.isChecked())
+
+    def test_mouse_reaches_map_between_panels(self):
+        """Hover (landprefixen), klikken en zoomen: de muis moet bij de kaart komen."""
+        from PySide6.QtCore import QPoint
+        self.win.resize(1600, 1000)
+        for key in ("map", "sats"):
+            self.win.dock.select(key)
+            _app.processEvents()
+            w = self.win._root.childAt(QPoint(800, 600))
+            chain = []
+            while w is not None:
+                chain.append(w)
+                w = w.parentWidget()
+            self.assertIn(self.win.map, chain, key)
+        self.win.dock.select("bands")                         # geen kaartscherm: geen gat
+        _app.processEvents()
+        self.assertTrue(self.win.stack.mask().isEmpty())
+
     def test_sats_page_and_manager(self):
         self.win.dock.select("sats")
         page = self.win.views["sats"]

@@ -396,23 +396,20 @@ class BandsPage(QWidget):
         lv.addWidget(self.toast)
         lv.addStretch(1)
 
-        # ── v5: "Next 24 hours" (heatmap vanaf nu + MUF/LUF-curve) en
-        #    "Propagation overview" (elf kaartjes) — als extra weergaven rechts
+        # ── v5: "Next 24 hours" (heatmap vanaf nu + MUF/LUF-curve) als extra
+        #    weergave rechts. Het propagatie-overzicht zit als pop-up in het dock.
         from modules.panels5 import BandSchedWidget
-        from modules.summary_panel import PropTipsWidget
         from .dock import PanelButton
         from .embed import EmbedPanel
         self.sched_w = BandSchedWidget(cfg=core.cfg)
-        self.tips_w = PropTipsWidget(cfg=core.cfg)
+        if core.solar:
+            self.sched_w.set_data(core.solar)
         core.data_mgr.solar_ready.connect(self.sched_w.set_data)
-        core.data_mgr.solar_ready.connect(self.tips_w.set_data)
-        core.propagation_updated.connect(lambda: (self.sched_w._recalc(), self.tips_w._rebuild()))
+        core.propagation_updated.connect(self.sched_w._recalc)
         self.sched_panel = EmbedPanel(t("bands.view.next24"), self.sched_w, self)
-        self.tips_panel = EmbedPanel(t("bands.view.overview"), self.tips_w, self)
         self.sched_panel.hide()
-        self.tips_panel.hide()
         self.view_buttons = {}
-        for key, ic in (("now", "bands"), ("next24", "console"), ("overview", "brief")):
+        for key, ic in (("now", "bands"), ("next24", "console")):
             b = PanelButton(ic, t(f"bands.view.{key}"))
             b.setChecked(key == "now")
             b.clicked.connect(lambda _=False, k=key: self.show_sub(k))
@@ -511,7 +508,6 @@ class BandsPage(QWidget):
     def show_sub(self, key: str):
         self.list_panel.setVisible(key == "now")
         self.sched_panel.setVisible(key == "next24")
-        self.tips_panel.setVisible(key == "overview")
         for k, b in self.view_buttons.items():
             b.setChecked(k == key)
 
@@ -521,5 +517,5 @@ class BandsPage(QWidget):
         w, h, g = self.width(), self.height(), S.GAP
         rw = max(360, min(620, h - 40, int(w * 0.4)))
         self.radar_panel.setGeometry(0, 0, rw, h)
-        for p in (self.list_panel, self.sched_panel, self.tips_panel):
+        for p in (self.list_panel, self.sched_panel):
             p.setGeometry(rw + g, 0, w - rw - g, h)

@@ -258,6 +258,7 @@ class WorkRow(QFrame):
                            f"QFrame#work:hover {{ background: rgba(255,255,255,0.05); }}")
 
     def mousePressEvent(self, ev):
+        print(f"console: klik op rij {self.w.call if self.w else '(leeg)'}")   # bèta: in hamios6.log
         if self.w is not None:
             self.picked.emit(self.w)
         super().mousePressEvent(ev)

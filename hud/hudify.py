@@ -55,7 +55,8 @@ INPUT_QSS = (
     f"QComboBox QAbstractItemView {{ background: #0d141b; color: {S.TEXT};"
     f" selection-background-color: rgba(255,154,31,0.25); }}"
 )
-CHECK_QSS = f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transparent; spacing: 8px; }}"
+from .checks import CHECK_QSS as _HUD_CHECKS
+CHECK_QSS = f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transparent; spacing: 8px; }}" + _HUD_CHECKS
 
 
 def _bump_font(w: QWidget):

@@ -529,10 +529,12 @@ LAYERS = [
     ("lightning_overlay_visible", "ov.lightning"),
 ]
 
+from .checks import CHECK_QSS
+
 _CHECK_QSS = (f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transparent; spacing: 8px; }}"
-              f"QCheckBox::indicator, QRadioButton::indicator {{ width: 15px; height: 15px; }}"
               f"QComboBox {{ color: {S.TEXT}; background: rgba(255,255,255,0.06);"
-              f" border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 2px 8px; }}")
+              f" border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 2px 8px; }}"
+              + CHECK_QSS)
 
 
 class LayersPopup(GlassPanel):
@@ -708,3 +710,5 @@ class MapPage(QWidget):
         if region.isEmpty():
             region = QRegion(0, 0, 1, 1)
         self.setMask(region)
+        from .window import share_mask
+        share_mask(self, region)

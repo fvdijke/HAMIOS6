@@ -34,5 +34,33 @@ class SeedTests(unittest.TestCase):
             self.assertEqual(HAMIOS6.seed_bundled_files(app, None if not hasattr(sys, "_MEIPASS") else app), [])
 
 
+class LogTests(unittest.TestCase):
+
+    def test_errors_and_prints_go_to_log(self):
+        saved = sys.stdout, sys.stderr, sys.excepthook
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "config", "hamios6.log")
+            try:
+                log = HAMIOS6.setup_log(path, force=True)
+                print("hallo log")
+                try:
+                    raise ValueError("testfout")
+                except ValueError:
+                    sys.excepthook(*sys.exc_info())
+            finally:
+                sys.stdout, sys.stderr, sys.excepthook = saved
+                log.close()
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        self.assertIn("gestart", text)
+        self.assertIn("hallo log", text)
+        self.assertIn("ValueError: testfout", text)
+
+    def test_script_run_keeps_console(self):
+        if getattr(sys, "frozen", False) or sys.stderr is None:
+            self.skipTest("alleen als script")
+        self.assertIsNone(HAMIOS6.setup_log(os.devnull))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,6 +33,7 @@ class _Chip(QLabel):
 class TopBar(GlassPanel):
     search_requested   = Signal(str)
     settings_requested = Signal()
+    exit_requested     = Signal()
     alerts_requested   = Signal()
     _tz_ready          = Signal(str, float, float)
 
@@ -82,6 +83,10 @@ class TopBar(GlassPanel):
         self.gear = IconButton(icon("gear"), t("top.settings"))
         self.gear.clicked.connect(self.settings_requested)
         lay.addWidget(self.gear)
+
+        self.exit_btn = IconButton(icon("power"), t("top.exit"), danger=True)
+        self.exit_btn.clicked.connect(self.exit_requested)
+        lay.addWidget(self.exit_btn)
 
         self._tick()
         self._timer = QTimer(self)

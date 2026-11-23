@@ -38,6 +38,21 @@ from .views import create_view
 _LEVEL_CHIP = {0: "poor", 1: "fair", 2: "good", 3: "good"}
 
 
+
+def share_mask(page: QWidget, region) -> None:
+    """Een kaartscherm laat muis-acties naar de kaart door via zijn masker.
+
+    De QStackedWidget erboven moet hetzelfde masker krijgen, anders vangt die
+    de muis af en werken hover (landprefixen), klikken en zoomen op de kaart niet.
+    """
+    st = page.parentWidget()
+    if st is None or not hasattr(st, "currentWidget") or st.currentWidget() is not page:
+        return
+    if region.isEmpty():
+        st.clearMask()
+    else:
+        st.setMask(region)
+
 class HudWindow(QMainWindow):
     view_changed = Signal(str)
 
@@ -77,9 +92,18 @@ class HudWindow(QMainWindow):
         self.dock = Dock(root)
 
         self.dock.view_selected.connect(self.show_view)
+        self.overview_popup = None
+        if core is not None:
+            from .overview_popup import OverviewPopup
+            self.overview_popup = OverviewPopup(core, root)
+            self.overview_popup.closed.connect(lambda: self.dock.overview.setChecked(False))
+            self.dock.overview_toggled.connect(self._toggle_overview)
+        else:
+            self.dock.overview.hide()
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
         self.topbar.alerts_requested.connect(self._on_alerts)
         self.topbar.settings_requested.connect(self._open_menu)
+        self.topbar.exit_requested.connect(self.close)
 
         self.settings = self.alerts_popup = None
         from .help_page import HelpScreen
@@ -143,6 +167,7 @@ class HudWindow(QMainWindow):
         if mode == "blur" and self.map is not None and self.map.isVisible():
             self.backdrop.set_source(self.map.grab())
         self.stack.setCurrentWidget(view)
+        share_mask(view, view.mask())
         if self.map is not None:
             self.map.setVisible(mode == "map")
         self.backdrop.setVisible(mode != "map")
@@ -154,6 +179,14 @@ class HudWindow(QMainWindow):
             self.cfg.hud_view = key
         self._layout()
         self.view_changed.emit(key)
+
+    def _toggle_overview(self, on: bool):
+        if self.overview_popup is None:
+            return
+        self.overview_popup.setVisible(on)
+        self._layout()
+        if on:
+            self.overview_popup.setFocus()
 
     # ── koppelingen met de kern ───────────────────────────────────────────────
     def _on_advice(self, adv):
@@ -315,12 +348,17 @@ class HudWindow(QMainWindow):
         for sheet in (self.settings, self.help):
             if sheet is not None and not sheet.isHidden():
                 sheet.setGeometry(QRect(m, top, r.width() - 2 * m, r.height() - top - m))
+        op = self.overview_popup
+        if op is not None and not op.isHidden():
+            ow = min(1180, r.width() - 2 * m)
+            oh = max(260, min(560, bottom - top))
+            op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = r.width() - m - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
             self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
-        for w in (self.stack, self.topbar, self.catbar, self.dock, self.settings, self.help,
-                  self.alerts_popup):
+        for w in (self.stack, self.topbar, self.catbar, self.dock, self.overview_popup,
+                  self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()
         from .sheet import HudSheet

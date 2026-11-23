@@ -76,6 +76,8 @@ QScrollBar:vertical {{ width: 8px; background: transparent; }}
 QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 """
+from .checks import CHECK_QSS as _HUD_CHECKS
+QSS += _HUD_CHECKS
 
 
 # ══════════════════════════════════════════════════════════════════════════════

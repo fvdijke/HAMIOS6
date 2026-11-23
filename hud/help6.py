@@ -78,7 +78,7 @@ number of spots, best direction, a frequency to try (click = tune, filter All/FT
 chance. Radar and list use the same measure as the briefing: the best of the chance above your QTH and
 the best path to a DX region.</p>
 <p>The cards show the verdict, the event to watch and the next band change.</p>
-<p>The dock buttons <b>Now</b>, <b>24 hours</b> and <b>Overview</b> switch the right-hand side: <i>24 hours</i> is the band schedule for the coming hours, <i>Overview</i> the propagation overview cards (see the topics further on).</p>
+<p>The dock buttons <b>Now</b> and <b>24 hours</b> switch the right-hand side: <i>24 hours</i> is the band schedule for the coming hours. The propagation overview cards open with <b>Overview</b> in the dock, on every view.</p>
 """),
     ("🖥 The six views", "Console", """
 <h3>Console</h3>
@@ -212,7 +212,7 @@ DX-cluster, aantal spots, beste richting, een frequentie om te proberen (klik = 
 Alle/FT8/CW/SSB) en de modelkans. Radar en lijst gebruiken dezelfde maat als de briefing: het hoogste
 van de kans boven je QTH en het beste pad naar een DX-regio.</p>
 <p>De kaartjes tonen het oordeel, waar je op moet letten en de volgende bandwissel.</p>
-<p>Met de dockknoppen <b>Nu</b>, <b>24 uur</b> en <b>Overzicht</b> wissel je de rechterkant: <i>24 uur</i> is het bandschema voor de komende uren, <i>Overzicht</i> de kaarten van het propagatie-overzicht (zie de onderwerpen verderop).</p>
+<p>Met de dockknoppen <b>Nu</b> en <b>24 uur</b> wissel je de rechterkant: <i>24 uur</i> is het bandschema voor de komende uren. De kaarten van het propagatie-overzicht open je met <b>Overzicht</b> in het dock, op elk scherm.</p>
 """),
     ("🖥 De zes schermen", "Console", """
 <h3>Console</h3>
@@ -324,8 +324,8 @@ _FIX_EN = {
     "Bands now": (None, [
         ("<p>Click a band to pick a frequency and send it to the radio via CAT.</p>",
          "<p>This is <b>Bands → Now</b>. The <b>Try</b> column suggests a mode and frequency; click "
-         "it to tune the radio via CAT. <b>24 hours</b> and <b>Overview</b> in the dock show the "
-         "band schedule and the propagation overview.</p>"),
+         "it to tune the radio via CAT. <b>24 hours</b> in the dock shows the band schedule; "
+         "<b>Overview</b> opens the propagation overview.</p>"),
     ]),
     "Propagation Advice": (None, [
         ("See also <b>ⓘ How to read this</b> in the panel.",
@@ -333,7 +333,7 @@ _FIX_EN = {
     ]),
     "Propagation overview": (None, [
         ("follows the panel width (1–3); in a low panel you can scroll.",
-         "follows the width of the window (1–3); you can scroll. Open it via <b>Bands → Overview</b>."),
+         "follows the width of the window (1–3); you can scroll. Open it with <b>Overview</b> in the dock (on every view) as a pop-up."),
     ]),
     "Path forecast": (None, [
         ("click the map or the azimuthal map,", "click the map or the Beam view,"),
@@ -410,8 +410,8 @@ _FIX_NL = {
     "Banden nu": (None, [
         ("<p>Klik op een band om een frequentie te kiezen en via CAT naar de radio te sturen.</p>",
          "<p>Dit is <b>Banden → Nu</b>. De kolom <b>Probeer</b> stelt een mode en frequentie voor; "
-         "klik erop om de radio via CAT af te stemmen. <b>24 uur</b> en <b>Overzicht</b> in het dock "
-         "tonen het bandschema en het propagatie-overzicht.</p>"),
+         "klik erop om de radio via CAT af te stemmen. <b>24 uur</b> in het dock toont het bandschema; "
+         "<b>Overzicht</b> opent het propagatie-overzicht.</p>"),
     ]),
     "Propagatie Advies": (None, [
         ("Zie ook <b>ⓘ Hoe lees ik dit</b> in het paneel.",
@@ -419,8 +419,8 @@ _FIX_NL = {
     ]),
     "Propagatie-overzicht": (None, [
         ("Het aantal kolommen past zich aan de paneelbreedte aan (1–3); in een laag paneel kunt u scrollen.",
-         "Het aantal kolommen past zich aan de vensterbreedte aan (1–3); u kunt scrollen. Open het via "
-         "<b>Banden → Overzicht</b>."),
+         "Het aantal kolommen past zich aan de vensterbreedte aan (1–3); u kunt scrollen. Open het met "
+         "<b>Overzicht</b> in het dock (op elk scherm) als pop-up."),
     ]),
     "Padvoorspelling": (None, [
         ("klik op de kaart of de azimutale kaart,", "klik op de kaart of de Beam-weergave,"),

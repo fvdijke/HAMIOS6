@@ -75,10 +75,11 @@ class IconButton(QPushButton):
     """Vierkante knop met een eenvoudig lijn-icoon (QPainterPath in 24×24)."""
 
     def __init__(self, path: QPainterPath, tooltip: str, size: int = 38,
-                 accent: bool = False, parent=None):
+                 accent: bool = False, parent=None, danger: bool = False):
         super().__init__(parent)
         self._path = path
         self._accent = accent
+        self._danger = danger           # rood vlak (Afsluiten)
         self._badge = ""
         self.setFixedSize(size, size)
         self.setToolTip(tooltip)
@@ -96,19 +97,22 @@ class IconButton(QPushButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         bg = QColor(S.ACCENT) if self._accent else QColor(S.FIELD_FILL)
-        if self.underMouse() and not self._accent:
+        if self._danger:
+            bg = QColor(S.DANGER_HOVER if self.underMouse() else S.DANGER)
+        elif self.underMouse() and not self._accent:
             bg = QColor(255, 255, 255, 30)
         path = QPainterPath()
         path.addRoundedRect(r, S.RADIUS_SMALL, S.RADIUS_SMALL)
         p.fillPath(path, bg)
-        if not self._accent:
+        if not self._accent and not self._danger:
             p.setPen(QPen(S.FIELD_STROKE, 1))
             p.drawPath(path)
         # icoon in het midden, 24×24 ontwerpraster geschaald naar ~45%
         s = self.width() * 0.45 / 24
         p.translate(self.width() / 2 - 12 * s, self.height() / 2 - 12 * s)
         p.scale(s, s)
-        pen = QPen(QColor(S.ACCENT_INK if self._accent else S.TEXT), 1.9 / 1.0)
+        ink = S.ACCENT_INK if self._accent else ("#ffffff" if self._danger else S.TEXT)
+        pen = QPen(QColor(ink), 1.9 / 1.0)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         p.setPen(pen)
@@ -260,6 +264,20 @@ def _icon_help():
     return _poly(p, (12, 17), (12, 17.2))
 
 
+def _icon_grid():
+    p = _p()
+    for x, y in ((4, 4), (13, 4), (4, 13), (13, 13)):
+        p.addRoundedRect(x, y, 7, 7, 1.5, 1.5)
+    return p
+
+
+def _icon_power():
+    p = _p()
+    p.arcMoveTo(4, 4, 16, 16, 60)
+    p.arcTo(4, 4, 16, 16, 60, 300)          # open ring, opening bovenaan
+    return _poly(p, (12, 3), (12, 11))
+
+
 def _icon_antenna():
     p = _poly(_p(), (12, 22), (12, 10))
     _poly(p, (5, 3), (12, 10), (19, 3))
@@ -267,7 +285,7 @@ def _icon_antenna():
 
 
 ICONS = {
-    "close": _icon_close, "help": _icon_help, "antenna": _icon_antenna,
+    "close": _icon_close, "help": _icon_help, "power": _icon_power, "grid": _icon_grid, "antenna": _icon_antenna,
     "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),

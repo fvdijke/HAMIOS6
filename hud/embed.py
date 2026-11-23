@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QDialog, QAbst
                                QPushButton)
 
 from . import style as S
+from .checks import CHECK_QSS
 from .glass import GlassPanel, caps_label
 
 EMBED_QSS = (
@@ -36,7 +37,7 @@ EMBED_QSS = (
     "QScrollBar:vertical { width: 8px; background: transparent; }"
     "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }"
     "QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }"
-) % {"text": S.TEXT, "muted": S.MUTED, "accent": S.ACCENT}
+) % {"text": S.TEXT, "muted": S.MUTED, "accent": S.ACCENT} + CHECK_QSS
 
 
 class _NoEscape(QObject):

@@ -31,8 +31,11 @@ VERSION_LABEL = f"{VERSION} {CHANNEL}".strip()
 # (User-Agent-beleid: https://meta.wikimedia.org/wiki/User-Agent_policy)
 USER_AGENT = f"HAMIOS/{VERSION} (+https://hamios.space; HF propagation monitor)"
 
-# Eigen repo: v5-gebruikers krijgen geen melding over de v6-bèta en andersom.
-VERSION_URL  = "https://raw.githubusercontent.com/fvdijke/HAMIOS6/main/version.json"
+# Eigen bestand: v5-gebruikers krijgen geen melding over de v6-bèta en andersom.
+# Op hamios.space, niet in de (privé) GitHub-repo: daar geeft raw.githubusercontent
+# zonder login een 404. Bij een release: Hamios Website/hamios6/version.json
+# ophogen en uploaden (upload_to_strato.py hamios hamios6/version.json).
+VERSION_URL  = "https://hamios.space/hamios6/version.json"
 RELEASES_URL = "https://github.com/fvdijke/HAMIOS6/releases"
 TIMEOUT_S    = 4
 

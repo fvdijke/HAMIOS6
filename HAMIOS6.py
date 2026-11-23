@@ -53,6 +53,38 @@ def seed_bundled_files(app_dir: str = APP_DIR, bundle: str | None = None) -> lis
     return done
 
 
+LOG_FILE = os.path.join(APP_DIR, "config", "hamios6.log")
+_LOG_MAX = 1_000_000                     # groter: opnieuw beginnen
+
+
+def setup_log(path: str = LOG_FILE, force: bool = False):
+    """Fouten en meldingen naar config/hamios6.log.
+
+    De EXE heeft geen console: zonder dit verdwijnt elke fout (ook in een
+    klik-afhandeling) zonder spoor. Als script blijft alles op de console,
+    tenzij force.
+    """
+    import datetime as _dt
+    import traceback
+    if not force and sys.stderr is not None and not getattr(sys, "frozen", False):
+        return None
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        mode = "w" if os.path.exists(path) and os.path.getsize(path) > _LOG_MAX else "a"
+        log = open(path, mode, encoding="utf-8", buffering=1)
+    except OSError:
+        return None
+    from modules.version import VERSION_LABEL
+    log.write(f"\n=== HAMIOS {VERSION_LABEL} gestart {_dt.datetime.now():%Y-%m-%d %H:%M:%S} ===\n")
+    sys.stdout = sys.stderr = log
+
+    def hook(etype, value, tb):
+        log.write(f"[{_dt.datetime.now():%H:%M:%S}] FOUT\n")
+        log.write("".join(traceback.format_exception(etype, value, tb)))
+    sys.excepthook = hook
+    return log
+
+
 def offer_v5_import(cfg, parent=None) -> int:
     """Vraag één keer of de v5-instellingen overgenomen moeten worden."""
     if v5_import.already_asked(APP_DIR):
@@ -78,11 +110,14 @@ def offer_v5_import(cfg, parent=None) -> int:
 
 
 def main() -> int:
+    setup_log()
     seed_bundled_files()
     app = QApplication(sys.argv)
     app.setApplicationName("HAMIOS 6")
     from hud.style import apply_app_font
     apply_app_font(app)
+    from hud.checks import CHECK_QSS
+    app.setStyleSheet(CHECK_QSS)            # één vinkjesstijl, ook in v5-onderdelen
     ico = os.path.join(APP_DIR, "hamios.ico")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))
