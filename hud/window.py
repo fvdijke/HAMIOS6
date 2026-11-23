@@ -315,6 +315,8 @@ class HudWindow(QMainWindow):
                 w.raise_()
 
     def closeEvent(self, ev):
+        import datetime as _dt
+        self.cfg.last_session = _dt.datetime.now().strftime("%d %b %H:%M")
         self.cat.stop()
         if self.core is not None:
             self.core.stop()

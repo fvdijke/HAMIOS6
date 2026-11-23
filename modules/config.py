@@ -79,6 +79,7 @@ class AppConfig:
     map_follow_theme:   bool  = False       # kaartstijl volgt het thema
     hud_view:           str   = "map"       # laatst gekozen scherm
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
+    last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
 
     # ── DX spots status ───────────────────────────────────────────────────────
     dx_own_continent:  bool  = False

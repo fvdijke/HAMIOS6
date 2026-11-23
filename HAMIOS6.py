@@ -61,10 +61,20 @@ def main() -> int:
 
     from hud.cat_controller import CatController
     from hud.core import Core
+    splash = None
+    if getattr(cfg, "show_splash", True):
+        from hud.splash import SplashScreen
+        splash = SplashScreen(cfg)
+        splash.show()
+        app.processEvents()
     cat = CatController(cfg)
     core = Core(cfg, cat)
     win = HudWindow(cfg, cat=cat, core=core)
-    win.showMaximized()
+    if splash is not None:
+        splash.attach(core, cat)
+        splash.finished.connect(win.showMaximized)
+    else:
+        win.showMaximized()
     core.start()
     cat.start()
     code = app.exec()

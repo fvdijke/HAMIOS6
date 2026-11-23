@@ -204,6 +204,36 @@ class HudPagesTests(unittest.TestCase):
         self.assertTrue(callable(self.win.open_antenna_designer))
         self.assertEqual(set(self.win.current_layout_dict()), {"__window__", "__hud__"})
 
+    def test_splash_follows_startup_and_finishes(self):
+        from hud.splash import SplashScreen, STEPS
+        sp = SplashScreen(self.cfg)
+        done = []
+        sp.finished.connect(lambda: done.append(1))
+        sp.attach(self.core, self.cat)
+        self.assertEqual(sp.steps["cat"].state, "off")          # CAT staat uit
+        self.core.solar_updated.emit({"sfi": "99", "k_index": "1"})
+        self.assertEqual(sp.steps["noaa"].state, "ok")
+        self.assertIn("SFI 99", sp.steps["noaa"].note.text())
+        for k in STEPS:
+            if not sp.steps[k].done:
+                sp.set_step(k, "ok")
+        self.assertAlmostEqual(sp.bar.f, 1.0)
+        sp.finish()                                             # klik/Enter/alles klaar
+        sp.finish()                                             # twee keer: één signaal
+        self.assertEqual(done, [1])
+        sp.deleteLater()
+
+    def test_splash_greeting_and_last_session(self):
+        from hud.splash import SplashScreen
+        self.cfg.callsign, self.cfg.last_session = "PA0TST", "22 Nov 15:30"
+        sp = SplashScreen(self.cfg)
+        self.assertTrue(sp._greeting().endswith("PA0TST"))
+        self.assertIn("22 Nov 15:30", sp._station_line())
+        sp.show_again.setChecked(False)
+        self.assertFalse(self.cfg.show_splash)
+        sp.finish()
+        sp.deleteLater()
+
     def test_dock_shrinks_between_views(self):
         self.win.dock.select("map")
         wide = self.win.dock.width()
