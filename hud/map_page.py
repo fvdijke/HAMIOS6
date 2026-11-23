@@ -19,13 +19,14 @@ from datetime import datetime, timezone
 from PySide6.QtCore import Qt, QRect, QTimer, Signal, QPoint
 from PySide6.QtGui import QFont, QRegion, QColor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                               QPushButton, QStackedWidget, QCheckBox, QComboBox,
+                               QPushButton, QStackedWidget, QCheckBox, QComboBox, QSpinBox,
                                QButtonGroup, QRadioButton, QFrame, QSizePolicy)
 
 from modules import advisor as _adv
 from modules.config import save_config
 from modules.i18n import tr
 
+from .qtutil import on
 from . import map_styles as MS
 from . import style as S
 from .dock import PanelButton
@@ -615,6 +616,15 @@ from .checks import CHECK_QSS
 _CHECK_QSS = (f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transparent; spacing: 8px; }}"
               f"QComboBox {{ color: {S.TEXT}; background: rgba(255,255,255,0.06);"
               f" border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 2px 8px; }}"
+              # de uitklaplijst zelf: donker met lichte tekst (anders wit Windows-menu,
+              # waarin de lichte tekst van het paneel onzichtbaar wordt)
+              f"QComboBox QAbstractItemView {{ background: #0d141b; color: {S.TEXT};"
+              f" border: 1px solid rgba(255,255,255,0.14); outline: none;"
+              f" selection-background-color: rgba(255,154,31,0.25); selection-color: {S.TEXT}; }}"
+              f"QComboBox QAbstractItemView::item {{ min-height: 22px; padding: 0 8px; color: {S.TEXT}; }}"
+              f"QSpinBox {{ color: {S.TEXT}; background: rgba(255,255,255,0.06);"
+              f" border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 2px 6px; }}"
+              f"QSpinBox:focus {{ border-color: {S.ACCENT}; }}"
               + CHECK_QSS)
 
 
@@ -622,7 +632,7 @@ class LayersPopup(GlassPanel):
     """Kaartstijl, kaartlagen en (per scherm) welke panelen zichtbaar zijn.
     panels: [(sleutel, label, get() -> bool, set(bool))]"""
 
-    def __init__(self, core, parent=None, panels: list | None = None):
+    def __init__(self, core, parent=None, panels: list | None = None, orbits: bool = False):
         super().__init__(parent)                        # glas, net als de andere panelen
         self._core = core
         self._panels = panels or []
@@ -667,11 +677,36 @@ class LayersPopup(GlassPanel):
         self.band = QComboBox()
         from modules.propagation import BANDS
         self.band.addItems([b for b, _ in BANDS])
+        self.band.setMaxVisibleItems(len(BANDS))        # alle banden zonder schuifbalk
+        self.band.view().setMinimumWidth(84)            # '160m' niet afkappen
         self.band.currentTextChanged.connect(self._core.set_propmap_band)
         row.addWidget(self.prop)
         row.addWidget(self.band)
         row.addStretch(1)
         v.addLayout(row)
+        self.orbit_all = self.back = self.fwd = None
+        if orbits:                                      # Sats: lengte van de satellietbaan
+            v.addSpacing(6)
+            v.addWidget(caps_label(t("layers.orbit")))
+            self.orbit_all = QCheckBox(t("layers.orbit_all"))
+            self.orbit_all.setFont(S.ui_font(13))
+            self.orbit_all.toggled.connect(self._core.set_sat_orbits)
+            v.addWidget(self.orbit_all)
+            orow = QHBoxLayout()
+            orow.setSpacing(8)
+            for attr, key in (("back", "layers.past"), ("fwd", "layers.future")):
+                lab = label(t(key), S.ui_font(13), S.TEXT)
+                sp = QSpinBox()
+                sp.setRange(0, 24)
+                sp.setSuffix(t("layers.hours"))
+                sp.setFixedWidth(96)
+                sp.valueChanged.connect(self._hours_changed)
+                setattr(self, attr, sp)
+                orow.addWidget(lab)
+                orow.addWidget(sp)
+                orow.addSpacing(10)
+            orow.addStretch(1)
+            v.addLayout(orow)
         self.panel_checks: dict[str, QCheckBox] = {}
         if self._panels:
             v.addSpacing(6)
@@ -690,8 +725,8 @@ class LayersPopup(GlassPanel):
         self.style_group.buttonClicked.connect(self._style_clicked)
         self.follow.toggled.connect(self._follow_toggled)
         core.map.download_progress.connect(self._dl_progress)
-        core.map.download_failed.connect(lambda s: self._dl_msg(t("layers.dl_failed", name=t(f"map.{s}"))))
-        core.map_style_changed.connect(lambda _s: self.dl.hide())
+        on(self, core.map.download_failed, lambda s: self._dl_msg(t("layers.dl_failed", name=t(f"map.{s}"))))
+        on(self, core.map_style_changed, lambda _s: self.dl.hide())
         self.sync()
 
     def sync(self):
@@ -722,6 +757,18 @@ class LayersPopup(GlassPanel):
         self.band.blockSignals(True)
         self.band.setCurrentText(getattr(c, "propmap_band", "20m"))
         self.band.blockSignals(False)
+        if self.orbit_all is not None:
+            sel = set(getattr(c, "sat_selected", []) or [])
+            for w, val in ((self.orbit_all, bool(sel) and sel <= set(getattr(c, "sat_path", []) or [])),
+                           (self.back, int(getattr(c, "sat_back_h", 1))),
+                           (self.fwd, int(getattr(c, "sat_fwd_h", 12)))):
+                w.blockSignals(True)
+                w.setChecked(val) if isinstance(w, QCheckBox) else w.setValue(val)
+                w.blockSignals(False)
+            self.orbit_all.setEnabled(bool(sel))
+
+    def _hours_changed(self, _v=None):
+        self._core.set_sat_hours(self.back.value(), self.fwd.value())
 
     def _style_clicked(self, btn):
         st = btn.property("style_key")

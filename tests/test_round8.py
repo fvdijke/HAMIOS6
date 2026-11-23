@@ -88,7 +88,7 @@ class WindowTests(unittest.TestCase):
         wc = self.win.winctl
         lay = wc.layout()
         order = [lay.itemAt(i).widget() for i in range(lay.count())]
-        self.assertEqual(order, [wc.gear, wc.full, wc.exit_btn])  # instellingen, vol scherm, afsluiten
+        self.assertEqual(order, [wc.help_btn, wc.gear, wc.full, wc.exit_btn])  # help, instellingen, vol scherm, afsluiten
         self.assertGreater(wc.x(), self.win.catbar.x())           # helemaal rechts
         from hud.sheet import HudSheet
         self.win.confirm_exit()

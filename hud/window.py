@@ -26,6 +26,7 @@ from modules.config import save_config
 from modules.i18n import tr
 from modules.version import VERSION_LABEL
 
+from .qtutil import on
 from . import map_styles as MS
 from . import style as S
 from .backdrop import MapBackdrop
@@ -153,6 +154,7 @@ class HudWindow(QMainWindow):
         self.topbar.alerts_requested.connect(self._on_alerts)
         from .topbar import WinControls
         self.winctl = WinControls(root)
+        self.winctl.help_requested.connect(lambda: self.open_help())
         self.winctl.settings_requested.connect(self._open_menu)
         self.winctl.fullscreen_requested.connect(self.toggle_fullscreen)
         self.winctl.exit_requested.connect(self.confirm_exit)
@@ -171,7 +173,7 @@ class HudWindow(QMainWindow):
             self.alerts_popup = AlertsPopup(core, root)
             core.language_changed.connect(self._on_language)
             core.advice_updated.connect(self._on_advice)
-            core.alerts.changed.connect(lambda: self.topbar.set_alert_count(core.alerts.unread))
+            on(self, core.alerts.changed, lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
             self._on_map_style(core.map.style)
             core.qth_changed.connect(self.topbar.set_qth)

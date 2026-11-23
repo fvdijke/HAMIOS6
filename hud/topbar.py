@@ -174,8 +174,9 @@ class TopBar(GlassPanel):
 
 
 class WinControls(GlassPanel):
-    """Helemaal rechts: Instellingen · Volledig scherm · Afsluiten (van links naar rechts)."""
+    """Helemaal rechts: Help · Instellingen · Volledig scherm · Afsluiten (van links naar rechts)."""
 
+    help_requested = Signal()
     settings_requested = Signal()
     fullscreen_requested = Signal()
     exit_requested = Signal()
@@ -186,12 +187,15 @@ class WinControls(GlassPanel):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(9, 0, 9, 0)
         lay.setSpacing(8)
+        self.help_btn = IconButton(icon("help"), t("top.help"))
+        self.help_btn.clicked.connect(self.help_requested)
         self.gear = IconButton(icon("gear"), t("top.settings"))
         self.gear.clicked.connect(self.settings_requested)
         self.full = IconButton(icon("expand"), t("top.fullscreen"))
         self.full.clicked.connect(self.fullscreen_requested)
         self.exit_btn = IconButton(icon("power"), t("top.exit"), danger=True)
         self.exit_btn.clicked.connect(self.exit_requested)
-        for b in (self.gear, self.full, self.exit_btn):
+        btns = (self.help_btn, self.gear, self.full, self.exit_btn)
+        for b in btns:
             lay.addWidget(b)
-        self.setFixedWidth(9 + 3 * 38 + 2 * 8 + 9)
+        self.setFixedWidth(9 + len(btns) * 38 + (len(btns) - 1) * 8 + 9)

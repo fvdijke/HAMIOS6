@@ -167,6 +167,9 @@ def main() -> int:
         from hud.splash import SplashScreen
         splash = SplashScreen(cfg)
         host = _boot_matched_host(app, splash)       # EXE: precies over het uitpak-plaatje
+        if host is None:
+            from hud.splash import place_like_boot
+            place_like_boot(splash)                  # zelfde plek als het uitpak-plaatje
         (host or splash).show()
         app.processEvents()
     close_boot_splash()
@@ -191,5 +194,21 @@ def main() -> int:
     return code
 
 
+def finish(code: int = 0):
+    """Na het opslaan direct stoppen, zonder Qt's eigen opruimronde.
+
+    Bij het normaal beëindigen ruimt Python de PySide-objecten op nadat Qt al deels
+    is afgebroken; dat gaf geregeld een geheugenfout (access violation) ná het
+    afsluiten. Alles is dan al bewaard (closeEvent en main slaan de config op),
+    dus netjes wegschrijven en meteen stoppen."""
+    for f in (sys.stdout, sys.stderr):
+        try:
+            if f is not None:
+                f.flush()
+        except Exception:
+            pass
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    finish(main())

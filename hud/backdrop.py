@@ -22,15 +22,22 @@ from modules._appdir import APP_DIR
 from . import style as S
 
 
-def _cover(src: QPixmap, size: QSize) -> QPixmap:
-    """Schaal tot het vlak gevuld is en snij het midden uit (CSS object-fit: cover)."""
+def _cover(src: QPixmap, size: QSize, dpr: float = 1.0) -> QPixmap:
+    """Schaal tot het vlak gevuld is en snij het midden uit (CSS object-fit: cover).
+
+    Rekent in schermpixels (size × dpr) en geeft de pixmap die verhouding mee. Zonder
+    dat wordt een kaartopname bij schermschaal 125 % ook 1,25× te klein getekend."""
     if src.isNull() or size.isEmpty():
         return QPixmap()
-    scaled = src.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+    dpr = dpr or 1.0
+    want = QSize(max(1, round(size.width() * dpr)), max(1, round(size.height() * dpr)))
+    scaled = src.scaled(want, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                         Qt.TransformationMode.SmoothTransformation)
-    x = (scaled.width() - size.width()) // 2
-    y = (scaled.height() - size.height()) // 2
-    return scaled.copy(x, y, size.width(), size.height())
+    x = (scaled.width() - want.width()) // 2
+    y = (scaled.height() - want.height()) // 2
+    out = scaled.copy(x, y, want.width(), want.height())
+    out.setDevicePixelRatio(dpr)
+    return out
 
 
 def blur_pixmap(pm: QPixmap, factor: int = 14) -> QPixmap:
@@ -74,13 +81,16 @@ class MapBackdrop(QWidget):
         return not self._src.isNull()
 
     def _pixmap(self) -> QPixmap:
-        if self._cache_size != self.size():
+        key = QSize(round(self.width() * self.devicePixelRatioF()), round(self.height() * self.devicePixelRatioF()))
+        if self._cache_size != key:                 # ook bij een ander scherm (andere schaal)
             self._cache.clear()
-            self._cache_size = self.size()
+            self._cache_size = key
         if self._mode not in self._cache:
-            base = _cover(self._src, self.size())
+            dpr = self.devicePixelRatioF()
+            base = _cover(self._src, self.size(), dpr)
             if self._mode == "blur":
                 base = blur_pixmap(base)
+                base.setDevicePixelRatio(dpr)
             self._cache[self._mode] = base
         return self._cache[self._mode]
 

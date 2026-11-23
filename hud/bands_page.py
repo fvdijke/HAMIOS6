@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 
 from modules.i18n import tr
 
+from .qtutil import on
 from . import bands_model as BM
 from . import style as S
 from .glass import GlassPanel, caps_label, label
@@ -571,9 +572,9 @@ class BandsPage(QWidget):
             self.view_buttons[key] = b
 
         core.propagation_updated.connect(self.recalc)
-        core.solar_updated.connect(lambda _d: self.recalc())
-        core.advice_updated.connect(lambda _a: self.refresh_rows())
-        core.spots_updated.connect(lambda _s: self.refresh_rows())
+        on(self, core.solar_updated, lambda _d: self.recalc())
+        on(self, core.advice_updated, lambda _a: self.refresh_rows())
+        on(self, core.spots_updated, lambda _s: self.refresh_rows())
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.recalc)
         self._timer.start(5 * 60_000)

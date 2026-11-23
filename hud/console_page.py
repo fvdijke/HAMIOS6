@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 from modules.config import save_config
 from modules.i18n import tr
 
+from .qtutil import on
 from . import console_model as CM
 from . import style as S
 from .bands import BANDS as HAM_BANDS, band_of, format_freq
@@ -565,6 +566,8 @@ class ConsoleLayers(GlassPanel):
         self.prop.setChecked(bool(getattr(c, "console_propmap", False)))
         self.band = QComboBox()
         self.band.addItems([b for b, _ in BANDS])
+        self.band.setMaxVisibleItems(len(BANDS))
+        self.band.view().setMinimumWidth(84)
         self.band.setCurrentText(getattr(c, "propmap_band", "20m"))
         row.addWidget(self.prop)
         row.addWidget(self.band)
@@ -988,14 +991,14 @@ class ConsolePage(QWidget):
         self._beam_timer.timeout.connect(self._update_beam_info)
         self._beam_timer.start(1000)
         dxl = core.map._dx_spots
-        core.spots_updated.connect(lambda _s: self.az.set_spots(dxl._raw_spots))
+        on(self, core.spots_updated, lambda _s: self.az.set_spots(dxl._raw_spots))
         core.map.path_target.connect(self.az.set_target)
         self.az.target_picked.connect(core.map.show_path)
 
         self.station.turned.connect(self._on_turned)
         self.work.picked.connect(self._pick)
         self.work.tune.connect(lambda w: (self._pick(w), self.station._tune()))
-        core.spots_updated.connect(lambda _s: self.recalc())
+        on(self, core.spots_updated, lambda _s: self.recalc())
         core.propagation_updated.connect(self.recalc)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.recalc)
@@ -1006,7 +1009,7 @@ class ConsolePage(QWidget):
         self.btn_layers = PanelButton("layers", t("dock.layers"))
         self.btn_layers.toggled.connect(self._toggle_layers)
         # nieuwe propagatiekaart / D-RAP binnen → beam-kaart bijwerken
-        core.data_mgr.drap_ready.connect(lambda _d: QTimer.singleShot(1500, self, self._update_beam_map))
+        on(self, core.data_mgr.drap_ready, lambda _d: QTimer.singleShot(1500, self, self._update_beam_map))
         self._beam_timer2 = QTimer(self)
         self._beam_timer2.timeout.connect(self._update_beam_map)
         self._beam_timer2.start(20_000)                 # propagatiekaart wordt in een thread berekend

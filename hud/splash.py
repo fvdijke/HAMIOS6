@@ -27,6 +27,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckB
 from modules._appdir import APP_DIR
 from modules.version import VERSION, VERSION_LABEL
 
+from .qtutil import on
 from . import style as S
 from .backdrop import blur_pixmap, _cover
 from .glass import GlassPanel, IconMark, caps_label, label
@@ -266,8 +267,8 @@ class SplashScreen(QWidget):
             s = ENGINE.nearest_ionosonde(c.qth_lat, c.qth_lon)
             self.set_step("iono", "ok" if stations else "warn", s.name.split(",")[0] if s else "")
         core.iono.stations_ready.connect(iono)
-        core.iono.error_occurred.connect(lambda _e: self.set_step("iono", "warn", t("splash.offline")))
-        core.spots_updated.connect(lambda s: self.set_step("spots", "ok", f"{len(s)} spots"))
+        on(self, core.iono.error_occurred, lambda _e: self.set_step("iono", "warn", t("splash.offline")))
+        on(self, core.spots_updated, lambda s: self.set_step("spots", "ok", f"{len(s)} spots"))
         QTimer.singleShot(1500, self, lambda: self.set_step("cty", "ok" if cty._DB.loaded else "warn"))
 
         if not getattr(c, "cat_enabled", False):
@@ -364,6 +365,24 @@ class _Bar(QWidget):
             p.drawRoundedRect(QRectF(max(0, x - 60), 0, 120, self.height()), 2, 2)
 
 
+def place_like_boot(win: QWidget, img_w: int = 900, img_h: int = 560):
+    """Zet het opstartscherm op exact de plek van het uitpak-plaatje van de bootloader.
+
+    Dat plaatje (Tk) rekent in schermpixels op het HELE scherm, taakbalk inbegrepen:
+    x = int((schermbreedte - beeldbreedte) / 2). Qt rekent in logische pixels en
+    centreert anders op het vlak zonder taakbalk; dan springt het scherm bij de wissel
+    een halve taakbalk omhoog. Hier dezelfde som, terugvertaald naar logische pixels."""
+    from PySide6.QtGui import QGuiApplication
+    scr = win.screen() or QGuiApplication.primaryScreen()
+    if scr is None:
+        return
+    g, dpr = scr.geometry(), scr.devicePixelRatio() or 1.0
+    phys_w, phys_h = round(g.width() * dpr), round(g.height() * dpr)
+    x = int(0.5 * (phys_w - img_w))
+    y = int(0.5 * (phys_h - img_h))
+    win.move(g.x() + round(x / dpr), g.y() + round(y / dpr))
+
+
 class ScaledSplashHost(QWidget):
     """Toont het opstartscherm verkleind (1/schaal), zodat het in de EXE precies over
     het uitpak-plaatje van de bootloader valt (dat in fysieke pixels wordt getoond):
@@ -397,6 +416,4 @@ class ScaledSplashHost(QWidget):
         lay.addWidget(view)
         self.splash = splash
         splash.finished.connect(self.close)
-        scr = self.screen().availableGeometry() if self.screen() else None
-        if scr is not None:
-            self.move(scr.center().x() - w // 2, scr.center().y() - h // 2)
+        place_like_boot(self, round(w / scale), round(h / scale))

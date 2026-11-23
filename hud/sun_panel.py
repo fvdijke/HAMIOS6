@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QV
 from modules._appdir import APP_DIR
 from modules.version import USER_AGENT
 
+from .qtutil import on
 from . import style as S
 from .glass import GlassPanel, caps_label, label
 from .strings import t
@@ -147,7 +148,7 @@ class SunPanel(GlassPanel):
         self.src = label(t("sun.src"), S.ui_font(10), S.MUTED)
         v.addWidget(self.src)
 
-        core.solar_updated.connect(lambda _d: self._update_ssn())
+        on(self, core.solar_updated, lambda _d: self._update_ssn())
         self._load_cached()
         self._update_ssn()
         self._timer = QTimer(self)

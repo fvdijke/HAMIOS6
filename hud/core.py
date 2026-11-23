@@ -258,12 +258,20 @@ class Core(QObject):
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
                    "lightning_overlay_visible", "show_propmap")
 
+    def _profile_snapshot(self) -> dict:
+        c = self.cfg
+        d = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
+        d["map_style"] = getattr(c, "map_style", "classic")          # stijl ook per scherm
+        d["map_follow_theme"] = bool(getattr(c, "map_follow_theme", False))
+        return d
+
     def use_layer_profile(self, name: str):
-        """Lagen van scherm `name` op de kaart zetten; die van het vorige scherm bewaren."""
+        """Lagen en kaartstijl van scherm `name` op de kaart zetten; die van het vorige
+        scherm bewaren."""
         c = self.cfg
         cur = getattr(c, "layer_profile_active", "map") or "map"
         profs = dict(getattr(c, "layer_profiles", {}) or {})
-        profs[cur] = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
+        profs[cur] = self._profile_snapshot()
         if name == cur:
             c.layer_profiles = profs
             return
@@ -276,7 +284,12 @@ class Core(QObject):
             want = bool(target.get(a, getattr(c, a, False)))
             if bool(getattr(c, a, False)) != want:
                 self.set_layer(a, want)
-        profs[name] = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
+        style = target.get("map_style", getattr(c, "map_style", "classic"))
+        follow = bool(target.get("map_follow_theme", getattr(c, "map_follow_theme", False)))
+        if style != getattr(c, "map_style", "classic") or follow != bool(getattr(c, "map_follow_theme", False)):
+            c.map_style, c.map_follow_theme = style, follow
+            self.map.set_style(self.current_map_style())
+        profs[name] = self._profile_snapshot()
         c.layer_profiles = profs
         c.layer_profile_active = name
         save_config(c)
@@ -503,6 +516,21 @@ class Core(QObject):
         if getattr(self.cfg, "sat_zone_ping", True):
             from modules.sound import play_sat_enter
             threading.Thread(target=play_sat_enter, daemon=True).start()
+
+    def set_sat_hours(self, back_h: int, fwd_h: int):
+        """Lengte van de satellietbaan: uren terug (verleden) en vooruit (toekomst)."""
+        c = self.cfg
+        c.sat_back_h, c.sat_fwd_h = max(0, int(back_h)), max(0, int(fwd_h))
+        self.map.set_satellite_hours(c.sat_back_h, c.sat_fwd_h)
+        save_config(c)
+
+    def set_sat_orbits(self, on: bool):
+        """Baan tekenen voor alle gekozen satellieten (aan) of voor geen enkele (uit)."""
+        c = self.cfg
+        c.sat_path = list(c.sat_selected) if on else []
+        self.map.set_satellite_paths(set(c.sat_path))
+        save_config(c)
+        self.sats_changed.emit()
 
     def open_sat_dialog(self, parent=None):
         """De v5-satellietbeheerder (TLE-bronnen, selectie, banen, footprints)."""

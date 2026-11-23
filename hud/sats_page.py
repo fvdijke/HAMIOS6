@@ -72,7 +72,7 @@ class SatsPage(QWidget):
              lambda on: self._show_panel("passes", on)),
             ("doppler", t("sats.doppler_short"), lambda: not self.doppler.isHidden(),
              lambda on: self._show_panel("doppler", on)),
-        ])
+        ], orbits=True)
         self.layers.hide()
         self.btn_layer = PanelButton("layers", t("dock.layers"))
         self.btn_layer.toggled.connect(self._toggle_layers)
