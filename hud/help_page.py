@@ -98,6 +98,9 @@ class HelpScreen(GlassPanel):
                                 "QScrollBar::add-line, QScrollBar::sub-line { height: 0; }")
         self.text.viewport().setAutoFillBackground(False)
         right.addWidget(self.text, 1)
+        from .help6 import help_img_dir
+        self.text.setSearchPaths([help_img_dir()])       # afbeeldingen: help_img/<taal>/<naam>.jpg
+        self._shown = None
         row.addLayout(right, 1)
         self.hide()
 
@@ -173,5 +176,19 @@ class HelpScreen(GlassPanel):
         i = cur.data(Qt.ItemDataRole.UserRole)
         if i is None:
             return
-        self.text.setHtml(self.topics[i][2])
+        self._shown = i
+        self.text.setHtml(self._fit_images(self.topics[i][2]))
         self.text.verticalScrollBar().setValue(0)
+
+    def _fit_images(self, html: str) -> str:
+        """Afbeeldingen zo breed als het tekstvlak (max. de opgeslagen breedte)."""
+        import re
+        w = max(320, min(1100, self.text.viewport().width() - 24))
+        return re.sub(r"(<img [^>]*width=')\d+(')", lambda m: f"{m.group(1)}{w}{m.group(2)}", html)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if getattr(self, "_shown", None) is not None and "<img" in self.topics[self._shown][2]:
+            pos = self.text.verticalScrollBar().value()
+            self.text.setHtml(self._fit_images(self.topics[self._shown][2]))
+            self.text.verticalScrollBar().setValue(pos)

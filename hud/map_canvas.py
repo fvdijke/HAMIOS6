@@ -42,6 +42,9 @@ class StyledMapView(_mv.MapView):
     style_changed     = Signal(str)            # stijl staat op de kaart
     download_progress = Signal(str, int, int)  # stijl, ontvangen, totaal
     download_failed   = Signal(str)
+    detail_started    = Signal(str, int)       # stijl, te downloaden bytes
+    detail_progress   = Signal(str, int)       # stijl, procent
+    detail_done       = Signal(str, bool)      # stijl, gelukt
 
     _style = "classic"                         # gelezen in super().__init__
 
@@ -50,8 +53,17 @@ class StyledMapView(_mv.MapView):
         self._style_thread = None
         self._dl_thread = None
         self._hover_info = True
+        self._detail = None
         super().__init__(parent)
         self.viewport().installEventFilter(self)
+        from .map_detail import DetailLayer
+        self._detail = DetailLayer(self)           # scherpere tegels bij inzoomen
+        self._detail.need_build = self._build_detail
+        self.scene().addItem(self._detail)
+        self._detail.set_style(self._style)
+        self._detail_thread = None
+        self._detail_next = None
+        self._detail_on = True
 
     # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
     def fitInView(self, rect, mode=None):
@@ -97,6 +109,51 @@ class StyledMapView(_mv.MapView):
             return
         self._style = style
         self._load_base_map()
+        if self._detail is not None:
+            self._detail.set_style(style)
+
+    # ── detailkaart (scherper bij inzoomen) ───────────────────────────────────
+    def set_detail_enabled(self, on: bool):
+        self._detail_on = bool(on)
+        if self._detail is not None:
+            self._detail.set_enabled(on)
+
+    def _compose_base(self):
+        super()._compose_base()
+        if getattr(self, "_detail", None) is not None:
+            self._detail.update()                   # ingebakken lagen ook over de tegels
+
+    def _build_detail(self, style: str):
+        """Eerste keer ver ingezoomd in deze stijl: bron downloaden en tegels maken."""
+        if not self._detail_on:
+            return
+        from . import map_detail as MD
+        if self._detail_thread is not None:
+            if self._detail_thread.style != style:
+                self._detail_next = style            # na de huidige
+            return
+        t = MD.DetailBuildThread(style)
+        t.progress.connect(self.detail_progress)
+        t.done.connect(self._on_detail_done)
+        t.finished.connect(t.deleteLater)
+        t.finished.connect(lambda th=t: (self._threads.discard(th), setattr(self, "_detail_thread", None),
+                                         self._start_next_detail()))
+        self._threads.add(t)
+        self._detail_thread = t
+        self.detail_started.emit(style, MD.download_size(style))
+        t.start()
+
+    def _on_detail_done(self, style: str, ok: bool):
+        if ok and self._detail is not None:
+            self._detail.tiles_built(style)
+        self.detail_done.emit(style, ok)
+
+    def _start_next_detail(self):
+        nxt, self._detail_next = self._detail_next, None
+        if nxt and nxt == self._style:
+            from . import map_detail as MD
+            if not MD.tiles_ready(nxt):
+                self._build_detail(nxt)
 
     # ── vervangt MapView._load_base_map ───────────────────────────────────────
     def _load_base_map(self):

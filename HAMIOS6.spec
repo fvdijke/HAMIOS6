@@ -58,18 +58,30 @@ a = Analysis(
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 # Opstartplaatje van de bootloader: zichtbaar terwijl de EXE uitpakt (anders
-# ziet de gebruiker een paar seconden niets). Het is een kopie van het HAMIOS-
-# opstartscherm (zelfde maat en opmaak), zodat het als één scherm overloopt. HAMIOS6.py sluit het zodra het
-# eigen opstartscherm er staat. De tekstregel toont wat er geladen wordt.
+# ziet de gebruiker een paar seconden niets). Het wordt bij elke build gemaakt van
+# het echte HAMIOS-opstartscherm (make_boot_splash.py): zelfde maat, plek en versie,
+# zodat beide bij de wissel samenvallen. HAMIOS6.py sluit het zodra het eigen
+# opstartscherm er staat. De tekstregel toont wat er geladen wordt.
+import subprocess
+import sys
+try:
+    subprocess.run([sys.executable, 'make_boot_splash.py', 'splash_boot.png'], check=True, timeout=120)
+except Exception as e:                   # dan het bestaande plaatje gebruiken
+    print(f'WARNING: make_boot_splash.py mislukt ({e}); bestaand splash_boot.png gebruikt')
+
 splash = Splash(
     'splash_boot.png',
     binaries=a.binaries,
     datas=a.datas,
-    text_pos=(500, 100),                 # onder 'STARTING UP', waar daarna de stappen komen
+    text_pos=(500, 76),                  # in het stappenpaneel, waar daarna 'STARTING UP' staat
     text_size=10,
     text_color='#8b98a5',
     minify_script=True,
     always_on_top=True,
+    # NIET verkleinen (standaard max. 760x480): Tk is niet DPI-bewust en wordt door
+    # Windows met de schermschaal opgerekt, net als het Qt-opstartscherm (900x560
+    # logisch). Verkleind was het plaatje bij 125 % 950 px breed i.p.v. 1125 px.
+    max_img_size=(4096, 4096),
 )
 
 exe = EXE(

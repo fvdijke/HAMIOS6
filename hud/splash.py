@@ -112,7 +112,8 @@ class SplashScreen(QWidget):
         name = QVBoxLayout()
         name.setSpacing(2)
         name.addWidget(label("HAMIOS 6", S.display_font(44), S.TEXT))
-        name.addWidget(label(t("splash.tagline"), S.ui_font(13), S.MUTED))
+        tagline = label(t("splash.tagline"), S.ui_font(13), S.MUTED)
+        name.addWidget(tagline)
         top.addLayout(name)
         top.addStretch(1)
         bv.addLayout(top)
@@ -131,7 +132,8 @@ class SplashScreen(QWidget):
         bv.addSpacing(14)
         bv.addLayout(chips)
         bv.addSpacing(36)
-        bv.addWidget(label(self._greeting(), S.display_font(22, QFont.Weight.DemiBold), S.TEXT))
+        greet = label(self._greeting(), S.display_font(22, QFont.Weight.DemiBold), S.TEXT)
+        bv.addWidget(greet)
         sub = label(self._station_line(), S.ui_font(13), S.TEXT_2)
         sub.setWordWrap(True)
         bv.addWidget(sub)
@@ -143,7 +145,8 @@ class SplashScreen(QWidget):
         pv = QVBoxLayout(panel)
         pv.setContentsMargins(20, 18, 20, 18)
         pv.setSpacing(10)
-        pv.addWidget(caps_label(t("splash.starting")))
+        ptitle = caps_label(t("splash.starting"))
+        pv.addWidget(ptitle)
         pv.addSpacing(4)
         self.steps: dict[str, _Step] = {}
         for key in STEPS:
@@ -166,6 +169,12 @@ class SplashScreen(QWidget):
         fh.addWidget(self.show_again)
         fh.addStretch(1)
         fh.addWidget(label(t("splash.footer"), S.ui_font(12), S.MUTED))
+        # niet in het uitpak-plaatje (taal-/tijdafhankelijk): die verschijnen bij de wissel
+        self._live_only = [tagline, greet, sub, ptitle, *self.steps.values(), self.bar, foot]
+        for w in self._live_only:                   # verborgen = plek houden (niets verschuift)
+            sp = w.sizePolicy()
+            sp.setRetainSizeWhenHidden(True)
+            w.setSizePolicy(sp)
 
         self._update.connect(self._on_update)
         self._timeout = QTimer(self)
@@ -368,52 +377,41 @@ class _Bar(QWidget):
 def place_like_boot(win: QWidget, img_w: int = 900, img_h: int = 560):
     """Zet het opstartscherm op exact de plek van het uitpak-plaatje van de bootloader.
 
-    Dat plaatje (Tk) rekent in schermpixels op het HELE scherm, taakbalk inbegrepen:
-    x = int((schermbreedte - beeldbreedte) / 2). Qt rekent in logische pixels en
-    centreert anders op het vlak zonder taakbalk; dan springt het scherm bij de wissel
-    een halve taakbalk omhoog. Hier dezelfde som, terugvertaald naar logische pixels."""
+    Dat plaatje (Tk) is niet DPI-bewust: het rekent in logische pixels op het HELE
+    scherm (taakbalk inbegrepen), x = int((breedte - beeldbreedte) / 2), en Windows
+    rekt het op met de schermschaal, net als dit Qt-venster. Qt zou anders op het
+    vlak zonder taakbalk centreren: dan springt het scherm een halve taakbalk omhoog."""
     from PySide6.QtGui import QGuiApplication
     scr = win.screen() or QGuiApplication.primaryScreen()
     if scr is None:
         return
-    g, dpr = scr.geometry(), scr.devicePixelRatio() or 1.0
-    phys_w, phys_h = round(g.width() * dpr), round(g.height() * dpr)
-    x = int(0.5 * (phys_w - img_w))
-    y = int(0.5 * (phys_h - img_h))
-    win.move(g.x() + round(x / dpr), g.y() + round(y / dpr))
+    g = scr.geometry()
+    win.move(g.x() + int(0.5 * (g.width() - img_w)), g.y() + int(0.5 * (g.height() - img_h)))
 
 
-class ScaledSplashHost(QWidget):
-    """Toont het opstartscherm verkleind (1/schaal), zodat het in de EXE precies over
-    het uitpak-plaatje van de bootloader valt (dat in fysieke pixels wordt getoond):
-    zo lijkt het één opstartscherm in plaats van twee."""
-
-    def __init__(self, splash: "SplashScreen", scale: float):
-        import math
-        from PySide6.QtGui import QPainter as _QP
-        from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QVBoxLayout as _V
-        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.SplashScreen)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        w, h = math.ceil(splash.width() * scale), math.ceil(splash.height() * scale)
-        self.setFixedSize(w, h)
-        view = QGraphicsView(self)
-        view.setStyleSheet("background: transparent; border: none;")
-        view.setFrameShape(QGraphicsView.Shape.NoFrame)
-        view.viewport().setAutoFillBackground(False)
-        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        view.setRenderHints(_QP.RenderHint.Antialiasing | _QP.RenderHint.SmoothPixmapTransform
-                            | _QP.RenderHint.TextAntialiasing)
-        scene = QGraphicsScene(view)
-        view.setScene(scene)
-        splash.setWindowFlags(Qt.WindowType.Widget)
-        self.proxy = scene.addWidget(splash)
-        view.setSceneRect(0, 0, splash.width(), splash.height())
-        from PySide6.QtGui import QTransform
-        view.setTransform(QTransform.fromScale(scale, scale))
-        lay = _V(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(view)
-        self.splash = splash
-        splash.finished.connect(self.close)
-        place_like_boot(self, round(w / scale), round(h / scale))
+def render_boot_image(splash: "SplashScreen", path: str) -> None:
+    """Het uitpak-plaatje (bootloader) maken van dit opstartscherm: vaste delen op exact
+    dezelfde plek, zonder de taal- en tijdafhankelijke delen. Halftransparante randpixels
+    worden óf dicht óf doorzichtig: de bootloader maakt van transparantie magenta en
+    gaf zo roze randjes in de ronde hoeken."""
+    import numpy as np
+    from PySide6.QtGui import QImage
+    for w in splash._live_only:
+        w.hide()
+    from PySide6.QtCore import Qt as _Qt
+    img = QImage(splash.width(), splash.height(), QImage.Format.Format_ARGB32_Premultiplied)
+    img.setDevicePixelRatio(1.0)                         # altijd 900x560, welke schermschaal ook
+    img.fill(_Qt.GlobalColor.transparent)
+    splash.render(img)
+    img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    for w in splash._live_only:
+        w.show()
+    h, wd = img.height(), img.width()
+    a = np.frombuffer(img.constBits(), dtype=np.uint8, count=img.sizeInBytes()).reshape(h, img.bytesPerLine())
+    a = a[:, :wd * 4].reshape(h, wd, 4).copy()          # BGRA
+    alpha = a[..., 3]
+    a[alpha < 128] = 0
+    a[alpha >= 128, 3] = 255
+    out = QImage(a.data, wd, h, wd * 4, QImage.Format.Format_ARGB32).copy()
+    if not out.save(path, "PNG"):
+        raise OSError(f"kon {path} niet opslaan")

@@ -80,6 +80,7 @@ class AppConfig:
     hud_view:           str   = "map"       # laatst gekozen scherm
     start_view:         str   = "map"       # scherm bij het opstarten (Instellingen → Layout)
     map_hover_info:     bool  = True        # kaart: info onder de muis (prefixen, locator, tooltips)
+    map_detail:         bool  = True        # kaart: scherpere tegels bij inzoomen (eenmalige download)
     layer_profiles:     dict  = field(default_factory=dict)   # lagen per scherm (map / sats)
     console_propmap:    bool  = False       # Console: propagatiekaart op de beam-kaart
     console_drap:       bool  = False       # Console: HF-absorptie (D-RAP) op de beam-kaart

@@ -240,8 +240,10 @@ class RecRow(QFrame):
         self.evid.setFixedWidth(150)
         self.tune = QPushButton(t("brief.tune"))
         self.tune.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.tune.setFixedSize(58, 24)
         self.tune.setFont(S.ui_font(12, QFont.Weight.DemiBold))
+        from PySide6.QtGui import QFontMetrics
+        tw = QFontMetrics(self.tune.font()).horizontalAdvance(self.tune.text())
+        self.tune.setFixedSize(max(58, tw + 22), 24)        # 'Afstemmen' past ook
         self.tune.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
                                 f" border: 1px solid rgba(255,154,31,0.5); border-radius: 6px; }}"
                                 f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}")

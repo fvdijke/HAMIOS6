@@ -111,6 +111,7 @@ def build() -> list[Tab]:
             ], extra="map_styles", wide=True),
             Section("6:set6.hover", [
                 F("map_hover_info", "check", "6:set6.hover_info", tip="6:set6.hover_tip"),
+                F("map_detail", "check", "6:set6.detail", tip="6:set6.detail_tip"),
             ]),
             Section("sec.grat", [
                 F("grat_step", "choice", "set.map.grat_step", options=[(10, "10°"), (20, "20°"), (30, "30°")]),

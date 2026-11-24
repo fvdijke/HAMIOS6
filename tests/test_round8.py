@@ -113,22 +113,5 @@ class WindowTests(unittest.TestCase):
         self.win.dock.select("map")
 
 
-class SplashTests(unittest.TestCase):
-
-    def test_scaled_host_matches_boot_image(self):
-        if not os.environ.get("HAMIOS6_HOME"):
-            self.skipTest("alleen via run_tests.py")
-        from PySide6.QtWidgets import QApplication
-        QApplication.instance() or QApplication([])
-        from modules.config import AppConfig
-        from hud.splash import ScaledSplashHost, SplashScreen
-        s = SplashScreen(AppConfig())
-        h = ScaledSplashHost(s, 0.8)
-        self.assertEqual((h.width(), h.height()), (720, 448))     # 900×560 × 0,8
-        s.finish()
-        self.assertFalse(h.isVisible())
-        h.deleteLater()
-
-
 if __name__ == "__main__":
     unittest.main()

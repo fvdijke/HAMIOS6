@@ -172,6 +172,8 @@ class HudWindow(QMainWindow):
             self.settings.resized.connect(self._layout)
             self.alerts_popup = AlertsPopup(core, root)
             core.language_changed.connect(self._on_language)
+            self._start_lang = getattr(cfg, "language", "en")
+            self._asked_lang = None
             core.advice_updated.connect(self._on_advice)
             on(self, core.alerts.changed, lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
@@ -283,32 +285,38 @@ class HudWindow(QMainWindow):
         else:
             self.showFullScreen()
 
-    def confirm_exit(self):
-        """Rode knop: eerst vragen (HUD-sheet), dan pas afsluiten."""
+    def ask(self, title: str, question: str, yes: str, no: str, on_yes, danger: bool = False):
+        """Ja/nee-vraag als HUD-sheet in het venster (nooit een los Windows-venster,
+        dat achter het gemaximaliseerde venster kan vallen: dan lijkt HAMIOS te hangen)."""
         from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
         from .glass import label
         from .sheet import open_sheet
-        from .strings import t
         dlg = QDialog()
         v = QVBoxLayout(dlg)
         v.setContentsMargins(6, 6, 6, 6)
         v.setSpacing(16)
-        msg = label(t("exit.question"), S.ui_font(15), S.TEXT)
+        msg = label(question, S.ui_font(15), S.TEXT)
         msg.setWordWrap(True)
         v.addWidget(msg)
         row = QHBoxLayout()
         row.addStretch(1)
-        no = QPushButton(t("exit.no"))
-        no.clicked.connect(dlg.reject)
-        yes = QPushButton(t("exit.yes"))
-        yes.setObjectName("danger")                    # rood (stijl staat in de sheet)
-        yes.setDefault(True)
-        yes.clicked.connect(dlg.accept)
-        row.addWidget(no)
-        row.addWidget(yes)
+        b_no = QPushButton(no)
+        b_no.clicked.connect(dlg.reject)
+        b_yes = QPushButton(yes)
+        if danger:
+            b_yes.setObjectName("danger")              # rood (stijl staat in de sheet)
+        b_yes.setDefault(True)
+        b_yes.clicked.connect(dlg.accept)
+        row.addWidget(b_no)
+        row.addWidget(b_yes)
         v.addLayout(row)
-        dlg.accepted.connect(self.close)
-        open_sheet(self, dlg, t("exit.title"), size=(440, 200))
+        dlg.accepted.connect(on_yes)
+        return open_sheet(self, dlg, title, size=(480, 210))
+
+    def confirm_exit(self):
+        """Rode knop: eerst vragen (HUD-sheet), dan pas afsluiten."""
+        from .strings import t
+        self.ask(t("exit.title"), t("exit.question"), t("exit.yes"), t("exit.no"), self.close, danger=True)
 
     def _open_menu(self):
         from PySide6.QtCore import QPoint
@@ -357,6 +365,8 @@ class HudWindow(QMainWindow):
         self.stack.show()
         self.dock.show()
         self.show_view(self.current or "map")
+        if self.core is not None:
+            QTimer.singleShot(0, self, self._ask_language_restart)   # na het terugkeren naar het scherm
 
     def open_help(self, topic: str | None = None):
         self._open_sheet(self.help, topic)
@@ -380,12 +390,20 @@ class HudWindow(QMainWindow):
             QMessageBox.warning(self, "HAM Antenna Designer", tr("ant.start_failed", exe=exe, e=e))
 
     def _on_language(self, _lang: str):
-        from PySide6.QtWidgets import QMessageBox
+        """Taal gewijzigd: na het sluiten van Instellingen één keer vragen of
+        HAMIOS opnieuw moet starten (niet midden in het instellingenscherm)."""
+        if self.settings is not None and not self.settings.isHidden():
+            return                                   # _settings_closed vraagt het straks
+        self._ask_language_restart()
+
+    def _ask_language_restart(self):
         from .strings import t
-        yes = QMessageBox.StandardButton.Yes
-        if QMessageBox.question(self, t("lang.title"), t("lang.restart"),
-                                yes | QMessageBox.StandardButton.No) == yes:
-            self.restart_app()
+        lang = getattr(self.cfg, "language", "en")
+        if lang == self._start_lang or lang == self._asked_lang:
+            return                                   # terug naar de starttaal, of al gevraagd
+        self._asked_lang = lang
+        self.ask(t("lang.title"), t("lang.restart"), t("lang.restart_now"), t("lang.later"),
+                 self.restart_app)
 
     def restart_app(self):
         """Netjes afsluiten en opnieuw starten (taal, thema)."""

@@ -335,13 +335,14 @@ class SettingsScreen(GlassPanel):
             grp = QButtonGroup(self)
             for code, name in (("en", "English"), ("nl", "Nederlands")):
                 rb = QRadioButton(name)
+                rb.setProperty("lang_code", code)
                 rb.setChecked(val == code)
                 rb.toggled.connect(lambda on, cc=code, ff=f: on and self._set(ff, cc))
                 grp.addButton(rb)
                 box.addWidget(rb)
             box.addStretch(1)
             lay.addLayout(box)
-            self.editors[f.attr] = (grp, lambda v, g=grp: [b.setChecked(b.text().lower()[:2] == v)
+            self.editors[f.attr] = (grp, lambda v, g=grp: [b.setChecked(b.property("lang_code") == v)
                                                           for b in g.buttons()])
             return
         if f.kind in ("int", "float"):

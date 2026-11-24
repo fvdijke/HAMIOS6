@@ -24,7 +24,7 @@ panels. HAMIOS 6 runs <b>next to</b> HAMIOS 5 — it has its own folder and its 
 <li><b>Dock</b> (bottom): switch between the six views — <b>Map, Bands, Console, Sats, Listen,
   Space</b>. The buttons on the right of the dock belong to the view you are in.</li>
 <li><b>Top bar</b>: the verdict and one-line briefing, search (Ctrl K), the <b>bell</b> with alerts,
-  the clock (local time at your QTH and UTC; hover it for the next data refresh) and the <b>gear</b> (Settings, Help, HAM Antenna Designer, full screen).</li>
+  the clock (local time at your QTH and UTC; hover it for the next data refresh) and, at the far right, <b>Help</b> (?), the <b>gear</b> (Settings, HAM Antenna Designer), <b>full screen</b> and the red <b>exit</b> button.</li>
 <li><b>CAT bar</b> (top right): your radio on every view — frequency, band ‹ ›, rotator heading and a
   button to the Console.</li>
 </ul>
@@ -67,6 +67,11 @@ drag to pan, scroll to zoom. Clicks between the panels go to the map.</p>
 <p>Classic (HAMIOS 5), Dark, Light, High contrast and Satellite are built in; Night lights and Relief
 are downloaded the first time you choose them (public domain, Wikimedia Commons). All styles show the
 same layers. With <i>Follow theme</i> the style follows the theme.</p>
+<h4>Sharper when you zoom in</h4>
+<p>The world map is 4096 px wide. When you zoom in far, HAMIOS switches to sharper map tiles (2× and 4× more
+detail) and only loads the part you see. The first time, it downloads the full-size NASA map once (6–26 MB
+per style) and prepares the tiles in the background (about 30 s; you get a notice under the bell).
+Switch it off in <i>Settings → Map</i>.</p>
 """),
     ("🖥 The six views", "Bands", """
 <h3>Bands</h3>
@@ -161,8 +166,8 @@ HAMIOS 6 draait <b>naast</b> HAMIOS 5 — met een eigen map en eigen instellinge
 <li><b>Dock</b> (onder): wissel tussen de zes schermen — <b>Kaart, Banden, Console, Sats, Luisteren,
   Ruimte</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
 <li><b>Bovenbalk</b>: het oordeel en de briefing op één regel, zoeken (Ctrl K), de <b>bel</b> met
-  meldingen, de klok (lokale tijd op uw QTH en UTC; muis erop voor de volgende verversing) en het <b>tandwiel</b> (Instellingen, Help, HAM Antenna Designer,
-  volledig scherm).</li>
+  meldingen, de klok (lokale tijd op je QTH en UTC; muis erop voor de volgende verversing) en helemaal rechts
+  <b>Help</b> (?), het <b>tandwiel</b> (Instellingen, HAM Antenna Designer), <b>volledig scherm</b> en de rode <b>afsluitknop</b>.</li>
 <li><b>CAT-balk</b> (rechtsboven): je radio op elk scherm — frequentie, band ‹ ›, rotorrichting en
   een knop naar de Console.</li>
 </ul>
@@ -207,6 +212,11 @@ slepen = verschuiven, scrollen = zoomen. Klikken tussen de panelen gaan naar de 
 <p>Klassiek (HAMIOS 5), Donker, Licht, Hoog contrast en Satelliet zijn ingebouwd; Nachtlichten en
 Reliëf worden gedownload als je ze voor het eerst kiest (publiek domein, Wikimedia Commons). Alle
 stijlen tonen dezelfde lagen. Met <i>Volg thema</i> volgt de stijl het thema.</p>
+<h4>Scherper bij inzoomen</h4>
+<p>De wereldkaart is 4096 px breed. Zoom je ver in, dan schakelt HAMIOS over op scherpere kaarttegels (2× en
+4× meer detail) en laadt alleen het stuk dat je ziet. De eerste keer downloadt hij één keer de NASA-kaart op
+volle grootte (6–26 MB per stijl) en maakt de tegels in de achtergrond (ca. 30 s; je krijgt een melding onder
+het belletje). Uitzetten kan in <i>Instellingen → Kaart</i>.</p>
 """),
     ("🖥 De zes schermen", "Banden", """
 <h3>Banden</h3>
@@ -486,6 +496,136 @@ _FIX_NL = {
 }
 
 
+# ── geïllustreerde help ─────────────────────────────────────────────────────────
+# Per afbeelding: (bestand, onderwerp-titel EN, onderwerp-titel NL, [(sleutel, EN, NL)]).
+# De nummers op de afbeelding volgen deze volgorde. make_help_images.py maakt de
+# afbeeldingen (hud/help_img/<taal>/<bestand>.jpg) en zet de nummers op de
+# onderdelen die bij de sleutels horen; tests/test_help_images.py bewaakt dat.
+FIGURES = [
+    ("window", "Welcome to HAMIOS 6", "Welkom bij HAMIOS 6", [
+        ("verdict", "Verdict and one-line briefing: how the bands are now.",
+                    "Oordeel en briefing in één regel: hoe de banden er nu voor staan."),
+        ("search", "Search (Ctrl K): a callsign, locator, country, band or setting.",
+                   "Zoeken (Ctrl K): roepnaam, locator, land, band of instelling."),
+        ("bell", "Alerts: the number of new alerts; click for the list.",
+                 "Meldingen: het aantal nieuwe meldingen; klik voor de lijst."),
+        ("clock", "Local time at your QTH and UTC; hover for the next data refresh.",
+                  "Lokale tijd op je QTH en UTC; wijs aan voor de volgende verversing."),
+        ("catbar", "CAT bar: your radio on every view: frequency, band, rotator and the Console.",
+                   "CAT-balk: je radio op elk scherm: frequentie, band, rotor en de Console."),
+        ("help", "Help (F1): this window.", "Help (F1): dit venster."),
+        ("gear", "Settings, HAM Antenna Designer and more.", "Instellingen, HAM Antenna Designer en meer."),
+        ("full", "Full screen (F11).", "Volledig scherm (F11)."),
+        ("exit", "Exit HAMIOS 6 (asks first).", "HAMIOS 6 afsluiten (vraagt eerst)."),
+        ("dock", "Dock: the six views (Ctrl 1 … 6).", "Dock: de zes schermen (Ctrl 1 … 6)."),
+        ("overview", "Overview: the propagation overview as a pop-up, on every view.",
+                     "Overzicht: het propagatie-overzicht als pop-up, op elk scherm."),
+        ("viewbtns", "Buttons of the current view (here: Layers, Briefing, Side panel).",
+                     "Knoppen van het huidige scherm (hier: Lagen, Briefing, Zijpaneel)."),
+    ]),
+    ("map", "Map", "Kaart", [
+        ("brief", "Briefing: verdict, events and recommendations. Click one to draw the path and tune.",
+                  "Briefing: oordeel, gebeurtenissen en aanbevelingen. Klik er een voor het pad en afstemmen."),
+        ("space", "Space weather: SFI, Kp, X-ray and Bz.", "Ruimteweer: SFI, Kp, röntgen en Bz."),
+        ("lightning", "Lightning · QRN: nearest strike and its direction.",
+                      "Onweer · QRN: dichtstbijzijnde inslag en de richting."),
+        ("nextpass", "Next satellite pass.", "Volgende satellietovergang."),
+        ("side", "Side panel: Spots, WSPR, My signal, Watchlist and Path.",
+                 "Zijpaneel: Spots, WSPR, Mijn signaal, Watchlist en Pad."),
+        ("map", "The map: click for a great-circle path, drag to pan, scroll to zoom.",
+                "De kaart: klik voor een grootcirkelpad, sleep om te schuiven, scroll om te zoomen."),
+    ]),
+    ("layers", "Map", "Kaart", [
+        ("style", "Layers: map style (or follow the theme). Each view keeps its own style.",
+                  "Lagen: kaartstijl (of volg het thema). Elk scherm houdt zijn eigen stijl."),
+        ("overlays", "Map layers: grey line, aurora, D-RAP, grid, DX spots, satellites, lightning …",
+                     "Kaartlagen: grijze lijn, aurora, D-RAP, raster, DX-spots, satellieten, onweer …"),
+        ("propmap", "Propagation map with its band.", "Propagatiekaart met de band."),
+        ("panels", "Panels of this view on/off.", "Panelen van dit scherm aan/uit."),
+    ]),
+    ("bands", "Bands", "Banden", [
+        ("radar", "Band radar: rings = bands, slices = hours, colour = chance. Hover for details.",
+                  "Bandradar: ringen = banden, taartpunten = uren, kleur = kans. Wijs aan voor details."),
+        ("list", "Bands now: status, activity, spots, direction and a frequency to try (click = tune).",
+                 "Banden nu: status, activiteit, spots, richting en een frequentie om te proberen (klik = afstemmen)."),
+        ("viewbtns", "Now / 24 hours: switch the right-hand side.", "Nu / 24 uur: wissel de rechterkant."),
+    ]),
+    ("console", "Console", "Console", [
+        ("rig", "Radio: VFO, meters, mode and band buttons.", "Radio: VFO, meters, mode- en bandknoppen."),
+        ("work", "Workable now: click to select, double-click to tune.",
+                 "Nu werkbaar: klik = selecteren, dubbelklik = afstemmen."),
+        ("beam", "Beam view: open directions and countries around your QTH, your antenna heading.",
+                 "Beam-weergave: open richtingen en landen rond je QTH, je antennerichting."),
+        ("station", "Selected station: bearing, distance, chance; Tune, Turn rotator, Watchlist.",
+                    "Gekozen station: richting, afstand, kans; Afstemmen, Rotor draaien, Watchlist."),
+        ("viewbtns", "Layers of the beam map and the CAT log.", "Lagen van de beam-kaart en het CAT-log."),
+    ]),
+    ("sats", "Sats", "Sats", [
+        ("map", "Satellites on the map: positions, orbits and footprints.",
+                "Satellieten op de kaart: posities, banen en footprints."),
+        ("passes", "Passes for the next 24 hours.", "Overgangen voor de komende 24 uur."),
+        ("doppler", "Doppler: corrected down- and uplink, Tune and Follow.",
+                    "Doppler: gecorrigeerde down- en uplink, Afstemmen en Volgen."),
+        ("viewbtns", "Manage satellites and the Sats layers (orbit hours back and ahead).",
+                     "Satellieten beheren en de Sats-lagen (uren baan terug en vooruit)."),
+    ]),
+    ("listen", "Listen", "Luisteren", [
+        ("lists", "Broadcast (EiBi), numbers stations and digital modes, with search and filters.",
+                  "Omroep (EiBi), nummerstations en digitale modes, met zoeken en filters."),
+        ("selected", "Selected: details, Tune, favourite and your notes.",
+                     "Gekozen: details, Afstemmen, favoriet en je notities."),
+    ]),
+    ("space", "Space", "Ruimte", [
+        ("solar", "Solar and ionosphere values.", "Zon- en ionosfeerwaarden."),
+        ("storm", "NOAA storm forecast and 27-day outlook.", "NOAA-stormverwachting en 27-daagse vooruitblik."),
+        ("charts", "Charts: Kp, Bz, X-ray, solar and band history.",
+                   "Grafieken: Kp, Bz, röntgen, zon- en bandgeschiedenis."),
+        ("verify", "Model vs reality: how well the forecast matched what was heard.",
+                   "Model vs werkelijkheid: hoe goed de voorspelling klopte met wat er gehoord is."),
+        ("iono", "Ionosondes near your QTH.", "Ionosondes bij je QTH."),
+        ("sun", "Sunspots: live NASA SDO images and NOAA regions.",
+                "Zonnevlekken: live NASA SDO-beelden en NOAA-regio\'s."),
+    ]),
+]
+
+_HELP_IMG_W = 820          # weergavebreedte in het helpvenster (px)
+
+
+def help_img_dir() -> str:
+    import os
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "help_img")
+
+
+def figure_html(name: str, keys: list, lang: str) -> str:
+    """Afbeelding met genummerde uitleg (leeg als de afbeelding ontbreekt)."""
+    import os
+    rel = f"{lang}/{name}.jpg"
+    if not os.path.exists(os.path.join(help_img_dir(), rel)):
+        return ""
+    nl = lang == "nl"
+    rows = []
+    for i, (_k, en_t, nl_t) in enumerate(keys, 1):
+        rows.append("<tr><td valign='top' style='padding:3px 10px 3px 0'>"
+                    "<span style='background:#ff9a1f; color:#1a0f00; font-weight:700;'>"
+                    f"&nbsp;{i}&nbsp;</span></td><td style='padding:3px 0'>{nl_t if nl else en_t}</td></tr>")
+    return (f"<p><img src='{rel}' width='{_HELP_IMG_W}'></p>"
+            f"<table cellspacing='0' cellpadding='0'>{''.join(rows)}</table>")
+
+
+def _with_figures(v6: list, lang: str) -> list:
+    """Afbeeldingen (met genummerde uitleg) direct onder de kop van hun onderwerp."""
+    nl = lang == "nl"
+    out = []
+    for cat, title, html in v6:
+        figs = "".join(figure_html(name, keys, lang) for name, fen, fnl, keys in FIGURES
+                       if (fnl if nl else fen) == title)
+        if figs:
+            end = html.find("</h3>")
+            html = html[:end + 5] + figs + html[end + 5:] if end >= 0 else figs + html
+        out.append((cat, title, html))
+    return out
+
+
 def topics(lang: str) -> list[tuple[str, str, str]]:
     """[(categorie, titel, html)]: eerst HAMIOS 6, dan de geldige v5-onderwerpen."""
     from modules import help_dialog as H
@@ -494,7 +634,7 @@ def topics(lang: str) -> list[tuple[str, str, str]]:
     v5 = H._HELP if nl else H._HELP_EN
     rep = _REPLACE_NL if nl else _REPLACE_EN
     fixes = _FIX_NL if nl else _FIX_EN
-    out = list(v6)
+    out = _with_figures(list(v6), lang)
     for cat, title, html in v5:
         if title in _DROP:
             continue

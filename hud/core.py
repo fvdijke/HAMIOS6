@@ -107,6 +107,8 @@ class Core(QObject):
 
         # ── kaart ──────────────────────────────────────────────────────────────
         self.map = StyledMapView(self.current_map_style())
+        self.map.detail_started.connect(self._on_detail_started)
+        self.map.detail_done.connect(self._on_detail_done)
         self.map.style_changed.connect(self.map_style_changed)
 
         # ── NOAA + model ───────────────────────────────────────────────────────
@@ -220,6 +222,8 @@ class Core(QObject):
         m.set_overlay_font_size(c.overlay_font_size)
         if hasattr(m, "set_hover_info"):
             m.set_hover_info(getattr(c, "map_hover_info", True))
+        if hasattr(m, "set_detail_enabled"):
+            m.set_detail_enabled(getattr(c, "map_detail", True))
         m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
         m.set_grat_step(getattr(c, "grat_step", 30))
         m.set_sun_size(getattr(c, "sun_icon_px", 24))
@@ -524,6 +528,16 @@ class Core(QObject):
         if getattr(self.cfg, "sat_zone_ping", True):
             from modules.sound import play_sat_enter
             threading.Thread(target=play_sat_enter, daemon=True).start()
+
+    def _on_detail_started(self, style: str, nbytes: int):
+        from .strings import t
+        text = t("detail.started", mb=f"{nbytes / 1e6:.0f}") if nbytes else t("detail.started_local")
+        self.alerts.add("🗺", text, "#4FC3F7", t("detail.source"))
+
+    def _on_detail_done(self, style: str, ok: bool):
+        from .strings import t
+        self.alerts.add("🗺", t("detail.ready" if ok else "detail.failed"),
+                        "#3ddc84" if ok else "#ff8a8a", t("detail.source"))
 
     def check_update(self):
         """Nieuwere versie op hamios.space? → update_available + één melding (bel)."""

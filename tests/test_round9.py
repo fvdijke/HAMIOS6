@@ -37,12 +37,10 @@ class SplashPlaceTests(unittest.TestCase):
         from hud.splash import place_like_boot
         w = QWidget()
         place_like_boot(w)
-        scr = QGuiApplication.primaryScreen()
-        g, dpr = scr.geometry(), scr.devicePixelRatio()
-        want_x = int(0.5 * (round(g.width() * dpr) - 900))     # som van de Tk-bootloader
-        want_y = int(0.5 * (round(g.height() * dpr) - 560))
-        self.assertLessEqual(abs((w.x() - g.x()) * dpr - want_x), dpr)
-        self.assertLessEqual(abs((w.y() - g.y()) * dpr - want_y), dpr)
+        g = QGuiApplication.primaryScreen().geometry()
+        # som van de (niet DPI-bewuste) Tk-bootloader: logische pixels, hele scherm
+        self.assertEqual(w.x() - g.x(), int(0.5 * (g.width() - 900)))
+        self.assertEqual(w.y() - g.y(), int(0.5 * (g.height() - 560)))
         w.deleteLater()
 
 
@@ -139,6 +137,28 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(b.count(), len(BANDS))
         self.assertGreaterEqual(b.maxVisibleItems(), len(BANDS))
         self.assertIn("QAbstractItemView", self.win.views["map"].layers.styleSheet())
+
+
+class BootImageTests(unittest.TestCase):
+
+    def test_boot_image_matches_splash(self):
+        if not os.environ.get("HAMIOS6_HOME"):
+            self.skipTest("alleen via run_tests.py")
+        _app()
+        import tempfile
+        from PySide6.QtGui import QImage
+        from modules.config import AppConfig
+        from hud.splash import SplashScreen, render_boot_image
+        s = SplashScreen(AppConfig())
+        out = os.path.join(tempfile.mkdtemp(), "boot.png")
+        render_boot_image(s, out)
+        img = QImage(out)
+        self.assertEqual((img.width(), img.height()), (900, 560))   # = opstartscherm, niet verkleind
+        alphas = {img.pixelColor(x, y).alpha() for x in range(0, 24) for y in range(0, 24)}
+        self.assertLessEqual(alphas, {0, 255})                      # geen halftransparante hoekpixels
+        self.assertFalse(any(w.isHidden() for w in s._live_only))  # scherm zelf weer compleet
+        s._closed = True
+        s.hide()
 
 
 if __name__ == "__main__":
