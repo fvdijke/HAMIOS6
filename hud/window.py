@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QRect, Signal, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import QMainWindow, QWidget, QStackedWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, QStackedWidget
 
 from modules.config import save_config
 from modules.i18n import tr
@@ -501,10 +501,18 @@ class HudWindow(QMainWindow):
             sh.raise_()                                  # een open v5-dialoog blijft bovenaan
 
     def closeEvent(self, ev):
+        """Afsluiten moet direct reageren: eerst bewaren en het venster weg, dan pas
+        stoppen — zonder te wachten op downloads of de radio."""
         import datetime as _dt
+        import threading
         self.cfg.last_session = _dt.datetime.now().strftime("%d %b %H:%M")
-        self.cat.stop()
-        if self.core is not None:
-            self.core.stop()
         save_config(self.cfg)
+        self.hide()
+        QApplication.processEvents()
+        # CAT: COM-poort netjes sluiten, maar hooguit 1 s wachten (lopende vraag aan de radio)
+        t = threading.Thread(target=self.cat.stop, daemon=True, name="stop-cat")
+        t.start()
+        t.join(1.0)
+        if self.core is not None:
+            self.core.stop(wait=False)
         super().closeEvent(ev)

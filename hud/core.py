@@ -186,15 +186,33 @@ class Core(QObject):
                     started.add(id(th))
                     th.start()
 
-    def stop(self):
+    def stop(self, wait: bool = True):
+        """Alles stoppen en bewaren. wait=False (afsluiten): de downloads alleen een
+        stopsignaal geven en niet wachten tot ze klaar zijn; anders kon het venster tot
+        ~9 s bevriezen als er net NOAA-, ionosonde- of WSPR-gegevens binnenkwamen.
+        HAMIOS6.finish() stopt het proces daarna hoe dan ook."""
         for t in self._timers:
             t.stop()
-        self.data_mgr.stop()
-        self.map._lightning._worker.stop()
-        self.wspr.stop()
-        self.iono.stop()
-        self.verifier.save()
+        self.verifier.save()                       # eerst bewaren
         self.spot_history.save()
+        if wait:
+            self.data_mgr.stop()
+            self.map._lightning._worker.stop()
+            self.wspr.stop()
+            self.iono.stop()
+            return
+        try:
+            self.data_mgr._timer.stop()
+            th = self.data_mgr._thread
+            if th is not None and th.isRunning():
+                th.requestInterruption()
+        except (AttributeError, RuntimeError):
+            pass
+        for feed in (self.wspr, self.iono):
+            feed._running = False
+            feed._wake.set()
+        # het onweer-websocket sluiten kan even duren: niet op wachten
+        threading.Thread(target=self.map._lightning._worker.stop, daemon=True, name="stop-lightning").start()
 
     def _every(self, ms: int, fn):
         t = QTimer(self)
