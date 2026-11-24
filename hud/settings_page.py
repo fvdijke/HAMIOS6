@@ -503,6 +503,11 @@ class SettingsScreen(GlassPanel):
         lay.addLayout(row)
         return row
 
+    def _extra_feedback(self, lay):
+        from .feedback import FeedbackForm
+        self.feedback = FeedbackForm(self._core.cfg, lambda: getattr(self._window, "current", "") or "")
+        lay.addWidget(self.feedback)
+
     def _extra_map_styles(self, lay):
         grid = QGridLayout()
         grid.setSpacing(10)

@@ -236,6 +236,7 @@ def build() -> list[Tab]:
         ]),
         Tab("about", "set.tab.about.lbl", "help", [
             Section("sec.version", [], extra="version"),
+            Section("6:fb.title", [], extra="feedback"),
             Section("set.lang_section", [
                 F("language", "lang", "set.lang_section"),
             ], note="about.lang_note"),
