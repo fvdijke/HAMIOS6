@@ -67,6 +67,12 @@ drag to pan, scroll to zoom. Clicks between the panels go to the map.</p>
 <p>Classic (HAMIOS 5), Dark, Light, High contrast and Satellite are built in; Night lights and Relief
 are downloaded the first time you choose them (public domain, Wikimedia Commons). All styles show the
 same layers. With <i>Follow theme</i> the style follows the theme.</p>
+<h4>Weather: clouds and precipitation</h4>
+<p>Two layers in <b>Layers</b> show the weather on the map, refreshed every 10 minutes while they are on:
+<b>Clouds (satellite)</b> — the infrared mosaic of all weather satellites (NOAA GMGSI), worldwide up to about
+72°, day and night; high, cold cloud tops are the whitest. <b>Precipitation (radar)</b> — rain and snow from
+weather radars (RainViewer), where radars exist: Europe, North America, Australia, Japan and more, not over
+open sea (light blue is snow). Sources: NOAA nowCOAST and RainViewer.</p>
 <h4>Sharper when you zoom in</h4>
 <p>The world map is 4096 px wide. When you zoom in far, HAMIOS switches to sharper map tiles (2× and 4× more
 detail) and only loads the part you see. The first time, it downloads the full-size NASA map once (6–26 MB
@@ -212,6 +218,12 @@ slepen = verschuiven, scrollen = zoomen. Klikken tussen de panelen gaan naar de 
 <p>Klassiek (HAMIOS 5), Donker, Licht, Hoog contrast en Satelliet zijn ingebouwd; Nachtlichten en
 Reliëf worden gedownload als je ze voor het eerst kiest (publiek domein, Wikimedia Commons). Alle
 stijlen tonen dezelfde lagen. Met <i>Volg thema</i> volgt de stijl het thema.</p>
+<h4>Weer: bewolking en neerslag</h4>
+<p>Twee lagen in <b>Lagen</b> tonen het weer op de kaart, elke 10 minuten ververst zolang ze aan staan:
+<b>Bewolking (satelliet)</b> — het infraroodmozaïek van alle weersatellieten (NOAA GMGSI), wereldwijd tot
+ca. 72°, dag en nacht; hoge, koude wolkentoppen zijn het witst. <b>Neerslag (radar)</b> — regen en sneeuw van
+weerradars (RainViewer), waar radars staan: Europa, Noord-Amerika, Australië, Japan en meer, niet boven open
+zee (lichtblauw is sneeuw). Bronnen: NOAA nowCOAST en RainViewer.</p>
 <h4>Scherper bij inzoomen</h4>
 <p>De wereldkaart is 4096 px breed. Zoom je ver in, dan schakelt HAMIOS over op scherpere kaarttegels (2× en
 4× meer detail) en laadt alleen het stuk dat je ziet. De eerste keer downloadt hij één keer de NASA-kaart op

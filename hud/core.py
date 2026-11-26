@@ -107,6 +107,11 @@ class Core(QObject):
 
         # ── kaart ──────────────────────────────────────────────────────────────
         self.map = StyledMapView(self.current_map_style())
+        from .weather import WeatherItem
+        self.weather_items = {"clouds": WeatherItem(0.8), "precip": WeatherItem(0.85)}
+        for it in self.weather_items.values():
+            self.map.scene().addItem(it)
+        self._wx_thread = None
         self.map.detail_started.connect(self._on_detail_started)
         self.map.detail_done.connect(self._on_detail_done)
         self.map.style_changed.connect(self.map_style_changed)
@@ -174,6 +179,11 @@ class Core(QObject):
         self.apply_config()
         QTimer.singleShot(6000, self, self._check_tle_age)
         QTimer.singleShot(8000, self, self.check_update)            # na het opstarten
+        from .weather import REFRESH_MIN
+        self._every(REFRESH_MIN * 60_000, self.refresh_weather)       # weerlagen (alleen als aan)
+        for kind, attr in (("clouds", "show_clouds"), ("precip", "show_precip")):
+            if getattr(self.cfg, attr, False):
+                self._show_weather(kind, True)
         self._update_timer = QTimer(self)
         self._update_timer.timeout.connect(self.check_update)
         self._update_timer.start(6 * 3600_000)                       # en elke 6 uur
@@ -286,7 +296,7 @@ class Core(QObject):
     # Kaart en Sats delen één kaart, maar elk scherm heeft zijn eigen lagen
     LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
-                   "lightning_overlay_visible", "show_propmap")
+                   "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip")
 
     def _profile_snapshot(self) -> dict:
         c = self.cfg
@@ -341,6 +351,8 @@ class Core(QObject):
             "show_callsign_overlay": lambda: m.set_callsign_overlay_visible(on),
             "show_drap":     lambda: m.set_drap_visible(on),
             "show_propmap":  lambda: (m.set_propmap_visible(on), self.refresh_propmap()),
+            "show_clouds":   lambda: self._show_weather("clouds", on),
+            "show_precip":   lambda: self._show_weather("precip", on),
             "lightning_overlay_visible": lambda: (
                 m.set_lightning_visible(on),
                 m.set_lightning_radius(int(getattr(c, "lightning_beep_r", 0)) if on else 0),
@@ -546,6 +558,38 @@ class Core(QObject):
         if getattr(self.cfg, "sat_zone_ping", True):
             from modules.sound import play_sat_enter
             threading.Thread(target=play_sat_enter, daemon=True).start()
+
+    # ── weerlagen (bewolking, neerslag) ──────────────────────────────────────
+    def _show_weather(self, kind: str, on: bool):
+        it = self.weather_items[kind]
+        it.setVisible(on)
+        if on and it.pixmap().isNull():
+            self.refresh_weather([kind])                 # eerste keer: meteen ophalen
+
+    def refresh_weather(self, kinds: list | None = None):
+        """Zichtbare weerlagen opnieuw ophalen (in de achtergrond)."""
+        if kinds is None:
+            kinds = [k for k, a in (("clouds", "show_clouds"), ("precip", "show_precip"))
+                     if getattr(self.cfg, a, False)]
+        if not kinds:
+            return
+        if self._wx_thread is not None:
+            try:
+                if self._wx_thread.isRunning():
+                    QTimer.singleShot(5000, self, lambda k=list(kinds): self.refresh_weather(k))
+                    return
+            except RuntimeError:
+                pass
+        from .weather import WeatherFetch
+        t = WeatherFetch(kinds)
+        t.done.connect(self._on_weather)
+        t.finished.connect(t.deleteLater)
+        t.finished.connect(lambda: setattr(self, "_wx_thread", None))
+        self._wx_thread = t
+        t.start()
+
+    def _on_weather(self, kind: str, img, stamp: int):
+        self.weather_items[kind].set_image(img, stamp)
 
     def _on_detail_started(self, style: str, nbytes: int):
         from .strings import t

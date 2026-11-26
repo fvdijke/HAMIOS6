@@ -31,6 +31,8 @@ class AppConfig:
     show_psk:              bool  = False    # PSKReporter digitale propagatiepaden
     show_callsign_overlay:        bool  = False    # DXCC callsign prefix + country overlay
     show_drap:             bool  = False    # NOAA D-RAP HF-absorptie als kaartlaag
+    show_clouds:           bool  = False    # HAMIOS 6: bewolking (NOAA GMGSI-satellietmozaïek)
+    show_precip:           bool  = False    # HAMIOS 6: neerslag (RainViewer-radar)
     show_propmap:          bool  = False    # propagatiekaart vanaf de QTH
     propmap_band:          str   = "20m"    # band van de propagatiekaart
     callsign_overlay_font_size:   int   = 9        # lettergrootte DXCC overlay (pt)
