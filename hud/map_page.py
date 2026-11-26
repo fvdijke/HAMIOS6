@@ -701,12 +701,32 @@ class LayersPopup(GlassPanel):
                 sp = QSpinBox()
                 sp.setRange(0, 24)
                 sp.setSuffix(t("layers.hours"))
-                sp.setFixedWidth(96)
+                sp.setFixedWidth(58)
+                sp.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                # Eigen −/+ knoppen: de pijltjes van de Windows-stijl staan naast elkaar en
+                # het tekstvak eroverheen ving de klik af (pijltjes deden niets)
+                sp.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
                 sp.valueChanged.connect(self._hours_changed)
                 setattr(self, attr, sp)
                 orow.addWidget(lab)
-                orow.addWidget(sp)
-                orow.addSpacing(10)
+                for sym, step in (("−", -1), ("+", 1)):
+                    b = QPushButton(sym)
+                    b.setFixedSize(28, 28)
+                    b.setCursor(Qt.CursorShape.PointingHandCursor)
+                    b.setAutoRepeat(True)                      # ingedrukt houden = doortellen
+                    b.setStyleSheet(
+                        f"QPushButton {{ color: {S.TEXT}; background: rgba(255,255,255,0.06);"
+                        f" border: 1px solid rgba(255,255,255,0.12); border-radius: 6px;"
+                        f" font-size: 15px; font-weight: 600; padding: 0; }}"
+                        f"QPushButton:hover {{ border-color: {S.ACCENT}; color: {S.ACCENT}; }}")
+                    b.clicked.connect(lambda _=False, s=sp, d=step: s.setValue(s.value() + d))
+                    if step < 0:
+                        orow.addWidget(b)
+                        orow.addWidget(sp)
+                    else:
+                        orow.addWidget(b)
+                    setattr(self, f"{attr}_{'dec' if step < 0 else 'inc'}", b)
+                orow.addSpacing(12)
             orow.addStretch(1)
             v.addLayout(orow)
         self.panel_checks: dict[str, QCheckBox] = {}

@@ -703,31 +703,59 @@ class SatelliteLayer(QGraphicsItem):
         self._lock      = threading.Lock()
         self._calc_lock = threading.Lock()
 
+        # HAMIOS 6: per soort berekening hooguit één thread tegelijk. Verzoeken die
+        # binnenkomen terwijl er een loopt, worden samengevoegd tot één nieuwe ronde.
+        # (De satellietbeheerder stuurt bij openen een signaal per satelliet in de
+        # lijst; vroeger elk een eigen thread → ~100 tegelijk en een bevroren venster.)
+        self._jobs = {"pos": [False, False], "path": [False, False]}   # [loopt, opnieuw]
+
         self._pos_timer  = QTimer()
-        self._pos_timer.timeout.connect(lambda: threading.Thread(
-            target=self._calc_positions, daemon=True).start())
+        self._pos_timer.timeout.connect(lambda: self._request("pos"))
         self._pos_timer.start(10_000)
 
         self._path_timer = QTimer()
-        self._path_timer.timeout.connect(lambda: threading.Thread(
-            target=self._calc_paths, daemon=True).start())
+        self._path_timer.timeout.connect(lambda: self._request("path"))
         self._path_timer.start(60_000)
+
+    def _request(self, kind: str):
+        with self._lock:
+            job = self._jobs[kind]
+            job[1] = True
+            if job[0]:
+                return                      # de lopende ronde pakt dit straks mee
+            job[0] = True
+        threading.Thread(target=self._job_loop, args=(kind,), daemon=True,
+                         name=f"sat-{kind}").start()
+
+    def _job_loop(self, kind: str):
+        fn = self._calc_positions if kind == "pos" else self._calc_paths
+        while True:
+            with self._lock:
+                job = self._jobs[kind]
+                if not job[1]:
+                    job[0] = False
+                    return
+                job[1] = False
+            try:
+                fn()
+            except Exception as e:          # pragma: no cover - kapotte TLE e.d.
+                print(f"satellieten ({kind}) mislukt: {e}")
 
     def set_tle(self, tle: dict[str, tuple[str, str]]):
         with self._lock:
             self._tle = dict(tle)
-        threading.Thread(target=self._calc_positions, daemon=True).start()
-        threading.Thread(target=self._calc_paths, daemon=True).start()
+        self._request("pos")
+        self._request("path")
 
     def set_selected(self, names: set[str]):
         with self._lock:
             self._selected = set(names)
-        threading.Thread(target=self._calc_positions, daemon=True).start()
+        self._request("pos")
 
     def set_path_selected(self, names: set[str]):
         with self._lock:
             self._path_sel = set(names)
-        threading.Thread(target=self._calc_paths, daemon=True).start()
+        self._request("path")
 
     def set_fp_selected(self, names: set[str]):
         with self._lock:
@@ -754,7 +782,7 @@ class SatelliteLayer(QGraphicsItem):
     def set_path_hours(self, back_h: int, fwd_h: int):
         self._back_h = max(0, back_h)
         self._fwd_h  = max(0, fwd_h)
-        threading.Thread(target=self._calc_paths, daemon=True).start()
+        self._request("path")
 
     def set_path_width(self, width: float):
         self._path_width = max(0.3, float(width))

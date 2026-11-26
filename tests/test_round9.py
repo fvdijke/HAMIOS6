@@ -104,6 +104,11 @@ class ViewTests(unittest.TestCase):
         lp.back.setValue(3)
         lp.fwd.setValue(6)
         self.assertEqual((self.cfg.sat_back_h, self.cfg.sat_fwd_h), (3, 6))
+        from PySide6.QtWidgets import QAbstractSpinBox
+        self.assertEqual(lp.back.buttonSymbols(), QAbstractSpinBox.ButtonSymbols.NoButtons)  # eigen −/+
+        lp.back_inc.click()
+        lp.fwd_dec.click()
+        self.assertEqual((self.cfg.sat_back_h, self.cfg.sat_fwd_h), (4, 5))
         lp.orbit_all.setChecked(True)
         self.assertEqual(self.cfg.sat_path, ["ISS (ZARYA)"])
         lp.orbit_all.setChecked(False)

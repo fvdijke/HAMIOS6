@@ -54,7 +54,13 @@ INPUT_QSS = (
     f"QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border-color: {S.ACCENT}; }}"
     f"QComboBox QAbstractItemView {{ background: #0d141b; color: {S.TEXT};"
     f" selection-background-color: rgba(255,154,31,0.25); }}"
+    # pijltjes boven elkaar aan de rechterkant (zoals in Instellingen); anders zet de
+    # Windows-stijl ze naast elkaar over het getal heen en komt een klik niet aan
+    f"QSpinBox, QDoubleSpinBox {{ padding-right: 20px; }}"
+    f"QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button,"
+    f" QDoubleSpinBox::down-button {{ width: 18px; }}"
 )
+SPIN_MIN_W = 76             # v5-dialogen gebruiken soms 56 px: dan valt het getal weg
 from .checks import CHECK_QSS as _HUD_CHECKS
 CHECK_QSS = f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transparent; spacing: 8px; }}" + _HUD_CHECKS
 
@@ -162,6 +168,10 @@ def hudify(root: QWidget):
         elif isinstance(w, (QLineEdit, QComboBox, QAbstractSpinBox)) and not w.property("hud_done"):
             w.setProperty("hud_done", True)
             w.setStyleSheet(INPUT_QSS)
+            if isinstance(w, QAbstractSpinBox) and w.buttonSymbols() != QAbstractSpinBox.ButtonSymbols.NoButtons:
+                if w.maximumWidth() < SPIN_MIN_W:                    # vaste breedte uit v5
+                    w.setFixedWidth(SPIN_MIN_W)
+                w.setMinimumWidth(max(w.minimumWidth(), SPIN_MIN_W))
         elif isinstance(w, (QCheckBox, QRadioButton)) and not w.property("hud_done"):
             w.setProperty("hud_done", True)
             w.setStyleSheet(CHECK_QSS)
