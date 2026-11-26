@@ -137,6 +137,8 @@ def main() -> int:
     apply_app_font(app)
     from hud.checks import CHECK_QSS
     app.setStyleSheet(CHECK_QSS)            # één vinkjesstijl, ook in v5-onderdelen
+    from hud.tooltips import install as install_tooltips
+    install_tooltips(app)                   # leesbare tooltips overal (vóór alle onderdelen)
     ico = os.path.join(APP_DIR, "hamios.ico")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))

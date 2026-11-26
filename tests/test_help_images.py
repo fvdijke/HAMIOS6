@@ -4,6 +4,8 @@ import os
 import sys
 import unittest
 
+_KEEP: list = []          # Cores leven door tot het einde (zoals in het programma)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -44,6 +46,7 @@ class HelpFigureTests(unittest.TestCase):
             cfg = AppConfig()
             cat = CatController(cfg)
             core = Core(cfg, cat)
+            _KEEP.append(core)         # niet opruimen tijdens de testrun (threads/timers)
             w = HudWindow(cfg, cat=cat, core=core)
             w.resize(1600, 1000)
             w.show()

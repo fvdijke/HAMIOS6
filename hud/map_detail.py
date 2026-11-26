@@ -274,8 +274,8 @@ class DetailLayer(QGraphicsItem):
         self.update(tile_rect(key[1], key[2], key[3]))
 
     def paint(self, painter: QPainter, option, widget=None):
-        if not self.enabled or not self.style:
-            return
+        if not self.enabled or not self.style or self.style not in STYLE_SOURCES:
+            return                                   # b.v. 'alleen kustlijnen': geen fototegels
         dpr = painter.device().devicePixelRatioF() if painter.device() else 1.0
         level = level_for(painter.worldTransform().m11() * dpr)
         if level == 0:
@@ -318,10 +318,22 @@ class DetailLayer(QGraphicsItem):
             aur = v._aurora.ovation_image()
             if aur is not None:
                 imgs.append(aur)
+        if not imgs:
+            return
+        # Eén keer per laag over het hele getekende gebied (geknipt op de tegels),
+        # i.p.v. per tegel: 5 lagen × tientallen tegels werd honderden drawImage's per beeld.
+        from PySide6.QtGui import QPainterPath
+        clip = QPainterPath()
+        area = QRectF()
+        for r in rects:
+            clip.addRect(r)
+            area = area.united(r)
+        painter.save()
+        painter.setClipPath(clip, Qt.ClipOperation.IntersectClip)
         for img in imgs:
             sx, sy = img.width() / _mv.MAP_W, img.height() / _mv.MAP_H
-            for r in rects:
-                painter.drawImage(r, img, QRectF(r.x() * sx, r.y() * sy, r.width() * sx, r.height() * sy))
+            painter.drawImage(area, img, QRectF(area.x() * sx, area.y() * sy, area.width() * sx, area.height() * sy))
+        painter.restore()
 
     def shutdown(self):
         self._pool.clear()

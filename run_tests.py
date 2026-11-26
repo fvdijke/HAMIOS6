@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 def main() -> int:
     home = tempfile.mkdtemp(prefix="hamios6-test-")
     os.environ["HAMIOS6_HOME"] = home
+    os.environ["HAMIOS_OFFLINE"] = "1"      # tests downloaden niets (kustlijnen e.d.)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("HAMIOS_UPDATE_CHECK", "0")
     src = os.path.join(ROOT, "worldmap_eq.jpg")
@@ -34,4 +35,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    # Net als HAMIOS6.finish(): direct stoppen, zonder de opruimronde van PySide
+    # (die crasht soms bij het afbreken van nog levende Qt-objecten na de tests).
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)

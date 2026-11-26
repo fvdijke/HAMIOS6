@@ -30,8 +30,10 @@ from PySide6.QtGui import QImage
 from modules._appdir import APP_DIR
 from modules.version import USER_AGENT
 
-STYLES = ["classic", "dark", "light", "contrast", "satellite", "night", "relief"]
-BUILT_IN = {"classic", "dark", "light", "contrast", "satellite"}
+STYLES = ["classic", "dark", "light", "contrast", "satellite", "night", "relief", "vector"]
+BUILT_IN = {"classic", "dark", "light", "contrast", "satellite", "vector"}
+# 'vector' = alleen kustlijnen: effen zee, land en eilanden uit de vector-kustlijnen (hud/coast.py)
+VECTOR_SEA = (16, 30, 46)
 DOWNLOADS = {
     "night":  "https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/"
               "The_earth_at_night.jpg/3840px-The_earth_at_night.jpg",
@@ -50,7 +52,7 @@ PALETTES = {
 
 # Hoe licht de kaart gemiddeld is: bepaalt de dekking van de glaspanelen
 GLASS_ALPHA = {"classic": 200, "dark": 180, "light": 225, "contrast": 205,
-               "satellite": 195, "night": 180, "relief": 215}
+               "satellite": 195, "night": 180, "relief": 215, "vector": 190}
 
 MAPS_DIR = os.path.join(APP_DIR, "config", "maps")
 
@@ -128,6 +130,11 @@ def rgb_to_qimage(rgb: np.ndarray) -> QImage:
 
 def render_style(style: str, base: QImage, out_w: int, out_h: int) -> QImage:
     """Maak de kaartafbeelding voor een stijl (blokkerend — draai in een thread)."""
+    if style == "vector":                        # alleen kustlijnen: effen zee, land komt uit de vectorlaag
+        from PySide6.QtGui import QColor
+        out = QImage(out_w, out_h, QImage.Format.Format_RGB32)
+        out.fill(QColor(*VECTOR_SEA))
+        return out
     # zo scherp als de bron toelaat (de 3840-px kaart), maximaal de uitvoer; vroeger 2048 px
     ww = max(2048, min(base.width(), out_w))
     work = base.scaled(ww, ww // 2, Qt.AspectRatioMode.IgnoreAspectRatio,

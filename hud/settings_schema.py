@@ -109,6 +109,14 @@ def build() -> list[Tab]:
             Section("6:layers.style", [
                 F("map_follow_theme", "check", "6:set6.follow"),
             ], extra="map_styles", wide=True),
+            Section("6:dxl.title", [
+                F("dx_lines", "choice", "6:dxl.show", options=[("all", "6:dxl.all"), ("recent", "6:dxl.recent"),
+                                                               ("none", "6:dxl.none")]),
+                F("dx_line_age", "int", "6:dxl.age", lo=1, hi=120, suffix=" min"),
+                F("dx_line_width", "float", "6:dxl.width", lo=0.5, hi=4.0, step=0.1, decimals=1, suffix=" px"),
+                F("dx_line_opacity", "int", "6:dxl.opacity", lo=10, hi=100, suffix=" %"),
+                F("dx_line_anim", "check", "6:dxl.anim", tip="6:dxl.anim_tip"),
+            ]),
             Section("6:set6.hover", [
                 F("map_hover_info", "check", "6:set6.hover_info", tip="6:set6.hover_tip"),
                 F("map_detail", "check", "6:set6.detail", tip="6:set6.detail_tip"),

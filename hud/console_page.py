@@ -1103,7 +1103,10 @@ class ConsolePage(QWidget):
         import os
         try:
             from .map_canvas import _cache_file
-            p = _cache_file(self._core.map.style)
+            style = self._core.map.style
+            if style == "vector":
+                style = "dark"                      # 'alleen kustlijnen' heeft geen land in het beeld
+            p = _cache_file(style)
             if os.path.exists(p):
                 return p
         except Exception:

@@ -5,6 +5,8 @@ import sys
 import time
 import unittest
 
+_KEEP: list = []          # kaarten leven door tot het einde (zoals in het programma)
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -65,7 +67,8 @@ class TooltipTests(unittest.TestCase):
         vp = m.viewport()
         handled = QApplication.sendEvent(vp, QHelpEvent(QEvent.Type.ToolTip, QPoint(50, 50), vp.mapToGlobal(QPoint(50, 50))))
         self.assertTrue(handled)                                 # afgevangen door de kaart (geen losse tooltips)
-        m.close()
+        m.hide()
+        _KEEP.append(m)        # niet opruimen tijdens de testrun: eigen threads/timers kunnen nog lopen
 
 
 if __name__ == "__main__":

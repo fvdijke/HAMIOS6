@@ -1,24 +1,28 @@
 """
 HAMIOS 6 — leesbare tooltips (muis-over) overal.
 
-Qt geeft een tooltip de stylesheet van het onderdeel eronder mee. De HUD-panelen
-hebben regels als 'background: transparent' en donkere tekst; daardoor waren
-tooltips leeg (zwarte tekst op zwart) of doorzichtig. Hier worden alle tooltips
-zonder dat onderdeel getoond, zodat alleen de HUD-tooltipstijl (TOOLTIP_QSS in de
-app-stijl) geldt:
+Qt geeft een tooltip de stylesheets van het onderdeel eronder (en zijn ouders) mee.
+De HUD-panelen hebben regels als 'QWidget { background: transparent }' en donkere
+tekst; daardoor waren tooltips leeg (zwarte tekst op zwart) of doorzichtig.
 
-  - een app-filter vangt de gewone tooltip-gebeurtenis van elk onderdeel met een
-    toolTip() en toont die tekst zelf;
+Oplossing zonder kosten per gebeurtenis:
+  - elke stylesheet die HAMIOS zet krijgt achteraan de HUD-tooltipregel; binnen
+    één stylesheet wint de laatste regel, dus 'QToolTip' verslaat 'QWidget';
+  - de app-stijl krijgt dezelfde regel (onderdelen zonder eigen stylesheet);
   - QToolTip.showText (eigen tooltips: bandradar, beam-weergave, v5-panelen …)
-    krijgt geen onderdeel meer mee.
+    krijgt geen onderdeel meer mee, zodat alleen de app-stijl telt.
+
+(Eerder ving een app-brede eventfilter elke gebeurtenis af: dat kostte bij elke
+muisbeweging en tekenbeurt Python-tijd en gaf storingen bij half-opgebouwde onderdelen.)
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 _orig_show = QToolTip.showText
+_orig_set_ss = QWidget.setStyleSheet
+_installed = False
 
 
 def _show(pos, text, w=None, *args, **kwargs):
@@ -26,28 +30,22 @@ def _show(pos, text, w=None, *args, **kwargs):
     _orig_show(pos, text)
 
 
-class _TipFilter(QObject):
-    def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Type.ToolTip and isinstance(obj, QWidget):
-            text = obj.toolTip()
-            if text:
-                _orig_show(ev.globalPos(), text)
-                return True
-        return False
-
-
-_filter: _TipFilter | None = None
+def _set_style_sheet(self, sheet):
+    from .checks import TOOLTIP_QSS
+    if sheet and "QToolTip" not in sheet:
+        sheet = sheet + TOOLTIP_QSS
+    _orig_set_ss(self, sheet)
 
 
 def install(app: QApplication | None = None):
     """Eén keer per app: leesbare tooltips overal."""
-    global _filter
+    global _installed
     app = app or QApplication.instance()
-    if app is None or _filter is not None:
+    if app is None or _installed:
         return
+    _installed = True
     from .checks import TOOLTIP_QSS
     if "QToolTip" not in (app.styleSheet() or ""):
         app.setStyleSheet((app.styleSheet() or "") + TOOLTIP_QSS)
-    _filter = _TipFilter(app)
-    app.installEventFilter(_filter)
+    QWidget.setStyleSheet = _set_style_sheet
     QToolTip.showText = staticmethod(_show)

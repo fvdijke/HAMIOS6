@@ -3,6 +3,8 @@
 import os
 import sys
 import unittest
+
+_KEEP: list = []          # Cores leven door tot het einde (zoals in het programma)
 from unittest import mock
 
 import numpy as np
@@ -53,6 +55,7 @@ class WeatherLayerTests(unittest.TestCase):
             from hud.core import Core
             cfg = AppConfig()
             core = Core(cfg, CatController(cfg))
+            _KEEP.append(core)         # niet opruimen tijdens de testrun (threads/timers)
             started = []
             with mock.patch("hud.weather.WeatherFetch.start", lambda self: started.append(list(self.kinds))):
                 core.set_layer("show_clouds", True)

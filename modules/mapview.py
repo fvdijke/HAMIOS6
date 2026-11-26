@@ -56,6 +56,10 @@ _STD_URL   = ("https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/"
 # Scene-afmetingen — 4096×2048 geeft 2× betere zoom dan de eerdere 2048×1024
 MAP_W = 4096
 MAP_H = 2048
+# HAMIOS 6: nacht, grijze lijn, propagatie, D-RAP en aurora zijn vloeiende overgangen
+# (grof raster, opgeschaald): op halve maat bewaren scheelt ~25 MB per laag.
+OVERLAY_W = 2048
+OVERLAY_H = 1024
 
 
 # ── Coördinaat-helpers ────────────────────────────────────────────────────────
@@ -314,7 +318,7 @@ class GraylineItem(_CompositedOverlay, QGraphicsItem):
 
     def paint(self, painter: QPainter, option, widget=None):
         if self._image:
-            painter.drawImage(0, 0, self._image)
+            painter.drawImage(QRectF(0, 0, MAP_W, MAP_H), self._image)   # beeld kan kleiner zijn dan de kaart
 
 
 class SunMarkerItem(QGraphicsItem):
@@ -437,7 +441,7 @@ def grid_to_image(grid: bytes, w: int, h: int, colour, up: int = 4) -> QImage:
                  QImage.Format_Indexed8).copy()
     idx.setColorTable([qRgba(*colour(v)) for v in range(256)])
     return idx.convertToFormat(QImage.Format_ARGB32_Premultiplied).scaled(
-        MAP_W, MAP_H, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        OVERLAY_W, OVERLAY_H, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
 class RasterOverlayItem(_CompositedOverlay, QGraphicsItem):
@@ -587,7 +591,7 @@ class NightOverlayItem(_CompositedOverlay, QGraphicsItem):
 
     def paint(self, painter: QPainter, option, widget=None):
         if self._image:
-            painter.drawImage(0, 0, self._image)
+            painter.drawImage(QRectF(0, 0, MAP_W, MAP_H), self._image)   # beeld kan kleiner zijn dan de kaart
 
 
 class QTHMarkerItem(QGraphicsItem):
@@ -1289,16 +1293,20 @@ class MapView(QGraphicsView):
             return
         comp = QPixmap(src)          # impliciet gedeeld; tekenen maakt een kopie
         p = QPainter(comp)
+        # HAMIOS 6: de lagen zijn vloeiende overgangen op een grof raster en worden
+        # op halve maat bewaard (4× minder geheugen); hier glad opgerekt tot de kaart.
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        full = QRectF(0, 0, comp.width(), comp.height())
         if night is not None:
-            p.drawImage(0, 0, night)
+            p.drawImage(full, night)
         if gray is not None:
-            p.drawImage(0, 0, gray)
+            p.drawImage(full, gray)
         if prop is not None:
-            p.drawImage(0, 0, prop)
+            p.drawImage(full, prop)
         if drap is not None:
-            p.drawImage(0, 0, drap)
+            p.drawImage(full, drap)
         if aur is not None:
-            p.drawImage(0, 0, aur)   # z 3: boven nacht en grayline
+            p.drawImage(full, aur)   # z 3: boven nacht en grayline
         p.end()
         self._base_map.setPixmap(comp)
 
@@ -2096,7 +2104,7 @@ def render_night_gray(sun_lat: float, sun_lon: float,
     out = []
     for buf in (night, gray):
         img = QImage(bytes(buf), w, h, w * 4, QImage.Format_RGBA8888).copy()
-        out.append(img.scaled(MAP_W, MAP_H, Qt.IgnoreAspectRatio, tf))
+        out.append(img.scaled(OVERLAY_W, OVERLAY_H, Qt.IgnoreAspectRatio, tf))
     return out[0], out[1]
 
 

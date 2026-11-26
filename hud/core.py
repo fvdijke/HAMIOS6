@@ -435,6 +435,8 @@ class Core(QObject):
             m.set_hover_info(getattr(c, "map_hover_info", True))
         if hasattr(m, "set_detail_enabled"):
             m.set_detail_enabled(getattr(c, "map_detail", True))
+        if hasattr(m, "set_coast_visible"):
+            m.set_coast_visible(getattr(c, "show_coast", True))
         m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
         m.set_grat_step(getattr(c, "grat_step", 30))
         m.set_sun_size(getattr(c, "sun_icon_px", 24))
@@ -455,6 +457,9 @@ class Core(QObject):
         m.set_dx_spots_visible(c.show_dx_spots)
         m._dx_spots.set_continent_filter(getattr(c, "dx_own_continent", False),
                                          c.qth_lat, c.qth_lon)
+        m._dx_spots.set_line_style(getattr(c, "dx_line_width", 1.2), getattr(c, "dx_line_opacity", 60) / 100,
+                                   getattr(c, "dx_line_anim", False), getattr(c, "dx_lines", "all"),
+                                   getattr(c, "dx_line_age", 15))
         m._night.setVisible(c.show_night)
         m.set_satellite_hours(getattr(c, "sat_back_h", 1), getattr(c, "sat_fwd_h", 12))
         m.set_satellite_visible(getattr(c, "sat_visible", False))
@@ -479,7 +484,7 @@ class Core(QObject):
     # Kaart en Sats delen één kaart, maar elk scherm heeft zijn eigen lagen
     LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
-                   "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip")
+                   "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip", "show_coast")
 
     def _profile_snapshot(self) -> dict:
         c = self.cfg
@@ -534,6 +539,7 @@ class Core(QObject):
             "show_callsign_overlay": lambda: m.set_callsign_overlay_visible(on),
             "show_drap":     lambda: m.set_drap_visible(on),
             "show_propmap":  lambda: (m.set_propmap_visible(on), self.refresh_propmap()),
+            "show_coast":    lambda: m.set_coast_visible(on),
             "show_clouds":   lambda: self._show_weather("clouds", on),
             "show_precip":   lambda: self._show_weather("precip", on),
             "lightning_overlay_visible": lambda: (

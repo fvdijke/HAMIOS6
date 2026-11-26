@@ -46,7 +46,8 @@ SOURCES: list[Source] = [
     Source("eibi", "Broadcast schedule (EiBi)", "eibispace.de", 7, 1, 90, "d", can_off=True),
     Source("cty", "DXCC country list (cty.dat)", "country-files.com", 30, 7, 365, "d"),
     Source("update", "Update check (HAMIOS)", "hamios.space", 6, 1, 48, "h", can_off=True),
-    Source("maps", "World maps (NASA · Wikimedia)", "commons.wikimedia.org", kind="once"),
+    Source("maps", "World maps and coastlines (NASA · Natural Earth)", "commons.wikimedia.org · naturalearthdata.com",
+           kind="once"),
 ]
 BY_KEY = {s.key: s for s in SOURCES}
 

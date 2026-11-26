@@ -617,6 +617,7 @@ LAYERS = [
     ("show_dx_spots", "ov.dx_spots"), ("show_psk", "ov.psk"), ("sat_visible", "ov.satellites"),
     ("lightning_overlay_visible", "ov.lightning"),
     ("show_clouds", "6:ov.clouds"), ("show_precip", "6:ov.precip"),
+    ("show_coast", "6:ov.coast"),
 ]
 
 from .checks import CHECK_QSS
@@ -674,7 +675,7 @@ class LayersPopup(GlassPanel):
         for i, (attr, key) in enumerate(LAYERS):
             cb = QCheckBox(t(key[2:]) if key.startswith("6:") else tr(key))
             cb.setFont(S.ui_font(13))
-            if attr in ("show_clouds", "show_precip"):
+            if attr in ("show_clouds", "show_precip", "show_coast"):
                 cb.setToolTip(t(key[2:] + "_tip"))
             cb.toggled.connect(lambda on, a=attr: self._core.set_layer(a, on))
             lg.addWidget(cb, i // 2, i % 2)

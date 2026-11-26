@@ -33,6 +33,7 @@ class AppConfig:
     show_drap:             bool  = False    # NOAA D-RAP HF-absorptie als kaartlaag
     show_clouds:           bool  = False    # HAMIOS 6: bewolking (NOAA GMGSI-satellietmozaïek)
     show_precip:           bool  = False    # HAMIOS 6: neerslag (RainViewer-radar)
+    show_coast:            bool  = True     # HAMIOS 6: kustlijnen en eilanden als vectoren (Natural Earth)
     show_propmap:          bool  = False    # propagatiekaart vanaf de QTH
     propmap_band:          str   = "20m"    # band van de propagatiekaart
     callsign_overlay_font_size:   int   = 9        # lettergrootte DXCC overlay (pt)
@@ -84,6 +85,11 @@ class AppConfig:
     map_hover_info:     bool  = True        # kaart: info onder de muis (prefixen, locator, tooltips)
     map_detail:         bool  = True        # kaart: scherpere tegels bij inzoomen (eenmalige download)
     source_intervals:   dict  = field(default_factory=dict)   # HAMIOS 6: verversingstijden per bron (hud/sources.py)
+    dx_line_width:      float = 1.2        # HAMIOS 6: DX-lijnen, breedte in schermpixels
+    dx_line_opacity:    int   = 60         # %
+    dx_line_anim:       bool  = False      # bewegende streepjes (kost processortijd)
+    dx_lines:           str   = "all"      # "all" | "recent" | "none"
+    dx_line_age:        int   = 15         # min (bij "recent")
     layer_profiles:     dict  = field(default_factory=dict)   # lagen per scherm (map / sats)
     console_propmap:    bool  = False       # Console: propagatiekaart op de beam-kaart
     console_drap:       bool  = False       # Console: HF-absorptie (D-RAP) op de beam-kaart

@@ -73,6 +73,14 @@ same layers. With <i>Follow theme</i> the style follows the theme.</p>
 72°, day and night; high, cold cloud tops are the whitest. <b>Precipitation (radar)</b> — rain and snow from
 weather radars (RainViewer), where radars exist: Europe, North America, Australia, Japan and more, not over
 open sea (light blue is snow). Sources: NOAA nowCOAST and RainViewer.</p>
+<h4>Coastlines and islands</h4>
+<p>The layer <b>Coastlines and islands (detailed)</b> draws sharp coastlines from Natural Earth (1:10 million)
+as lines, at any zoom. Islands that are too small to see on the map get a dot, so DXpedition islands stay
+easy to find. One-time download of about 3.6 MB.</p>
+<h4>DX lines</h4>
+<p>In <i>Settings → Map → DX lines</i> you choose which spot lines are drawn (all, only recent spots, or none —
+then only the dots), their width in screen pixels (they no longer get thicker when you zoom in), their opacity
+and whether the dashes move.</p>
 <h4>Sharper when you zoom in</h4>
 <p>The world map is 4096 px wide. When you zoom in far, HAMIOS switches to sharper map tiles (2× and 4× more
 detail) and only loads the part you see. The first time, it downloads the full-size NASA map once (6–26 MB
@@ -224,6 +232,14 @@ stijlen tonen dezelfde lagen. Met <i>Volg thema</i> volgt de stijl het thema.</p
 ca. 72°, dag en nacht; hoge, koude wolkentoppen zijn het witst. <b>Neerslag (radar)</b> — regen en sneeuw van
 weerradars (RainViewer), waar radars staan: Europa, Noord-Amerika, Australië, Japan en meer, niet boven open
 zee (lichtblauw is sneeuw). Bronnen: NOAA nowCOAST en RainViewer.</p>
+<h4>Kustlijnen en eilanden</h4>
+<p>De laag <b>Kustlijnen en eilanden (gedetailleerd)</b> tekent scherpe kustlijnen van Natural Earth
+(1:10 miljoen) als lijnen, bij elke zoom. Eilanden die te klein zijn om op de kaart te zien krijgen een stip,
+zodat DXpedition-eilanden goed vindbaar blijven. Eenmalige download van ca. 3,6 MB.</p>
+<h4>DX-lijnen</h4>
+<p>In <i>Instellingen → Kaart → DX-lijnen</i> kies je welke spotlijnen getekend worden (alle, alleen recente
+spots, of geen — dan alleen de stippen), hun dikte in schermpixels (ze worden niet meer dikker bij inzoomen),
+hun dekking en of de streepjes bewegen.</p>
 <h4>Scherper bij inzoomen</h4>
 <p>De wereldkaart is 4096 px breed. Zoom je ver in, dan schakelt HAMIOS over op scherpere kaarttegels (2× en
 4× meer detail) en laadt alleen het stuk dat je ziet. De eerste keer downloadt hij één keer de NASA-kaart op

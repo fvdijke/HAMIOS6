@@ -4,6 +4,8 @@ import os
 import sys
 import time
 import unittest
+
+_KEEP: list = []          # Cores leven door tot het einde (zoals in het programma)
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +30,7 @@ class ExitFastTests(unittest.TestCase):
             cfg = AppConfig()
             cat = CatController(cfg)
             core = Core(cfg, cat)
+            _KEEP.append(core)         # niet opruimen tijdens de testrun (threads/timers)
             w = HudWindow(cfg, cat=cat, core=core)
             w.show()
             app.processEvents()

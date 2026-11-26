@@ -271,9 +271,9 @@ class LightningWorker(QObject):
 
 # ── Lightning Layer ───────────────────────────────────────────────────────────
 
-_ANIM_MS     = 66    # ringanimatie ~15 fps
+_ANIM_MS     = 125   # ringanimatie ~8 fps (HAMIOS 6: halve processortijd, nog vloeiend)
 _RING_LIFE   = 4.0   # s dat een inslag als ring zichtbaar is
-_DOTS_EVERY  = 2.0   # s: nieuwe inslagen hooguit zo vaak in de stippen-cache
+_DOTS_EVERY  = 5.0   # s: nieuwe inslagen hooguit zo vaak in de stippen-cache (HAMIOS 6: was 2 s)
 _FADE_EVERY  = 10.0  # s: fade-only hertekening van de stippen
 
 
@@ -303,7 +303,8 @@ class LightningLayer(QGraphicsItem):
 
         self._worker = LightningWorker()
         self._worker.strike.connect(self._on_strike)
-        self._worker.start()
+        if os.environ.get("HAMIOS_OFFLINE") != "1":      # HAMIOS 6-tests: geen live verbinding
+            self._worker.start()
 
         # Opruim-timer: verwijdert verouderde inslagen (instelbaar interval)
         self._timer = QTimer()
@@ -360,7 +361,7 @@ class LightningLayer(QGraphicsItem):
         now = time.monotonic()
         with self._lock:
             self._strikes.append((pt.x(), pt.y(), now))
-            self._flashes.append((pt.x(), pt.y(), now))
+            self._flashes.append((pt.x(), pt.y(), now))     # ring: wereldwijd (gebruikerskeuze)
             if len(self._strikes) > 5000:
                 self._strikes = self._strikes[-5000:]
         self._dots_dirty = True
@@ -1379,6 +1380,18 @@ class _DXSignals(QObject):
     spots_updated = Signal(list)
 
 
+def _spot_age_min(tstr: str) -> int:
+    """Leeftijd van een spot in minuten uit 'HH:MM' (UTC); 0 als onbekend."""
+    import datetime as _dt
+    try:
+        h, m = int(tstr[:2]), int(tstr[3:5])
+    except (ValueError, TypeError, IndexError):
+        return 0
+    now = _dt.datetime.now(_dt.timezone.utc)
+    diff = (now.hour * 60 + now.minute) - (h * 60 + m)
+    return diff + 1440 if diff < -5 else max(0, diff)        # over middernacht
+
+
 class DXSpotsLayer(QGraphicsItem):
     """DX cluster spots met bandkleur. Pollt DXWatch elke 2 min."""
 
@@ -1411,6 +1424,8 @@ class DXSpotsLayer(QGraphicsItem):
         self._timer.timeout.connect(self._fetch)
         self._timer.start(120_000)
         QTimer.singleShot(4000, self._fetch)
+        if not self.line_anim:                        # HAMIOS 6: animatie standaard uit
+            self._anim_timer.stop()
 
     def _anim_tick(self):
         self._anim_phase = (self._anim_phase + 1.9) % 18.0
@@ -1451,22 +1466,47 @@ class DXSpotsLayer(QGraphicsItem):
         my_cont = (_qth_to_continent(self._qth_lat, self._qth_lon)
                    if self._own_only else None)
         for raw in self._raw_spots:
-            dx_lat, dx_lon, call, freq, de_lat, de_lon, spotter = raw
+            dx_lat, dx_lon, call, freq, de_lat, de_lon, spotter, *rest = raw
             if my_cont and _callsign_continent(spotter) != my_cont:
                 continue
-            map_spots.append((dx_lat, dx_lon, call, freq, de_lat, de_lon))
+            map_spots.append((dx_lat, dx_lon, call, freq, de_lat, de_lon, rest[0] if rest else 0))
         geom = self._build_geom(map_spots)
         with self._lock:
             self._spots = map_spots
             self._geom = geom
         self.update()
 
-    @staticmethod
-    def _build_geom(spots: list) -> list:
+    # HAMIOS 6: DX-lijnen instelbaar (Instellingen → Kaart). Breedte in schermpixels
+    # (blijft gelijk bij zoomen), doorzichtigheid, animatie, welke lijnen.
+    line_width = 1.2          # px
+    line_opacity = 0.6        # 0..1
+    line_anim = False
+    line_mode = "all"         # "all" | "recent" | "none"
+    line_age = 15             # min, voor "recent"
+
+    def set_line_style(self, width: float, opacity: float, anim: bool, mode: str, age: int):
+        self.line_width = max(0.5, float(width))
+        self.line_opacity = min(1.0, max(0.1, float(opacity)))
+        self.line_anim = bool(anim)
+        self.line_mode = mode if mode in ("all", "recent", "none") else "all"
+        self.line_age = max(1, int(age))
+        DXSpotsLayer._SHADOW_PEN = None              # opnieuw opbouwen met de nieuwe breedte
+        if self.line_anim:
+            self._anim_timer.start(80)
+        else:
+            self._anim_timer.stop()
+        self._refilter()
+
+    def _build_geom(self, spots: list) -> list:
         """Per bandkleur: lijnen, eindpunten en labels — één keer per data-update
         berekend, zodat een animatieframe alleen nog hoeft te tekenen."""
         groups: dict = {}
-        for lat, lon, call, freq, de_lat, de_lon in spots:
+        alpha = int(255 * self.line_opacity)
+        for lat, lon, call, freq, de_lat, de_lon, *rest in spots:
+            age = rest[0] if rest else 0
+            show_line = self.line_mode == "all" or (self.line_mode == "recent" and age <= self.line_age)
+            if not show_line:
+                de_lat = None                         # alleen de stip, geen lijn
             color = _band_color(freq)
             g = groups.setdefault(color.rgb(), {"color": color, "lines": [], "de": [],
                                                 "dx": [], "labels": []})
@@ -1480,7 +1520,8 @@ class DXSpotsLayer(QGraphicsItem):
         out = []
         for g in groups.values():
             c = g["color"]
-            dash = QPen(QColor(c.red(), c.green(), c.blue(), 200), 2.2)
+            dash = QPen(QColor(c.red(), c.green(), c.blue(), alpha), self.line_width)
+            dash.setCosmetic(True)                    # schermpixels: niet dikker bij inzoomen
             dash.setCapStyle(Qt.RoundCap)
             dash.setStyle(Qt.CustomDashLine)
             dash.setDashPattern([5.0, 4.0])
@@ -1535,7 +1576,7 @@ class DXSpotsLayer(QGraphicsItem):
                     dx_loc[0], dx_loc[1], call, freq,
                     de_loc[0] if de_loc else None,
                     de_loc[1] if de_loc else None,
-                    spotter,
+                    spotter, _spot_age_min(s.get("time", "")),
                 ))
         self._raw_spots = raw
         self._refilter()
@@ -1552,7 +1593,9 @@ class DXSpotsLayer(QGraphicsItem):
         if not geom:
             return
         if DXSpotsLayer._SHADOW_PEN is None:
-            sp = QPen(QColor(0, 0, 0, 60), 3.5)
+            sp = QPen(QColor(0, 0, 0, int(60 * self.line_opacity / 0.6) if self.line_opacity < 0.6 else 60),
+                      self.line_width + 1.3)
+            sp.setCosmetic(True)
             sp.setCapStyle(Qt.RoundCap)
             DXSpotsLayer._SHADOW_PEN = sp
             DXSpotsLayer._RING_DE = QPen(QColor(255, 255, 255, 180), 1.2)
@@ -1573,7 +1616,7 @@ class DXSpotsLayer(QGraphicsItem):
                 painter.drawLines(g["lines"])
         for g in geom:
             if g["lines"]:
-                g["dash"].setDashOffset(phase)
+                g["dash"].setDashOffset(phase if self.line_anim else 0)
                 painter.setPen(g["dash"])
                 painter.drawLines(g["lines"])
         # 3. Spotter-eindpunten, 4. DX-eindpunten, 5. labels (wél anti-aliased)

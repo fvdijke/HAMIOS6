@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Signal, Qt
+from PySide6.QtCore import QRectF, QTimer, Signal, Qt
 from PySide6.QtGui import QImage, QPixmap, QColor
 
 from modules import mapview as _mv
@@ -56,6 +56,10 @@ class StyledMapView(_mv.MapView):
         self._detail = None
         super().__init__(parent)
         self.viewport().installEventFilter(self)
+        from PySide6.QtWidgets import QGraphicsView
+        # Alleen de echt gewijzigde stukjes hertekenen (b.v. een paar inslagen), niet het
+        # omhullende rechthoek van alles: gemeten ~40 % minder processortijd in rust.
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.MinimalViewportUpdate)
         from .map_detail import DetailLayer
         self._detail = DetailLayer(self)           # scherpere tegels bij inzoomen
         self._detail.need_build = self._build_detail
@@ -64,6 +68,12 @@ class StyledMapView(_mv.MapView):
         self._detail_thread = None
         self._detail_next = None
         self._detail_on = True
+        from .coast import CoastLayer
+        self._coast = CoastLayer()                 # vector-kustlijnen en eilanden
+        self.scene().addItem(self._coast)
+        self._coast.set_style(self._style)
+        self._coast.setVisible(False)
+        self._coast_loader = None
 
     # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
     def fitInView(self, rect, mode=None):
@@ -79,6 +89,67 @@ class StyledMapView(_mv.MapView):
         vw = self.viewport().width() or 1
         vh = self.viewport().height() or 1
         return max(vw / _mv.MAP_W, vh / _mv.MAP_H)
+
+    # ── vlot pannen en zoomen: momentopname verschuiven ───────────────────────
+    # Alle lagen tekenen kost met veel lagen ~100 ms per beeld (10 beelden/s).
+    # Tijdens pannen/zoomen wordt daarom een momentopname van het beeld verschoven
+    # en geschaald (de basiskaart eronder voor de randen); ~0,2 s na de laatste
+    # beweging tekent de kaart weer alles scherp. De momentopname wordt bij het begin
+    # van een beweging gemaakt (één gewoon beeld, ~50 ms) — in rust kost het niets.
+
+    def _ensure_snapshot(self):
+        if getattr(self, "_snap_busy", False):          # grab() kan zelf een resize/scroll geven
+            return
+        if getattr(self, "_interacting", False) or not self.isVisible():
+            return
+        if not getattr(self, "_snap_dirty", True) and getattr(self, "_snap", None) is not None:
+            return
+        vp = self.viewport()
+        if vp.width() < 10:
+            return
+        self._snap_busy = True
+        try:
+            self._snap = vp.grab()
+        finally:
+            self._snap_busy = False
+        self._snap_rect = self.viewportTransform().inverted()[0].mapRect(QRectF(vp.rect()))
+        self._snap_dirty = False
+
+    def _begin_interaction(self):
+        if getattr(self, "_snap_busy", False):
+            return                                  # scroll door de momentopname zelf: geen interactie
+        if not getattr(self, "_interacting", False):
+            if getattr(self, "_snap", None) is None or getattr(self, "_snap_dirty", True):
+                self._ensure_snapshot()             # geen verse: nu (één keer) maken
+            self._snap_live = getattr(self, "_snap", None) is not None
+        super()._begin_interaction()
+
+    def _end_interaction(self):
+        self._snap_live = False
+        self._snap_dirty = True
+        super()._end_interaction()
+
+    def paintEvent(self, ev):
+        snap = getattr(self, "_snap", None)
+        if not (getattr(self, "_snap_live", False) and snap is not None) or getattr(self, "_snap_busy", False):
+            super().paintEvent(ev)
+            if not getattr(self, "_snap_busy", False):
+                self._snap_dirty = True             # beeld veranderd: bij de volgende beweging nieuw
+            return
+        from PySide6.QtCore import QRectF as _R
+        from PySide6.QtGui import QPainter as _P
+        vp = self.viewport()
+        p = _P(vp)
+        p.fillRect(vp.rect(), self.backgroundBrush())
+        vt = self.viewportTransform()
+        base = self._base_map.pixmap()
+        if not base.isNull():                         # randen buiten de momentopname: kale kaart
+            vis = vt.inverted()[0].mapRect(_R(vp.rect())).intersected(_R(0, 0, _mv.MAP_W, _mv.MAP_H))
+            if not vis.isEmpty():
+                k = base.width() / _mv.MAP_W
+                p.drawPixmap(vt.mapRect(vis), base, _R(vis.x() * k, vis.y() * k, vis.width() * k, vis.height() * k))
+        p.drawPixmap(vt.mapRect(self._snap_rect), snap, _R(snap.rect()))
+        p.end()
 
     # ── muis-over-info (Instellingen → Kaart) ─────────────────────────────────
     def set_hover_info(self, on: bool):
@@ -111,6 +182,24 @@ class StyledMapView(_mv.MapView):
         self._load_base_map()
         if self._detail is not None:
             self._detail.set_style(style)
+        if getattr(self, "_coast", None) is not None:
+            self._coast.set_style(style)
+            self.set_coast_visible(getattr(self, "_coast_wanted", False))   # 'alleen kustlijnen': altijd aan
+
+    # ── kustlijnen en eilanden (vectoren) ─────────────────────────────────────
+    def set_coast_visible(self, on: bool):
+        self._coast_wanted = bool(on)
+        on = bool(on) or self._style == "vector"     # zonder foto is de vectorlaag de kaart
+        self._coast.setVisible(on)
+        if on and not self._coast.loaded and self._coast_loader is None:
+            from .coast import CoastLoader
+            t = CoastLoader()
+            t.ready.connect(self._coast.set_data)
+            t.finished.connect(t.deleteLater)
+            t.finished.connect(lambda th=t: (self._threads.discard(th), setattr(self, "_coast_loader", None)))
+            self._threads.add(t)
+            self._coast_loader = t
+            t.start()
 
     # ── detailkaart (scherper bij inzoomen) ───────────────────────────────────
     def set_detail_enabled(self, on: bool):
