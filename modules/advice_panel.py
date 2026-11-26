@@ -22,6 +22,7 @@ from . import advisor as _adv
 from . import advice_explain as _x
 from .i18n import tr, language_changed
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, TEXT_BODY, TEXT_DIM
+from .theme import surface_bg as _surface_bg
 
 _LEVEL_CLR = {0: "#EF5350", 1: "#FFA726", 2: "#8BC34A", 3: "#4CAF50"}
 _EVENT_CLR = {"red": "#EF5350", "amber": "#FFA726", "green": "#66BB6A", "info": "#4FC3F7"}
@@ -59,7 +60,7 @@ class _PctBar(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor(BG_PANEL))
+        p.fillRect(self.rect(), _surface_bg(BG_PANEL))
         p.fillRect(0, 0, int(w * self._eff / 100), h, self._clr)
         if abs(self._eff - self._model) >= 5:
             x = min(w - 2, int(w * self._model / 100))

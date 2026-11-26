@@ -39,7 +39,7 @@ _BTN_QSS = (f"QPushButton {{ color: {S.TEXT_2}; background: rgba(255,255,255,0.0
             f"QPushButton:disabled {{ color: rgba(255,255,255,0.25); border-color: rgba(255,255,255,0.05); }}")
 _PRIMARY_QSS = (f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.ACCENT}; border: none;"
                 f" border-radius: 10px; font-weight: 700; }}"
-                f"QPushButton:disabled {{ background: rgba(255,154,31,0.25); color: rgba(0,0,0,0.5); }}")
+                f"QPushButton:disabled {{ background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); }}")
 
 
 def _btn(text: str, w: int = 0, h: int = 32, checkable=False) -> QPushButton:
@@ -871,8 +871,10 @@ class StationPanel(GlassPanel):
         return getattr(self._core.cfg, "rotor_type", "") in ("gs232", "rotctld")
 
     def _set_enabled(self, on: bool):
-        for b in (self.btn_tune, self.btn_turn, self.btn_watch):
+        for b in (self.btn_turn, self.btn_watch):
             b.setEnabled(on)
+        from .tune_gate import tune_gate
+        tune_gate(self._core.cat).want(self.btn_tune, on)   # ook grijs zonder radio
         rotor = self._has_rotor()
         self.btn_turn.setEnabled(on and rotor)
         self.btn_turn.setVisible(rotor)

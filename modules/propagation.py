@@ -539,7 +539,7 @@ class IonosondeFeed(QThread):
             except Exception as e:
                 self.error_occurred.emit(str(e)[:120])
             if self._running:
-                self._wake.wait(IONO_POLL_S)
+                self._wake.wait(getattr(self, "poll_s", IONO_POLL_S))   # HAMIOS 6: instelbaar
 
     def stop(self):
         self._running = False

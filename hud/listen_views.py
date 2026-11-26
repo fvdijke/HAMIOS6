@@ -152,7 +152,9 @@ class _ListBase(QWidget):
         row = self.model.rows[index.row()]
         d = self.detail(row)
         self.picked.emit(d)
-        if self.COLS[index.column()] == "tune" and d.get("tunes") and on_tune_button(self.table, index):
+        from .listen_common import tune_allowed
+        if (self.COLS[index.column()] == "tune" and d.get("tunes") and tune_allowed()
+                and on_tune_button(self.table, index)):
             _txt, hz, mode = d["tunes"][0]
             self.tune.emit(hz, mode, d.get("name", ""))
 

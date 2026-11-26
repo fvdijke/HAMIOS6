@@ -106,6 +106,16 @@ BG_ROOT    = "#1A1C1F"
 BG_PANEL   = "#22252A"
 BG_SURFACE = "#2A2E35"
 BG_HOVER   = "#32373F"
+
+# HAMIOS 6 (HUD): de achtergrond van grafieken/panelen niet dicht tekenen, zodat het
+# glas van het HUD-paneel (met de kaart erachter) doorschijnt. HAMIOS 6 zet dit aan.
+HUD_GLASS = False
+
+
+def surface_bg(name: str):
+    """Volle achtergrond van een grafiek of paneel: dicht in v5, bijna doorzichtig in de HUD."""
+    from PySide6.QtGui import QColor
+    return QColor(255, 255, 255, 6) if HUD_GLASS else QColor(name)
 ACCENT     = "#C8A84B"
 TEXT_H1    = "#F0E6C8"
 TEXT_BODY  = "#B0B8C4"

@@ -42,6 +42,7 @@ from .theme import (
     ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT,
     TEXT_H1, TEXT_BODY, TEXT_DIM, BORDER
 )
+from .theme import surface_bg as _surface_bg
 from . import history as _hist_csv
 from .i18n import tr, language_changed
 from .propagation import (ENGINE as _PROP, is_day as _prop_is_day,
@@ -320,7 +321,7 @@ class _BandChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, False)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_PANEL))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_PANEL))
 
         if not self._band_pct:
             return
@@ -564,7 +565,7 @@ class _OutlookStrip(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_PANEL))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_PANEL))
         if not self._rows:
             return
         n, cw = self._geom()
@@ -820,7 +821,7 @@ class BandSchedWidget(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_PANEL))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_PANEL))
 
         if not self._grid:
             p.setPen(QColor(TEXT_DIM))
@@ -1037,7 +1038,7 @@ class SolarHistChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_SURFACE))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_SURFACE))
 
         self._draw_range_selector(p, W)
 
@@ -1187,7 +1188,7 @@ class BandHistChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_SURFACE))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_SURFACE))
 
         # ── Tijdbereik-selector ────────────────────────────────────────────────
         self._draw_range_selector(p, W)
@@ -1804,7 +1805,7 @@ class _DXHeatmapWidget(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_PANEL))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_PANEL))
 
         BANDS = self._BANDS
         HOURS = 24

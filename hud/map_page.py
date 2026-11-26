@@ -246,7 +246,8 @@ class RecRow(QFrame):
         self.tune.setFixedSize(max(58, tw + 22), 24)        # 'Afstemmen' past ook
         self.tune.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
                                 f" border: 1px solid rgba(255,154,31,0.5); border-radius: 6px; }}"
-                                f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}")
+                                f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}"
+                                f"QPushButton:disabled {{ color: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.10); background: transparent; }}")
         self.tune.clicked.connect(lambda: self.picked.emit(self.rec))
         for w in (self.band, self.freq):
             h.addWidget(w)
@@ -316,8 +317,12 @@ class BriefingCard(GlassPanel):
             self.events.append(lb)
 
         self.rows = []
+        from .tune_gate import tune_gate
+        gate = tune_gate(core.cat) if getattr(core, "cat", None) is not None else None
         for _ in range(self.MAX_RECS):
             r = RecRow()
+            if gate is not None:
+                gate.bind(r.tune)                       # grijs zonder radio
             r.picked.connect(self._pick)
             r.hide()
             v.addWidget(r)

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
 
 from .i18n import tr
 from .theme import ACCENT, BG_PANEL, TEXT_DIM
+from .theme import surface_bg as _surface_bg
 
 EARTH_HALF_KM = 20015.1         # halve omtrek: afstand tot het antipode
 RENDER_PX = 640
@@ -140,7 +141,7 @@ class _Canvas(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(BG_PANEL))
+        p.fillRect(self.rect(), _surface_bg(BG_PANEL))
         d = self._disk()
         if self._img is not None:
             p.drawImage(d, self._img)

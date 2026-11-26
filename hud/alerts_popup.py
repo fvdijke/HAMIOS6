@@ -85,7 +85,7 @@ def tr_none() -> str:
 
 class AlertsPopup(GlassPanel):
     def __init__(self, core, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 34))
+        super().__init__(parent)                        # HUD-glas, zoals de andere panelen
         self._core = core
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 12, 12, 12)

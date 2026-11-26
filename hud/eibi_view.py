@@ -254,6 +254,8 @@ class EibiView(QWidget):
         self._clock.start(60_000)
         self._thread = None
         self.load_cache()
+        from .qtutil import on
+        on(self, core.eibi_updated, self.load_cache)    # automatisch ververst (Core)
 
     # ── gegevens ──────────────────────────────────────────────────────────────
     def load_cache(self):
@@ -339,7 +341,8 @@ class EibiView(QWidget):
         r = self.model.recs[index.row()]
         d = detail_for(r)
         self.picked.emit(d)
-        if COLS[index.column()] == "tune" and on_tune_button(self.table, index):
+        from .listen_common import tune_allowed
+        if COLS[index.column()] == "tune" and tune_allowed() and on_tune_button(self.table, index):
             txt, hz, mode = d["tunes"][0]
             self.tune.emit(hz, mode, r.name)
 

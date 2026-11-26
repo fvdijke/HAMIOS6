@@ -43,7 +43,7 @@ class HelpScreen(GlassPanel):
     closed = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 30))
+        super().__init__(parent)                        # HUD-glas, zoals de andere panelen
         self.topics: list = []
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -52,7 +52,7 @@ class HelpScreen(GlassPanel):
         nav = QWidget()
         nav.setFixedWidth(300)
         nav.setObjectName("hnav")
-        nav.setStyleSheet("QWidget#hnav { border-right: 1px solid rgba(255,255,255,0.07); }")
+        nav.setStyleSheet("QWidget#hnav { background: transparent; border-right: 1px solid rgba(255,255,255,0.07); }")
         nv = QVBoxLayout(nav)
         nv.setContentsMargins(14, 18, 10, 14)
         nv.setSpacing(8)

@@ -62,6 +62,14 @@ class ListenPage(QWidget):
         v.addWidget(self.stack, 1)
 
         self.side = SelectedPanel(core, self)
+        from PySide6.QtWidgets import QAbstractItemView
+        from .listen_common import set_tune_check
+        from .qtutil import on
+        from .tune_gate import tune_gate
+        gate = tune_gate(core.cat)
+        set_tune_check(lambda: gate.ok)                  # Tune-knoppen in de lijsten grijs zonder radio
+        on(self, gate.changed, lambda _ok: [w.viewport().update()
+                                            for w in self.findChildren(QAbstractItemView)])
         self.side.tune.connect(self._tune)
         self.side.fav_picked.connect(self._fav)
         self.side.set_status_fn(self._fav_status)

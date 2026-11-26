@@ -141,6 +141,20 @@ def on_tune_button(table, index) -> bool:
     return x <= left + 6 + 78
 
 
+_TUNE_OK = [lambda: True]          # gezet door ListenPage (CAT-status)
+
+
+def set_tune_check(fn):
+    _TUNE_OK[0] = fn
+
+
+def tune_allowed() -> bool:
+    try:
+        return bool(_TUNE_OK[0]())
+    except Exception:
+        return True
+
+
 class ListDelegate(QStyledItemDelegate):
     """Kolommen met soort 'today' (tijdbalk + nu-streep) en 'tune' (knop); de rest gewoon.
     Het model levert kind(col) en voor 'today' segments(row) → [(van, tot)] in 0..1."""
@@ -169,10 +183,11 @@ class ListDelegate(QStyledItemDelegate):
         else:
             bw = min(r.width() - 12, 78)               # knop houdt zijn maat, ook in een brede kolom
             btn = QRectF(r.left() + 6, r.center().y() - 14, bw, 28)
-            p.setPen(QPen(QColor(255, 154, 31, 140), 1))
+            ok = tune_allowed()                        # zonder radio: grijs
+            p.setPen(QPen(QColor(255, 154, 31, 140) if ok else QColor(255, 255, 255, 30), 1))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(btn, 8, 8)
-            p.setPen(QColor(S.ACCENT))
+            p.setPen(QColor(S.ACCENT) if ok else QColor(255, 255, 255, 75))
             p.setFont(S.ui_font(12, QFont.Weight.DemiBold))
             p.drawText(btn, Qt.AlignmentFlag.AlignCenter, t("con.tune"))
         p.restore()
@@ -240,9 +255,12 @@ class SelectedPanel(GlassPanel):
         self.tune_btn.setFont(S.ui_font(13, QFont.Weight.Bold))
         self.tune_btn.setStyleSheet(
             f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.ACCENT}; border: none; border-radius: 10px; }}"
-            "QPushButton:disabled { background: rgba(255,154,31,0.25); color: rgba(26,15,0,0.6); }")
+            "QPushButton:disabled { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); }")
         self.tune_btn.clicked.connect(lambda: self._tune(0))
         row.addWidget(self.tune_btn, 1)
+        from .tune_gate import tune_gate
+        self._gate = tune_gate(core.cat)
+        self._gate.want(self.tune_btn, False)            # nog niets gekozen; grijs zonder radio
         self.fav_btn = QPushButton("♡")
         self.fav_btn.setFixedSize(42, 42)
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -297,7 +315,9 @@ class SelectedPanel(GlassPanel):
     # ── gekozen regel ────────────────────────────────────────────────────────
     def set_detail(self, d: dict | None):
         self.detail = d
-        self.tune_btn.setEnabled(bool(d and d.get("tunes")))
+        from .tune_gate import tune_gate
+        self._gate = tune_gate(self._core.cat)
+        self._gate.want(self.tune_btn, bool(d and d.get("tunes")))
         self.fav_btn.setEnabled(bool(d and d.get("fav")))
         while self.more.count():
             w = self.more.takeAt(0).widget()
@@ -334,8 +354,10 @@ class SelectedPanel(GlassPanel):
             b.setFont(S.mono_font(11, QFont.Weight.DemiBold))
             b.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
                             " border: 1px solid rgba(255,154,31,0.45); border-radius: 8px; padding: 5px 8px; }"
-                            "QPushButton:hover { background: rgba(255,154,31,0.12); }")
+                            "QPushButton:hover { background: rgba(255,154,31,0.12); }"
+                            "QPushButton:disabled { color: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.10); }")
             b.clicked.connect(lambda _=False, n=i: self._tune(n))
+            self._gate.bind(b)
             self.more.addWidget(b)
         if tunes[1:]:
             self.more.addStretch(1)

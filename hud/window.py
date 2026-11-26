@@ -105,6 +105,8 @@ class HudWindow(QMainWindow):
         super().__init__(parent)
         from PySide6.QtWidgets import QApplication
         S.apply_app_font(QApplication.instance())
+        from .tooltips import install as _install_tips
+        _install_tips()                      # leesbare tooltips overal
         self.cfg = cfg
         self.core = core
         self.setWindowTitle(f"HAMIOS {VERSION_LABEL}")

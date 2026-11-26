@@ -329,7 +329,8 @@ class BandRow(QFrame):
         self.try_btn.setFont(S.mono_font(12))
         self.try_btn.setStyleSheet(f"QPushButton {{ color: {S.CYAN_LIGHT}; background: transparent;"
                                    f" border: none; text-align: left; }}"
-                                   f"QPushButton:hover {{ color: {S.ACCENT}; }}")
+                                   f"QPushButton:hover {{ color: {S.ACCENT}; }}"
+                                   f"QPushButton:disabled {{ color: {S.MUTED}; }}")
         self.try_btn.clicked.connect(lambda: self.tune.emit(*self._try))
         pct_box = QHBoxLayout()
         pct_box.setSpacing(6)
@@ -535,8 +536,12 @@ class BandsPage(QWidget):
         self.rows: dict[str, BandRow] = {}
         rows_box = QVBoxLayout()
         rows_box.setSpacing(2)
+        from .tune_gate import tune_gate
+        gate = tune_gate(core.cat) if getattr(core, "cat", None) is not None else None
         for b in BM.RADAR_BANDS:
             r = BandRow(b)
+            if gate is not None:
+                gate.bind(r.try_btn)                    # frequentie blijft leesbaar, klikken kan pas met radio
             r.tune.connect(self._tune)
             rows_box.addWidget(r)
             self.rows[b] = r

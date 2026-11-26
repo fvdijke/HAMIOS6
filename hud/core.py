@@ -88,14 +88,20 @@ class Core(QObject):
     qth_changed         = Signal(float, float)
     update_available    = Signal(str)        # nieuwere HAMIOS-versie op hamios.space
     _update_found       = Signal(str)
+    _update_checked     = Signal(bool)
     map_style_changed   = Signal(str)
     spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
     sats_changed        = Signal()           # selectie/TLE van satellieten gewijzigd
     language_changed    = Signal(str)        # HUD-teksten volgen na een herstart
+    source_status_changed = Signal(str)      # bron: laatste verversing (tijd, gelukt) gewijzigd
+    source_refresh_requested = Signal(str)   # 'nu verversen' voor bronnen buiten Core (zon)
+    intervals_changed   = Signal()           # verversingstijden aangepast
+    eibi_updated        = Signal()           # nieuwe EiBi-lijst opgeslagen
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
         self._update_found.connect(self._on_update_found)
+        self._update_checked.connect(lambda ok: self.mark_source("update", ok))
         self._update_seen = ""
         self.cfg = cfg
         self.cat = cat
@@ -103,6 +109,9 @@ class Core(QObject):
         self.advice = None
         self.alerts = AlertCenter(cfg, self)
         self._last_cat = tuple(getattr(cfg, k, None) for k in self._CAT_KEYS)
+        self.source_status: dict[str, tuple[float, bool]] = {}   # bron → (tijd, gelukt)
+        self._applied: dict[str, float] = {}
+        self._src_timers: dict[str, QTimer] = {}
         self._last_lang = getattr(cfg, "language", "en")
 
         # ── kaart ──────────────────────────────────────────────────────────────
@@ -150,6 +159,7 @@ class Core(QObject):
         self.spot_history = SpotHistory(path=_os.path.join(_APP, "config", "hamios6_spot_activity.json"))
         self.dx_spots: list = []
         self.map._dx_spots.spots_updated.connect(self._on_spots)
+        self._hook_source_status()
 
         self._advice_timer = QTimer(self)
         self._advice_timer.setSingleShot(True)
@@ -172,21 +182,16 @@ class Core(QObject):
         from modules import cty as _cty
         _cty.ensure_loaded_async()
         threading.Thread(target=_history.prune, daemon=True).start()
-        self.data_mgr.set_interval(int(getattr(self.cfg, "refresh_interval", 5)))
         self.iono.start()
         self.wspr.start()
-        self._propmap_timer.start(10 * 60_000)
-        self.apply_config()
+        self.apply_config()                       # past ook de verversingstijden toe
         QTimer.singleShot(6000, self, self._check_tle_age)
         QTimer.singleShot(8000, self, self.check_update)            # na het opstarten
-        from .weather import REFRESH_MIN
-        self._every(REFRESH_MIN * 60_000, self.refresh_weather)       # weerlagen (alleen als aan)
         for kind, attr in (("clouds", "show_clouds"), ("precip", "show_precip")):
             if getattr(self.cfg, attr, False):
                 self._show_weather(kind, True)
-        self._update_timer = QTimer(self)
-        self._update_timer.timeout.connect(self.check_update)
-        self._update_timer.start(6 * 3600_000)                       # en elke 6 uur
+        QTimer.singleShot(20_000, self, self._auto_tle)                # verouderde TLE's bijwerken
+        QTimer.singleShot(25_000, self, self._auto_eibi)               # verouderde EiBi-lijst bijwerken
         if hasattr(self.map, "download_missing_maps"):
             # v5 geeft de threads terug zonder ze te starten (de v5-splash deed dat);
             # zonder start() kwam de scherpe kaart (3840 px) er nooit
@@ -223,6 +228,184 @@ class Core(QObject):
             feed._wake.set()
         # het onweer-websocket sluiten kan even duren: niet op wachten
         threading.Thread(target=self.map._lightning._worker.stop, daemon=True, name="stop-lightning").start()
+
+    # ── gegevensbronnen: verversingstijden, status, nu verversen ────────────
+    def _src_timer(self, key: str, fn) -> QTimer:
+        t = self._src_timers.get(key)
+        if t is None:
+            t = QTimer(self)
+            t.timeout.connect(fn)
+            self._src_timers[key] = t
+        return t
+
+    def apply_intervals(self, force: bool = False):
+        """Verversingstijden uit de instellingen op alle bronnen zetten. Alleen wat
+        veranderd is (de NOAA-ronde haalt bij elke wijziging meteen op)."""
+        from . import sources as SRC
+        c, m = self.cfg, self.map
+        now = {k: SRC.minutes(c, k) for k in SRC.BY_KEY if SRC.BY_KEY[k].kind == "timed"}
+        changed = {k for k, v in now.items() if force or self._applied.get(k) != v}
+        if not changed:
+            return
+        # Qt-timers kunnen hooguit ~24 dagen; lange tijden (TLE, EiBi, cty, update)
+        # controleren elk uur of de gegevens ouder zijn dan de ingestelde tijd.
+        ms = lambda k: max(1000, min(int(now[k] * 60_000), 3_600_000))   # noqa: E731
+
+        def restart(t: QTimer, k: str):
+            if now[k] > 0:
+                t.start(ms(k))
+            else:
+                t.stop()
+        if "noaa" in changed:
+            self.data_mgr.set_interval(int(now["noaa"]))
+        if "dx" in changed:
+            m._dx_spots._timer.start(ms("dx"))
+        if "psk" in changed:
+            m._psk._timer.start(ms("psk"))
+        if "wspr" in changed:
+            self.wspr._update_interval = int(now["wspr"] * 60)
+        if "iono" in changed:
+            self.iono.poll_s = int(now["iono"] * 60)
+        if "propmap" in changed:
+            restart(self._propmap_timer, "propmap")
+        if "weather" in changed:
+            restart(self._src_timer("weather", self.refresh_weather), "weather")
+        if "update" in changed:
+            restart(self._src_timer("update", self._auto_update), "update")
+        if "tle" in changed:
+            restart(self._src_timer("tle", self._auto_tle), "tle")          # zelf leeftijd controleren
+        if "eibi" in changed:
+            restart(self._src_timer("eibi", self._auto_eibi), "eibi")
+        if "cty" in changed:
+            from modules import cty as _cty
+            _cty.MAX_AGE_S = int(now["cty"] * 60)
+            restart(self._src_timer("cty", self._auto_cty), "cty")
+        self._applied.update({k: now[k] for k in changed})
+        self.intervals_changed.emit()
+
+    def _auto_update(self):
+        """Update-controle als de laatste langer geleden is dan de ingestelde tijd."""
+        from . import sources as SRC
+        mins = SRC.minutes(self.cfg, "update")
+        last = self.source_status.get("update", (0, False))[0]
+        if mins > 0 and time.time() - last >= mins * 60 - 30:
+            self.check_update()
+
+    def mark_source(self, key: str, ok: bool = True):
+        self.source_status[key] = (time.time(), bool(ok))
+        self.source_status_changed.emit(key)
+
+    def refresh_source(self, key: str):
+        """'Nu verversen' vanuit Instellingen → Resources."""
+        m = self.map
+        if key == "noaa":
+            self.data_mgr.refresh()
+        elif key == "dx":
+            m._dx_spots._fetch()
+        elif key == "psk":
+            m._psk._fetch()
+        elif key == "wspr":
+            self.wspr._wake.set()
+        elif key == "iono":
+            self.iono._wake.set()
+        elif key == "propmap":
+            self.refresh_propmap(force=True)
+            self.mark_source("propmap", True)
+        elif key == "weather":
+            self.refresh_weather(["clouds", "precip"])
+        elif key == "update":
+            self.check_update()
+        elif key == "tle":
+            self._auto_tle(force=True)
+        elif key == "eibi":
+            self._auto_eibi(force=True)
+        elif key == "cty":
+            self._auto_cty(force=True)
+        else:
+            self.source_refresh_requested.emit(key)          # b.v. zon (paneel op Ruimte)
+
+    def _hook_source_status(self):
+        """Per bron bijhouden wanneer de laatste verversing binnenkwam en of die lukte."""
+        m = self.map
+        from .qtutil import on
+        on(self, self.data_mgr.solar_ready, lambda _d: self.mark_source("noaa", True))
+        on(self, m._dx_spots.spots_updated, lambda _s: self.mark_source("dx", True))
+        on(self, self.wspr.data_updated, lambda _r: self.mark_source("wspr", True))
+        on(self, self.wspr.error_occurred, lambda _e: self.mark_source("wspr", False))
+        on(self, self.iono.stations_ready, lambda _s: self.mark_source("iono", True))
+        on(self, self.iono.error_occurred, lambda _e: self.mark_source("iono", False))
+        psk = m._psk
+        orig = psk._on_data
+
+        import shiboken6
+        me = self
+
+        def on_psk(data, _o=orig):
+            _o(data)
+            if shiboken6.isValid(me):                    # Core kan al opgeruimd zijn (tests)
+                me.mark_source("psk", data is not None)
+        psk._on_data = on_psk
+        on(self, m._lightning._worker.status, lambda st: self.mark_source("lightning", st == "live"))
+
+    def _auto_tle(self, force: bool = False):
+        """TLE's verversen als ze ouder zijn dan de ingestelde tijd (bronnen hebben eigen limieten)."""
+        from . import sources as SRC
+        from modules.layers import TleFetchThread, tle_cache_age_seconds
+        mins = SRC.minutes(self.cfg, "tle")
+        age = tle_cache_age_seconds()
+        if not force and (mins <= 0 or (age is not None and age < mins * 60)):
+            return
+        if getattr(self, "_tle_thread", None) is not None:
+            return
+        t = TleFetchThread()
+
+        def done(cache):
+            tle = {}
+            for sats in (cache or {}).values():
+                for row in sats:
+                    if len(row) == 3:
+                        tle[row[0]] = (row[1], row[2])
+            if tle:
+                self.map.update_tle(tle)
+                self.sats_changed.emit()
+            self.mark_source("tle", bool(tle))
+        t.done.connect(done)
+        t.finished.connect(t.deleteLater)
+        t.finished.connect(lambda: setattr(self, "_tle_thread", None))
+        self._tle_thread = t
+        t.start()
+
+    def _auto_eibi(self, force: bool = False):
+        """EiBi-omroeplijst verversen als die ouder is dan de ingestelde tijd."""
+        import os as _os
+        from . import sources as SRC
+        from modules import eibi_dialog as ED
+        mins = SRC.minutes(self.cfg, "eibi")
+        try:
+            age = time.time() - _os.path.getmtime(ED._CACHE_FILE)
+        except OSError:
+            age = None
+        if not force and (mins <= 0 or (age is not None and age < mins * 60)):
+            return
+        if getattr(self, "_eibi_thread", None) is not None:
+            return
+        t = ED._EibiDownloadThread()
+        t.done.connect(lambda _rows: (self.mark_source("eibi", True), self.eibi_updated.emit()))
+        t.error.connect(lambda _e: self.mark_source("eibi", False))
+        t.finished.connect(t.deleteLater)
+        t.finished.connect(lambda: setattr(self, "_eibi_thread", None))
+        self._eibi_thread = t
+        t.start()
+
+    def _auto_cty(self, force: bool = False):
+        from modules import cty as _cty
+        if force:
+            old, _cty.MAX_AGE_S = _cty.MAX_AGE_S, 0
+        try:
+            _cty.ensure_loaded_async(on_ready=lambda *_a: self.mark_source("cty", True))
+        finally:
+            if force:
+                _cty.MAX_AGE_S = old
 
     def _every(self, ms: int, fn):
         t = QTimer(self)
@@ -583,6 +766,7 @@ class Core(QObject):
         from .weather import WeatherFetch
         t = WeatherFetch(kinds)
         t.done.connect(self._on_weather)
+        t.failed.connect(lambda _k, _e: self.mark_source("weather", False))
         t.finished.connect(t.deleteLater)
         t.finished.connect(lambda: setattr(self, "_wx_thread", None))
         self._wx_thread = t
@@ -590,6 +774,7 @@ class Core(QObject):
 
     def _on_weather(self, kind: str, img, stamp: int):
         self.weather_items[kind].set_image(img, stamp)
+        self.mark_source("weather", True)
 
     def _on_detail_started(self, style: str, nbytes: int):
         from .strings import t
@@ -610,6 +795,7 @@ class Core(QObject):
         def run():
             pub = V.fetch_published_version()
             new = V.newer_version(pub) if pub else ""
+            self._update_checked.emit(bool(pub))
             if new:
                 self._update_found.emit(new)
         threading.Thread(target=run, daemon=True, name="update-check").start()
@@ -710,7 +896,7 @@ class Core(QObject):
             set_language(lang)
             self.language_changed.emit(lang)
         self.apply_config()
-        self.data_mgr.set_interval(int(getattr(c, "refresh_interval", 5)))
+        self.apply_intervals()
         cat_now = tuple(getattr(c, k, None) for k in self._CAT_KEYS)
         if self.cat is not None and cat_now != getattr(self, "_last_cat", cat_now):
             self.cat.apply_config(c)

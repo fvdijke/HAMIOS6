@@ -107,4 +107,11 @@ def _qss() -> str:
     )
 
 
-CHECK_QSS = _qss()
+# Tooltips (muis-over): Qt geeft een tooltip de stylesheet van het onderdeel mee; de
+# HUD-regels ('QWidget { background: transparent }', donkere tekst) maakten ze dan leeg
+# (zwarte tekst op zwart, of doorzichtig). Deze regel staat in de app-stijl en in elke
+# stylesheet die CHECK_QSS gebruikt, zodat hij overal wint.
+TOOLTIP_QSS = ("QToolTip { color: #e6edf3; background-color: #111a24; border: 1px solid rgba(255,255,255,0.22);"
+               " border-radius: 6px; padding: 5px 8px; font-size: 12px; }")
+
+CHECK_QSS = _qss() + TOOLTIP_QSS

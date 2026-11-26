@@ -60,6 +60,11 @@ class SatsPage(QWidget):
         fol = getattr(self.doppler_w, "_follow", None)
         if fol is not None:
             fol.setToolTip(t("sats.follow_tip"))
+        from .tune_gate import tune_gate
+        gate = tune_gate(core.cat)
+        for w in (getattr(self.doppler_w, "_tune", None), fol):
+            if w is not None:
+                gate.bind(w)                             # afstemmen/volgen kan pas met radio
 
         self.btn_manage = PanelButton("sats", t("sats.manage_short"), checkable=False)
         self.btn_manage.clicked.connect(lambda: core.open_sat_dialog(self.window()))

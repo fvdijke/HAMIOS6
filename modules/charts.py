@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from .theme import BG_SURFACE, TEXT_DIM, TEXT_H1, BORDER
+from .theme import surface_bg as _surface_bg
 from .i18n import tr
 
 # ── NOAA / HamQSL endpoints ───────────────────────────────────────────────────
@@ -812,7 +813,7 @@ class KpChart(QWidget):
         p.setRenderHint(QPainter.Antialiasing, False)
         W, H = self.width(), self.height()
 
-        p.fillRect(0, 0, W, H, QColor(BG_SURFACE))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_SURFACE))
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))
@@ -890,7 +891,7 @@ class BzChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_SURFACE))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_SURFACE))
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))
@@ -1011,7 +1012,7 @@ class XrayChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, QColor(BG_SURFACE))
+        p.fillRect(0, 0, W, H, _surface_bg(BG_SURFACE))
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))

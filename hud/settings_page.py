@@ -71,6 +71,7 @@ QPushButton {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,25
 QPushButton:hover {{ border-color: {S.ACCENT}; }}
 QPushButton#primary {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; border: none; font-weight: 600; }}
 QPushButton#danger {{ color: {S.RED}; }}
+QPushButton:disabled {{ color: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.06); background: transparent; }}
 QScrollArea {{ background: transparent; border: none; }}
 QScrollBar:vertical {{ width: 8px; background: transparent; }}
 QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; }}
@@ -98,7 +99,7 @@ class SettingsScreen(GlassPanel):
     resized = Signal()                 # andere inhoud → venster past de hoogte aan
 
     def __init__(self, core, window, parent=None):
-        super().__init__(parent, fill=QColor(9, 13, 19, 240), stroke=QColor(255, 255, 255, 30))
+        super().__init__(parent)                        # HUD-glas, zoals de andere panelen
         self._core, self._window = core, window
         self.tabs = SS.build()
         self.current = "station"
@@ -121,7 +122,7 @@ class SettingsScreen(GlassPanel):
         self._nav = nav
         nav.setFixedWidth(250)
         nav.setObjectName("nav")
-        nav.setStyleSheet("QWidget#nav { border-right: 1px solid rgba(255,255,255,0.07); }")
+        nav.setStyleSheet("QWidget#nav { background: transparent; border-right: 1px solid rgba(255,255,255,0.07); }")
         nv = QVBoxLayout(nav)
         nv.setContentsMargins(14, 18, 12, 14)
         nv.setSpacing(4)
@@ -217,7 +218,8 @@ class SettingsScreen(GlassPanel):
         snap = getattr(self, "_snapshot", None)
         if not save and snap is not None:
             changed = False
-            mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme"}
+            mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme",
+                                         "source_intervals", "refresh_interval"}
             for k, v in snap.items():
                 if k in mine and getattr(cfg, k, None) != v:      # alleen wat dit scherm instelt
                     setattr(cfg, k, v)
@@ -638,12 +640,10 @@ class SettingsScreen(GlassPanel):
         self._sync_enabled()
         self._apply_timer.start()
 
-    def _extra_resources(self, lay):
-        from modules.resources_tab import ResourceManagerTab
-        from .hudify import keep_hud
-        w = keep_hud(ResourceManagerTab(self))
-        w.setMinimumHeight(420)
-        lay.addWidget(w)
+    def _extra_sources(self, lay):
+        from .sources_page import SourcesPanel
+        self.sources = SourcesPanel(self._core)
+        lay.addWidget(self.sources)
 
     def _extra_theme_actions(self, lay):
         des = QPushButton(t("set6.designer"))

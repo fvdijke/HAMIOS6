@@ -33,7 +33,7 @@ SHEET_QSS = EMBED_QSS + (
     " background: rgba(255,255,255,0.10); max-height: 1px; max-width: 16777215px; }"
 ) % {"accent": S.ACCENT, "ink": S.ACCENT_INK, "text": S.TEXT, "danger": S.DANGER, "danger_h": S.DANGER_HOVER}
 
-_PANEL_FILL = QColor(10, 15, 22, 255)      # dicht: niets van het scherm erachter schemert door
+_PANEL_FILL = None                        # HUD-glas (S.GLASS_FILL), zoals de andere panelen; de dimlaag erachter houdt het leesbaar
 
 
 class _Dim(QWidget):
@@ -63,7 +63,7 @@ class HudSheet(QWidget):
         self.dim = _Dim(self)
         self.dim.clicked_outside.connect(self.cancel)
 
-        self.panel = GlassPanel(self, fill=_PANEL_FILL)
+        self.panel = GlassPanel(self)
         v = QVBoxLayout(self.panel)
         v.setContentsMargins(20, 14, 14, 16)
         v.setSpacing(10)

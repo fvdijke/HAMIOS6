@@ -153,7 +153,9 @@ class SunPanel(GlassPanel):
         self._update_ssn()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
-        self._timer.start(30 * 60_000)
+        self._apply_interval()                           # Instellingen → Resources
+        on(self, core.intervals_changed, self._apply_interval)
+        on(self, core.source_refresh_requested, lambda k: self.refresh() if k == "sun" else None)
         QTimer.singleShot(1500, self, self.refresh)
 
     # ── gegevens ─────────────────────────────────────────────────────────────
@@ -178,11 +180,16 @@ class SunPanel(GlassPanel):
             self._set_regions([])
         self._show(self._kind)
 
+    def _apply_interval(self):
+        from .sources import minutes
+        self._timer.start(max(60_000, int(minutes(self._core.cfg, "sun") * 60_000)))
+
     def _on_fetched(self, out: dict):
         try:
             self.isVisible()                    # paneel al opgeruimd? dan niets doen
         except RuntimeError:
             return
+        self._core.mark_source("sun", bool(out))
         if "regions" in out:
             self._set_regions(out["regions"])
         self._show(self._kind)

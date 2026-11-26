@@ -33,8 +33,11 @@ class ParityTests(unittest.TestCase):
         self.assertEqual(ctrls - set(parity.V5_HEADER), set())
 
     def test_refresh_interval_is_a_setting(self):
+        # sinds 6.0.5 in Instellingen → Resources (bronnenpaneel), samen met de andere bronnen
         from hud import settings_schema as SS
-        self.assertIn("refresh_interval", SS.covered_attrs())
+        from hud import sources as SRC
+        self.assertIn("sources", [s.extra for tab in SS.build() for s in tab.sections])
+        self.assertIn("noaa", SRC.BY_KEY)
 
 
 if __name__ == "__main__":

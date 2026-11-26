@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPushButton, QToo
 
 from .i18n import tr
 from .theme import ACCENT, BG_PANEL, TEXT_DIM
+from .theme import surface_bg as _surface_bg
 
 BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"]
 HOURS = 24
@@ -115,7 +116,7 @@ class _Grid(QWidget):
     def paintEvent(self, _e):
         from .panels5 import _BAND_COLORS_HF
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(BG_PANEL))
+        p.fillRect(self.rect(), _surface_bg(BG_PANEL))
         if not self._hours:
             p.setPen(QColor(TEXT_DIM))
             p.drawText(self.rect(), Qt.AlignCenter, tr("pathfc.pick"))

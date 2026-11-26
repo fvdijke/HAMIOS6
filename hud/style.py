@@ -26,6 +26,10 @@ RED         = "#ff8a8a"
 DANGER      = "#c62828"     # Afsluiten-knop (rood vlak)
 DANGER_HOVER = "#e53935"
 
+
+import modules.theme as _v5_theme
+_v5_theme.HUD_GLASS = True          # v5-grafieken/panelen: glas laten doorschijnen
+
 GLASS_FILL   = QColor(9, 13, 19, 190)     # rgba(9,13,19,0.74)
 GLASS_STROKE = QColor(255, 255, 255, 20)  # rgba(255,255,255,0.08)
 GLASS_HOVER  = QColor(255, 255, 255, 13)
