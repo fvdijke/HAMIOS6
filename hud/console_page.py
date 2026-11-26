@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 from modules.config import save_config
 from modules.i18n import tr
 
-from .qtutil import on
+from .qtutil import on, when_visible
 from . import console_model as CM
 from . import style as S
 from .bands import BANDS as HAM_BANDS, band_of, format_freq
@@ -1000,10 +1000,11 @@ class ConsolePage(QWidget):
         self.station.turned.connect(self._on_turned)
         self.work.picked.connect(self._pick)
         self.work.tune.connect(lambda w: (self._pick(w), self.station._tune()))
-        on(self, core.spots_updated, lambda _s: self.recalc())
-        core.propagation_updated.connect(self.recalc)
+        # Verborgen niet rekenen (padmodel per spot): bij het tonen één keer
+        on(self, core.spots_updated, lambda _s: when_visible(self, self.recalc))
+        on(self, core.propagation_updated, lambda: when_visible(self, self.recalc))
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self.recalc)
+        self._timer.timeout.connect(lambda: when_visible(self, self.recalc))
         self._timer.start(2 * 60_000)
 
         self.layers_popup = ConsoleLayers(core, self)
@@ -1018,7 +1019,7 @@ class ConsolePage(QWidget):
         self.btn_log = PanelButton("console", t("con.cat_log"), checkable=False)
         self.btn_log.clicked.connect(self._open_log)
         self._log_win = None
-        QTimer.singleShot(0, self, self.recalc)
+        QTimer.singleShot(0, self, lambda: when_visible(self, self.recalc))
 
     def dock_buttons(self):
         return [self.btn_layers, self.btn_log]
@@ -1027,22 +1028,18 @@ class ConsolePage(QWidget):
         from modules import cty
         from modules.propagation import ENGINE
         c = self._core.cfg
-        items = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
-                            ENGINE, self._core.snr_db(), limit=WorkablePanel.MAX)
-        heard = {s.get("dx", ""): s.get("time", "") for s in (self._core.dx_spots or [])}
-        for w in items:
+        # Eén keer rekenen (het padmodel per call is het dure deel): de top 80 voor de
+        # open richtingen van de beam view, de eerste 12 (eigen kopieën) voor de lijst
+        from dataclasses import replace as _copy
+        many = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
+                           ENGINE, self._core.snr_db(), limit=max(80, WorkablePanel.MAX))
+        for w in many:
             e = cty.lookup(w.call)
             w.entity = e.name if e else ""
-            w.heard = heard.get(w.call, "")
+        heard = {s.get("dx", ""): s.get("time", "") for s in (self._core.dx_spots or [])}
+        items = [_copy(w, heard=heard.get(w.call, "")) for w in many[:WorkablePanel.MAX]]
         self.work.set_items(items)
-        # open richtingen voor de beam view: alle spots (niet alleen de top 12)
-        many = CM.workable(list(self._core.map._dx_spots._raw_spots or []), c.qth_lat, c.qth_lon,
-                           ENGINE, self._core.snr_db(), limit=80)
-        for w in many:
-            if not w.entity:
-                e = cty.lookup(w.call)
-                w.entity = e.name if e else ""
-        self.sector.set_items(many)
+        self.sector.set_items(many[:80])
         self._update_beam_map()
         loc = (getattr(c, "qth_locator", "") or "").strip().upper()[:6]
         if self.sector.qth != loc:

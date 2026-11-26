@@ -73,7 +73,21 @@ class ListenPage(QWidget):
         self.side.tune.connect(self._tune)
         self.side.fav_picked.connect(self._fav)
         self.side.set_status_fn(self._fav_status)
-        self.select("eibi")
+        # Het EiBi-tabblad pas bouwen als Luisteren voor het eerst in beeld komt
+        # (prepare_show): het grote schema laden kost bij het opstarten ~0,4 s
+        self.tab_buttons["eibi"].setChecked(True)
+        # ... en anders even na het opstarten, als het rustig is: dan opent Luisteren
+        # de eerste keer net zo vlot als voorheen
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(6000, self, self.prepare_show)
+
+    def prepare_show(self):
+        if not self._built:
+            self.select(self.current or "eibi")
+
+    def showEvent(self, ev):
+        self.prepare_show()                              # ook als het scherm niet via het venster komt
+        super().showEvent(ev)
 
     # ── tabbladen ─────────────────────────────────────────────────────────────
     def _make(self, key: str) -> QWidget:

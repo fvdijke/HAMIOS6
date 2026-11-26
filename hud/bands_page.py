@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 
 from modules.i18n import tr
 
-from .qtutil import on
+from .qtutil import on, when_visible
 from . import bands_model as BM
 from . import style as S
 from .glass import GlassPanel, caps_label, label
@@ -576,17 +576,18 @@ class BandsPage(QWidget):
             b.clicked.connect(lambda _=False, k=key: self.show_sub(k))
             self.view_buttons[key] = b
 
-        core.propagation_updated.connect(self.recalc)
-        on(self, core.solar_updated, lambda _d: self.recalc())
-        on(self, core.advice_updated, lambda _a: self.refresh_rows())
-        on(self, core.spots_updated, lambda _s: self.refresh_rows())
+        # Verborgen niet rekenen (radar + rijen kosten ~0,2–0,7 s): bij het tonen één keer
+        on(self, core.propagation_updated, lambda: when_visible(self, self.recalc))
+        on(self, core.solar_updated, lambda _d: when_visible(self, self.recalc))
+        on(self, core.advice_updated, lambda _a: when_visible(self, self.refresh_rows))
+        on(self, core.spots_updated, lambda _s: when_visible(self, self.refresh_rows))
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self.recalc)
+        self._timer.timeout.connect(lambda: when_visible(self, self.recalc))
         self._timer.start(5 * 60_000)
         self._toast_timer = QTimer(self)
         self._toast_timer.setSingleShot(True)
         self._toast_timer.timeout.connect(lambda: self.toast.setText(""))
-        QTimer.singleShot(0, self, self.recalc)
+        QTimer.singleShot(0, self, lambda: when_visible(self, self.recalc))
 
     # ── berekenen ─────────────────────────────────────────────────────────────
     def recalc(self):

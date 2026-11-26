@@ -1162,11 +1162,13 @@ class MapView(QGraphicsView):
         # lagen die zelden veranderen worden in device-coördinaten gecachet, zodat
         # de 20 fps animaties (DX-spots, bliksem) ze niet elk frame hertekenen.
         self._base_src: QPixmap | None = None
-        self._night._on_change    = self._compose_base
-        self._grayline._on_change = self._compose_base
-        self._aurora._on_change   = self._compose_base
-        self._propmap._on_change  = self._compose_base
-        self._drap._on_change     = self._compose_base
+        # Meldingen bundelen: bij het opstarten (en bij Lagen herstellen) worden de
+        # lagen één voor één zichtbaar; elke keer de hele kaart samenstellen kost ~25 ms
+        self._night._on_change    = self._compose_soon
+        self._grayline._on_change = self._compose_soon
+        self._aurora._on_change   = self._compose_soon
+        self._propmap._on_change  = self._compose_soon
+        self._drap._on_change     = self._compose_soon
         QPixmapCache.setCacheLimit(max(QPixmapCache.cacheLimit(), 128 * 1024))
         # Statische lagen als pixmap cachen: bij elk animatieframe (DX-lijnen,
         # bliksemringen) wordt dan alleen het beeld hergebruikt. PSKReporter
@@ -1276,10 +1278,27 @@ class MapView(QGraphicsView):
         self._base_src = pix
         self._compose_base()
 
+    def _compose_soon(self):
+        """Samenstellen zodra de event-loop weer vrij is (één keer voor alle meldingen)."""
+        t = getattr(self, "_compose_timer", None)
+        if t is None:
+            t = self._compose_timer = QTimer(self)
+            t.setSingleShot(True)
+            t.setInterval(0)
+            t.timeout.connect(self._compose_base)
+        t.start()
+
+    def _compose_pending(self) -> bool:
+        t = getattr(self, "_compose_timer", None)
+        return t is not None and t.isActive()
+
     def _compose_base(self):
         """Combineer kaart + nacht + grayline tot één pixmap (z 0–2).
         Draait alleen bij kaartwissel, nacht-refresh (30 s) of zichtbaarheidswissel,
         in plaats van drie volle-kaart-blends per frame."""
+        t = getattr(self, "_compose_timer", None)
+        if t is not None:
+            t.stop()                 # nu samengesteld: een geplande ronde is overbodig
         src = self._base_src
         if src is None:
             return
@@ -2083,27 +2102,29 @@ def render_night_gray(sun_lat: float, sun_lon: float,
     """Nacht- en grayline-beeld (MAP_W × MAP_H) voor de gegeven zonpositie.
     Raster van 2°, bemonsterd in het midden van elke cel (zo valt de lijn na het
     opschalen op de juiste plek) en daarna vloeiend opgeschaald."""
+    import numpy as np
+    # Hoeken met math (als voorheen), het raster in één keer met numpy: dezelfde
+    # bewerkingen in dezelfde volgorde → bit voor bit hetzelfde beeld, ~20× sneller
     sin_s, cos_s = math.sin(math.radians(sun_lat)), math.cos(math.radians(sun_lat))
-    cos_dlon = [math.cos(math.radians(-180 + (ix + 0.5) * 360 / w - sun_lon))
-                for ix in range(w)]
-    night = bytearray(w * h * 4)
-    gray  = bytearray(w * h * 4)
-    for iy in range(h):
-        lat = math.radians(90 - (iy + 0.5) * 180 / h)
-        a_, b_ = math.sin(lat) * sin_s, math.cos(lat) * cos_s
-        base = iy * w * 4
-        for ix in range(w):
-            d = a_ + b_ * cos_dlon[ix] - _SIN_HORIZON     # 0 = op de terminator
-            i = base + ix * 4
-            if d < 0:
-                night[i:i + 4] = bytes((0, 10, 50, int(200 * min(1.0, -d * 2.5))))
-            ad = -d if d < 0 else d
-            if ad < _GRAY_HALF:
-                gray[i:i + 4] = bytes((200, 170, 50, int(130 * (1 - ad / _GRAY_HALF))))
+    cos_dlon = np.array([math.cos(math.radians(-180 + (ix + 0.5) * 360 / w - sun_lon))
+                         for ix in range(w)])
+    lats = [math.radians(90 - (iy + 0.5) * 180 / h) for iy in range(h)]
+    a_ = np.array([math.sin(lat) * sin_s for lat in lats])[:, None]
+    b_ = np.array([math.cos(lat) * cos_s for lat in lats])[:, None]
+    d = a_ + b_ * cos_dlon[None, :] - _SIN_HORIZON         # 0 = op de terminator
+    night = np.zeros((h, w, 4), np.uint8)
+    gray = np.zeros((h, w, 4), np.uint8)
+    dark = d < 0
+    night[dark] = (0, 10, 50, 0)
+    night[..., 3][dark] = (200 * np.minimum(1.0, -d[dark] * 2.5)).astype(np.uint8)
+    ad = np.abs(d)
+    band = ad < _GRAY_HALF
+    gray[band] = (200, 170, 50, 0)
+    gray[..., 3][band] = (130 * (1 - ad[band] / _GRAY_HALF)).astype(np.uint8)
     tf = Qt.SmoothTransformation
     out = []
-    for buf in (night, gray):
-        img = QImage(bytes(buf), w, h, w * 4, QImage.Format_RGBA8888).copy()
+    for arr in (night, gray):
+        img = QImage(arr.tobytes(), w, h, w * 4, QImage.Format_RGBA8888).copy()
         out.append(img.scaled(OVERLAY_W, OVERLAY_H, Qt.IgnoreAspectRatio, tf))
     return out[0], out[1]
 

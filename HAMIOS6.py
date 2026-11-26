@@ -127,6 +127,25 @@ def offer_v5_import(cfg, parent=None) -> int:
     return n
 
 
+def prewarm_timezone(cfg) -> None:
+    """De QTH-tijdzone alvast in een thread inlezen (tzdata, ~0,2 s de eerste keer).
+
+    ZoneInfo bewaart elke zone; de bovenbalk en Banden vragen hem straks op en
+    krijgen hem dan meteen, in plaats van tijdens het opbouwen van het venster."""
+    import threading
+
+    def work():
+        try:
+            import zoneinfo
+            from modules.header import tz_name_cached
+            name = tz_name_cached(float(cfg.qth_lat), float(cfg.qth_lon))
+            if name:
+                zoneinfo.ZoneInfo(name)
+        except Exception:
+            pass
+    threading.Thread(target=work, daemon=True, name="tz-prewarm").start()
+
+
 def main() -> int:
     boot_text("HAMIOS 6 · starting…")
     setup_log()
@@ -146,6 +165,7 @@ def main() -> int:
     cfg = load_config()
     set_language(getattr(cfg, "language", "en"))
     offer_v5_import(cfg)
+    prewarm_timezone(cfg)
 
     from hud.cat_controller import CatController
     from hud.core import Core

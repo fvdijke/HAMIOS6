@@ -14,6 +14,7 @@ en parameters naar tekst. Alle tijden in UTC (datetime met tzinfo).
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import math
 from dataclasses import dataclass, field
 
@@ -86,11 +87,26 @@ def _dist(a, b) -> float:
     return P._dist_km(a[0], a[1], b[0], b[1])
 
 
-def region_of(point, qth) -> str:
-    """'local' binnen LOCAL_KM van de QTH, anders de dichtstbijzijnde DX-regio."""
+def _region_of(point, qth) -> str:
     if _dist(point, qth) < LOCAL_KM:
         return "local"
     return min(P.DX_REGIONS, key=lambda r: _dist(point, (r[1], r[2])))[0]
+
+
+@functools.lru_cache(maxsize=16384)
+def _region_cached(plat, plon, qlat, qlon) -> str:
+    return _region_of((plat, plon), (qlat, qlon))
+
+
+def region_of(point, qth) -> str:
+    """'local' binnen LOCAL_KM van de QTH, anders de dichtstbijzijnde DX-regio.
+
+    Dezelfde punten (WSPR-locators, spotters) komen bij elk advies terug: de
+    uitkomst per exact punt onthouden scheelt het grootste deel van het rekenwerk."""
+    try:
+        return _region_cached(point[0], point[1], qth[0], qth[1])
+    except TypeError:                       # niet-hashbare waarden: gewoon rekenen
+        return _region_of(point, qth)
 
 
 # ── Uitvoer ───────────────────────────────────────────────────────────────────

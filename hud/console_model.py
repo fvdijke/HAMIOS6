@@ -48,10 +48,11 @@ def workable(raw_spots: list, lat: float, lon: float, engine, snr_db: float = 0.
         if len(r) >= 4 and r[2]:
             by_call[r[2]] = r                          # later in de lijst = recenter
     out: list[Workable] = []
+    known = dict(P.BANDS)
     for call, r in by_call.items():
         dlat, dlon, _c, fkhz = r[0], r[1], r[2], float(r[3] or 0)
         band = band_of(int(fkhz * 1000))
-        if not band or band not in dict(P.BANDS):
+        if not band or band not in known:
             continue
         det = engine.path_detail(lat, lon, dlat, dlon, now, snr_db, bands=[(band, _band_mhz(band))])
         out.append(Workable(call, dlat, dlon, fkhz, band, int(det["pct"].get(band, 0)),

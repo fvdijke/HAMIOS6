@@ -34,6 +34,8 @@ def _set_style_sheet(self, sheet):
     from .checks import TOOLTIP_QSS
     if sheet and "QToolTip" not in sheet:
         sheet = sheet + TOOLTIP_QSS
+    if sheet == self.styleSheet():
+        return          # Qt stylet anders de widget en al zijn kinderen opnieuw (bv. elke bandrij per verversing)
     _orig_set_ss(self, sheet)
 
 

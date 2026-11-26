@@ -196,26 +196,29 @@ class HudWindow(QMainWindow):
         self.dock.select(start if start in VIEWS else "map")
 
     def _make_view(self, key: str) -> QWidget:
+        # Meteen in de stapel bouwen: een kant-en-klaar scherm achteraf inhangen laat
+        # Qt de stijl van álle onderdelen opnieuw bepalen (app-stylesheet) — trager opstarten
+        par = self.stack
         if self.core is not None:
             if key == "map":
                 from .map_page import MapPage
-                return MapPage(self.core)
+                return MapPage(self.core, par)
             if key == "bands":
                 from .bands_page import BandsPage
-                return BandsPage(self.core)
+                return BandsPage(self.core, par)
             if key == "console":
                 from .console_page import ConsolePage
-                return ConsolePage(self.core)
+                return ConsolePage(self.core, par)
             if key == "sats":
                 from .sats_page import SatsPage
-                return SatsPage(self.core)
+                return SatsPage(self.core, par)
             if key == "listen":
                 from .listen_page import ListenPage
-                return ListenPage(self.core)
+                return ListenPage(self.core, par)
             if key == "space":
                 from .space_page import SpacePage
-                return SpacePage(self.core)
-        return create_view(key)
+                return SpacePage(self.core, par)
+        return create_view(key, par)
 
     # ── schermen ──────────────────────────────────────────────────────────────
     def show_view(self, key: str):
@@ -225,8 +228,11 @@ class HudWindow(QMainWindow):
             mode = "map"                       # scherpe kaart = de echte kaart
         if mode == "map" and self.map is None:
             mode = "sharp"                     # geen Core: statische kaart
-        if mode == "blur" and self.map is not None and self.map.isVisible():
+        if mode == "blur" and self.map is not None and (self.map.isVisible()
+                                                         or getattr(self, "_backdrop_stale", False)):
             self.backdrop.set_source(self.map.grab())
+        if mode == "blur":
+            self._backdrop_stale = False
         # Eén tekenbeurt voor de hele wissel: geen tussenbeelden met half verplaatste
         # panelen (en op een 4K-scherm veel sneller dan elke stap apart tekenen)
         self._root.setUpdatesEnabled(False)
@@ -445,7 +451,12 @@ class HudWindow(QMainWindow):
         a = MS.GLASS_ALPHA.get(style, 200)
         S.GLASS_FILL.setAlpha(a)
         if self.map is not None and not self.backdrop.isHidden():
-            self.backdrop.set_source(self.map.grab())
+            if self.isVisible():
+                self.backdrop.set_source(self.map.grab())
+            else:
+                # Tijdens het opbouwen: de opname pas maken als een vervaagd scherm
+                # hem nodig heeft (show_view) — bij starten op de Kaart nooit (~0,3 s)
+                self._backdrop_stale = True
         self._root.update()
 
     # ── indeling ──────────────────────────────────────────────────────────────

@@ -41,6 +41,7 @@ CACHE_VER = 1
 LOD_TOL = (3.0, 0.75, 0.2, 0.0)      # vereenvoudiging in kaartpixels (4096 breed) per niveau
 DOT_PX = 3.5                          # eiland kleiner dan dit (schermpixels): stipje
 SMALL_PX = 12.0                       # tot deze maat (schermpixels): omtrek plus stip (atollen)
+PREPARE_LEVELS = (0, 1, 2)            # vooraf in de laad-thread (hele kaart t/m 4K); 3 pas bij inzoomen
 
 # Vulling (vlakke stijlen) en omtrek per kaartstijl
 STYLE_COLORS = {
@@ -112,6 +113,45 @@ def build_cache(zips: dict[str, bytes], path: str):
     os.replace(tmp, path)
 
 
+def _poly_slow(xy: np.ndarray) -> QPolygonF:
+    return QPolygonF([QPointF(float(x), float(y)) for x, y in xy])
+
+
+def _poly_fast(xy: np.ndarray) -> QPolygonF:
+    """Punten in één keer in het geheugen van de QPolygonF kopiëren (QPointF = twee
+    doubles), i.p.v. per punt een QPointF maken: ~5–13× sneller."""
+    import ctypes
+    import shiboken6
+    n = len(xy)
+    poly = QPolygonF()
+    poly.resize(n)
+    addr = shiboken6.getCppPointer(poly.data())[0]
+    dst = np.frombuffer((ctypes.c_double * (2 * n)).from_address(addr), dtype=np.float64)
+    dst[:] = np.asarray(xy, dtype=np.float64).reshape(-1)
+    return poly
+
+
+def _pick_poly_builder():
+    """Snelle weg alleen als die op dit systeem precies hetzelfde oplevert."""
+    try:
+        probe = np.array([[1.5, 2.25], [3.0, -4.5], [1e3, 7.0]], dtype=np.float32)
+        if _poly_fast(probe) == _poly_slow(probe):
+            return _poly_fast
+    except Exception:
+        pass
+    return _poly_slow
+
+
+_to_poly = None
+
+
+def to_polygon(xy: np.ndarray) -> QPolygonF:
+    global _to_poly
+    if _to_poly is None:
+        _to_poly = _pick_poly_builder()
+    return _to_poly(xy)
+
+
 def load_cache(path: str) -> list[np.ndarray] | None:
     try:
         d = np.load(path)
@@ -141,7 +181,7 @@ class Rings:
         p = cache.get(i, False)
         if p is False:
             s = simplify(self.rings[i], LOD_TOL[level])
-            p = QPolygonF([QPointF(float(x), float(y)) for x, y in s]) if len(s) >= 3 else None
+            p = to_polygon(s) if len(s) >= 3 else None
             cache[i] = p
         return p
 
@@ -175,7 +215,10 @@ class CoastLoader(QThread):
             if not rings:
                 raise ValueError("geen kustlijnen")
             data = Rings(rings)
-            data.prepare(0)                       # wereldweergave meteen klaar
+            # Wereldweergave meteen klaar: bij 'hele kaart' is niveau 1 (1080p) of 2 (4K)
+            # nodig — anders bouwt de eerste tekenbeurt ze in de GUI-thread (~0,6 s)
+            for level in PREPARE_LEVELS:
+                data.prepare(level)
             self.ready.emit(data)
         except Exception as e:
             print(f"kustlijnen mislukt: {e}")

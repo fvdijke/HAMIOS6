@@ -130,6 +130,8 @@ class StyledMapView(_mv.MapView):
         super()._end_interaction()
 
     def paintEvent(self, ev):
+        if self._compose_pending():
+            self._compose_base()                    # nooit een beeld zonder de net gewijzigde lagen
         snap = getattr(self, "_snap", None)
         if not (getattr(self, "_snap_live", False) and snap is not None) or getattr(self, "_snap_busy", False):
             super().paintEvent(ev)

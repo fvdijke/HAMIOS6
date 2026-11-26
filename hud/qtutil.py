@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QEvent, QObject
 
 
 class _Relay(QObject):
@@ -27,3 +27,38 @@ def on(owner, signal, fn):
     r = _Relay(owner, fn)
     signal.connect(r.relay)
     return fn
+
+
+class _ShowGate(QObject):
+    """Werk voor een scherm dat niet in beeld is: bewaren tot het getoond wordt."""
+
+    def __init__(self, page):
+        super().__init__(page)
+        self._page = page
+        self._pending: dict = {}
+        page.installEventFilter(self)
+
+    def run(self, fn):
+        if self._page.isVisible():
+            self._pending.pop(fn, None)
+            fn()
+        else:
+            self._pending[fn] = True             # één keer, in volgorde van binnenkomst
+
+    def eventFilter(self, obj, ev):
+        if obj is self._page and ev.type() == QEvent.Type.Show and self._pending:
+            todo, self._pending = list(self._pending), {}
+            for fn in todo:                      # vóór de eerste tekenbeurt: meteen actueel
+                fn()
+        return False
+
+
+def when_visible(page, fn):
+    """fn() meteen als page in beeld is; anders één keer zodra page weer getoond wordt.
+
+    Voor schermen die op elk binnenkomend signaal (spots, propagatie, zon) rekenen:
+    verborgen kost dat niets meer, en bij het tonen klopt alles meteen weer."""
+    gate = getattr(page, "_show_gate", None)
+    if gate is None:
+        gate = page._show_gate = _ShowGate(page)
+    gate.run(fn)
