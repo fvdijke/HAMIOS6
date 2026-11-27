@@ -106,7 +106,7 @@ class WindowTests(unittest.TestCase):
     def test_console_layers_and_propmap_need(self):
         self.win.dock.select("console")
         page = self.win.views["console"]
-        self.assertIn(page.btn_layers, page.dock_buttons())
+        self.assertIn(page.btn_layers, page.dock_buttons().values())
         page.layers_popup._set("console_drap", True)
         self.assertTrue(self.cfg.console_drap)
         page.layers_popup._set("console_drap", False)

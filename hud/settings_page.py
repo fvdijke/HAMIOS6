@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
                                QPushButton, QSpinBox, QDoubleSpinBox, QComboBox, QCheckBox,
                                QRadioButton, QButtonGroup, QScrollArea, QFrame, QToolButton,
-                               QMessageBox, QSizePolicy)
+                               QMessageBox, QSizePolicy, QSlider)
 
 from modules.config import AppConfig, save_config
 from modules.i18n import tr
@@ -361,6 +361,38 @@ class SettingsScreen(GlassPanel):
             w.setMinimumWidth(110)
             w.valueChanged.connect(lambda v, ff=f: self._set(ff, v))
             setter = lambda v, ww=w: ww.setValue(v)
+        elif f.kind == "slider":
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            sl = QSlider(Qt.Orientation.Horizontal)
+            sl.setRange(int(f.lo), int(f.hi))
+            sl.setCursor(Qt.CursorShape.PointingHandCursor)
+            w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            sl.setStyleSheet(                            # HUD-kleuren i.p.v. het blauw van Windows
+                "QSlider { background: transparent; }"
+                "QSlider::groove:horizontal { height: 4px; border-radius: 2px;"
+                " background: rgba(255,255,255,0.14); }"
+                f"QSlider::sub-page:horizontal {{ height: 4px; border-radius: 2px; background: {S.ACCENT}; }}"
+                f"QSlider::handle:horizontal {{ width: 14px; height: 14px; margin: -5px 0;"
+                f" border-radius: 7px; background: {S.ACCENT}; border: 2px solid #0d141b; }}")
+            shown = label("", S.ui_font(12), S.TEXT_2)
+            shown.setFixedWidth(52)
+            shown.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            h.addWidget(sl, 1)
+            h.addWidget(shown)
+
+            def _show(v, sl=sl, shown=shown, ff=f):
+                if v is None or int(v) < 0:              # nog niet ingesteld: waarde van nu tonen
+                    v = self._window.panel_transparency() if hasattr(self._window, "panel_transparency") else 0
+                sl.blockSignals(True)
+                sl.setValue(int(v))
+                sl.blockSignals(False)
+                shown.setText(f"{int(v)}{ff.suffix}")
+            _show(val)
+            sl.valueChanged.connect(lambda v, ff=f, sh=shown: (sh.setText(f"{v}{ff.suffix}"), self._set(ff, int(v))))
+            setter = _show
         elif f.kind == "choice":
             w = QComboBox()
             for data, lbl in f.options:
@@ -426,6 +458,8 @@ class SettingsScreen(GlassPanel):
             self._core.set_map_style(cfg.map_style, follow_theme=bool(value))
         if f.attr == "theme" and getattr(cfg, "map_follow_theme", False):
             self._core.set_map_style(cfg.map_style)
+        if f.attr == "panel_transparency" and hasattr(self._window, "apply_glass"):
+            self._window.apply_glass()                  # meteen zien tijdens het schuiven
         self._sync_enabled()
         self._apply_timer.start()
 
@@ -472,6 +506,8 @@ class SettingsScreen(GlassPanel):
                 for extra in f.also_set:
                     setattr(self._core.cfg, extra, getattr(d, extra))
         self.show_tab(self.current)
+        if hasattr(self._window, "apply_glass"):
+            self._window.apply_glass()                  # b.v. doorzichtigheid terug naar de kaartstijl
         self._apply_timer.start()
 
     # ── seriële poorten ───────────────────────────────────────────────────────

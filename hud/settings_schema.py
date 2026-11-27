@@ -121,6 +121,10 @@ def build() -> list[Tab]:
                 F("map_hover_info", "check", "6:set6.hover_info", tip="6:set6.hover_tip"),
                 F("map_detail", "check", "6:set6.detail", tip="6:set6.detail_tip"),
             ]),
+            Section("6:set6.glass", [
+                F("panel_transparency", "slider", "6:set6.glass_lbl", lo=0, hi=90, suffix=" %",
+                  tip="6:set6.glass_tip"),
+            ]),
             Section("sec.grat", [
                 F("grat_step", "choice", "set.map.grat_step", options=[(10, "10°"), (20, "20°"), (30, "30°")]),
                 F("sun_icon_px", "int", "set.map.sun_size", lo=12, hi=48, suffix=" px"),
@@ -143,23 +147,16 @@ def build() -> list[Tab]:
                 F("show_lightning", "check", "set.lightn.enable", tip="tip.lightn.en"),
                 F("lightning_fade", "int", "set.lightn.fade", lo=30, hi=3600, step=30, suffix=" s"),
             ], extra="lightning_status"),
-            Section("6:set6.alert_zone", [
-                F("lightning_radius", "int", "set.lightn.alert", lo=0, hi=5000, step=50, suffix=" km",
-                  tip="tip.lightn.radius", also_set=("lightning_beep_r",)),
-                F("lightning_alert_sound_enabled", "check", "set.lightn.zone_sound"),
-                F("lightning_alert_pitch", "int", "set.lightn.pitch", lo=1000, hi=8000, step=100, suffix=" Hz",
-                  enabled_if="lightning_alert_sound_enabled"),
-                F("lightning_alert_duration", "int", "set.lightn.duration", lo=1, hi=100, suffix=" ms",
-                  enabled_if="lightning_alert_sound_enabled"),
-            ], extra="preview_alert"),
-            Section("set.lightn.warn_zone", [
-                F("lightning_beep", "check", "set.lightn.beep", tip="tip.lightn.beep"),
-                F("lightning_warn_radius", "int", "set.lightn.warn_radius", lo=0, hi=5000, step=50, suffix=" km"),
+            # Twee kolommen, rij voor rij: Blitzortung | Waarschuwing, Animatie | Alarm
+            Section("6:set6.lightn.warn_zone", [
+                F("lightning_warn_radius", "int", "6:set6.lightn.warn_radius", lo=0, hi=5000, step=50,
+                  suffix=" km"),
+                F("lightning_beep", "check", "6:set6.lightn.warn_sound"),
                 F("lightning_beep_pitch", "int", "set.lightn.pitch", lo=1000, hi=8000, step=100, suffix=" Hz",
                   enabled_if="lightning_beep"),
-                F("lightning_beep_duration", "int", "set.lightn.duration", lo=1, hi=100, suffix=" ms",
+                F("lightning_beep_duration", "int", "set.lightn.duration", lo=20, hi=1000, step=10, suffix=" ms",
                   enabled_if="lightning_beep"),
-            ], extra="preview_warn"),
+            ], extra="preview_warn", note="6:set6.lightn.zone_note"),
             Section("set.lightn.anim", [
                 F("lightning_anim_scale", "float", "set.lightn.ring_size", lo=0.5, hi=8.0, step=0.5,
                   decimals=1, suffix=" ×", tip="tip.lightn.scale"),
@@ -167,6 +164,15 @@ def build() -> list[Tab]:
                 F("lightning_rate", "int", "set.lightn.interval", lo=100, hi=5000, step=100, suffix=" ms",
                   tip="tip.lightn.rate"),
             ]),
+            Section("6:set6.lightn.alert_zone", [
+                F("lightning_radius", "int", "6:set6.lightn.alert_radius", lo=0, hi=5000, step=50, suffix=" km",
+                  tip="tip.lightn.radius", also_set=("lightning_beep_r",)),
+                F("lightning_alert_sound_enabled", "check", "6:set6.lightn.alert_sound"),
+                F("lightning_alert_pitch", "int", "set.lightn.pitch", lo=1000, hi=8000, step=100, suffix=" Hz",
+                  enabled_if="lightning_alert_sound_enabled"),
+                F("lightning_alert_duration", "int", "set.lightn.duration", lo=20, hi=1000, step=10, suffix=" ms",
+                  enabled_if="lightning_alert_sound_enabled"),
+            ], extra="preview_alert", note="6:set6.lightn.zone_note"),
         ]),
         Tab("alerts", "set.tab.alerts.lbl", "bell", [
             Section("sec.k_storm", [

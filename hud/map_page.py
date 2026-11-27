@@ -620,6 +620,7 @@ LAYERS = [
     ("lightning_overlay_visible", "ov.lightning"),
     ("show_clouds", "6:ov.clouds"), ("show_precip", "6:ov.precip"),
     ("show_coast", "6:ov.coast"),
+    ("show_lightning_alert_zone", "6:ov.lightning_alert"), ("show_lightning_warn_zone", "6:ov.lightning_warn"),
 ]
 
 from .checks import CHECK_QSS
@@ -677,7 +678,8 @@ class LayersPopup(GlassPanel):
         for i, (attr, key) in enumerate(LAYERS):
             cb = QCheckBox(t(key[2:]) if key.startswith("6:") else tr(key))
             cb.setFont(S.ui_font(13))
-            if attr in ("show_clouds", "show_precip", "show_coast"):
+            if attr in ("show_clouds", "show_precip", "show_coast",
+                        "show_lightning_alert_zone", "show_lightning_warn_zone"):
                 cb.setToolTip(t(key[2:] + "_tip"))
             cb.toggled.connect(lambda on, a=attr: self._core.set_layer(a, on))
             lg.addWidget(cb, i // 2, i % 2)
@@ -759,7 +761,7 @@ class LayersPopup(GlassPanel):
         self.follow.toggled.connect(self._follow_toggled)
         core.map.download_progress.connect(self._dl_progress)
         on(self, core.map.download_failed, lambda s: self._dl_msg(t("layers.dl_failed", name=t(f"map.{s}"))))
-        on(self, core.map_style_changed, lambda _s: self.dl.hide())
+        on(self, core.map_style_changed, lambda _s: (self.dl.hide(), self._coast_state()))
         self.sync()
 
     def sync(self):
@@ -774,6 +776,7 @@ class LayersPopup(GlassPanel):
             cb.blockSignals(True)
             cb.setChecked(bool(getattr(c, attr, False)))
             cb.blockSignals(False)
+        self._coast_state()
         for key, _text, getter, _set in self._panels:
             cb = self.panel_checks.get(key)
             if cb is not None:
@@ -803,8 +806,22 @@ class LayersPopup(GlassPanel):
     def _hours_changed(self, _v=None):
         self._core.set_sat_hours(self.back.value(), self.fwd.value())
 
+    def _coast_state(self, style: str | None = None):
+        """Stijl 'Alleen kustlijnen': de kustlaag ís de kaart — vinkje uit en grijs.
+        De eigen keuze (show_coast) blijft bewaard voor de andere stijlen."""
+        cb = self.checks.get("show_coast")
+        if cb is None:
+            return
+        style = style or getattr(self._core.map, "style", "")
+        vector = style == "vector"
+        cb.blockSignals(True)
+        cb.setChecked(False if vector else bool(getattr(self._core.cfg, "show_coast", False)))
+        cb.blockSignals(False)
+        cb.setEnabled(not vector)
+
     def _style_clicked(self, btn):
         st = btn.property("style_key")
+        self._coast_state(st)
         if st in MS.DOWNLOADS and not MS.is_available(st):
             self._dl_msg(t("layers.downloading", name=t(f"map.{st}")))
         self._core.set_map_style(st)
@@ -866,8 +883,8 @@ class MapPage(QWidget):
         self.side.setVisible(mp.get("side", True))
         self.btn_side.toggled.connect(lambda on: self._show_card("side", on))
 
-    def dock_buttons(self) -> list[QWidget]:
-        return [self.btn_layers, self.btn_brief, self.btn_side]
+    def dock_buttons(self) -> dict:
+        return {"layers": self.btn_layers, "brief": self.btn_brief, "side": self.btn_side}
 
     def _toggle_layers(self, on: bool):
         if on:

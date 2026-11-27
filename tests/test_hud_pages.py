@@ -374,11 +374,30 @@ class HudPagesTests(unittest.TestCase):
         sp.finish()
         sp.deleteLater()
 
-    def test_dock_shrinks_between_views(self):
+    def test_panel_transparency_slider(self):
+        from hud import style as S
+        from PySide6.QtWidgets import QSlider
+        self.win.open_settings()
+        scr = self.win.settings
+        scr.show_tab("map")
+        w, _set = scr.editors["panel_transparency"]
+        sl = w.findChild(QSlider)
+        sl.setValue(60)                                           # 60 % doorzichtig
+        self.assertEqual(self.cfg.panel_transparency, 60)
+        self.assertEqual(S.GLASS_FILL.alpha(), round(255 * 0.4))
+        self.cfg.panel_transparency = -1                          # terug: per kaartstijl
+        self.win.apply_glass()
+        self.assertNotEqual(S.GLASS_FILL.alpha(), round(255 * 0.4))
+        scr.hide()
+
+    def test_dock_same_width_everywhere_and_fits(self):
         self.win.dock.select("map")
         wide = self.win.dock.width()
         self.win.dock.select("listen")
-        self.assertLess(self.win.dock.width(), wide)
+        self.assertEqual(self.win.dock.width(), wide)              # zelfde knoppen: niets verspringt
+        self.win.resize(1280, 800)                                  # kleinste venster: compact, past
+        self.win._layout()
+        self.assertLessEqual(self.win.dock.width(), self.win.centralWidget().width())
 
 
 if __name__ == "__main__":

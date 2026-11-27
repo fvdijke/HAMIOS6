@@ -120,6 +120,7 @@ class Core(QObject):
         self.weather_items = {"clouds": WeatherItem(0.8), "precip": WeatherItem(0.85)}
         for it in self.weather_items.values():
             self.map.scene().addItem(it)
+            self.map.add_under_overlay(it)           # onder nacht en grijze lijn ingebakken
         self._wx_thread = None
         self.map.detail_started.connect(self._on_detail_started)
         self.map.detail_done.connect(self._on_detail_done)
@@ -448,9 +449,7 @@ class Core(QObject):
         m.set_lightning_enabled(c.show_lightning)
         m.set_lightning_visible(getattr(c, "lightning_overlay_visible", False))
         m.set_lightning_font_size(getattr(c, "lightning_font_size", 9))
-        on = c.show_lightning
-        m.set_lightning_radius(int(getattr(c, "lightning_beep_r", 0)) if on else 0)
-        m.set_lightning_beep_radius(int(getattr(c, "lightning_warn_radius", 0)) if on else 0)
+        self._apply_lightning_zones()
         m._lightning.set_cfg(c)
         m._lightning.set_anim_scale(getattr(c, "lightning_anim_scale", 2.0))
         m._lightning._timer.setInterval(max(100, int(getattr(c, "lightning_rate", 500))))
@@ -484,7 +483,8 @@ class Core(QObject):
     # Kaart en Sats delen één kaart, maar elk scherm heeft zijn eigen lagen
     LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
-                   "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip", "show_coast")
+                   "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip", "show_coast",
+                   "show_lightning_alert_zone", "show_lightning_warn_zone")
 
     def _profile_snapshot(self) -> dict:
         c = self.cfg
@@ -542,14 +542,26 @@ class Core(QObject):
             "show_coast":    lambda: m.set_coast_visible(on),
             "show_clouds":   lambda: self._show_weather("clouds", on),
             "show_precip":   lambda: self._show_weather("precip", on),
-            "lightning_overlay_visible": lambda: (
-                m.set_lightning_visible(on),
-                m.set_lightning_radius(int(getattr(c, "lightning_beep_r", 0)) if on else 0),
-                m.set_lightning_beep_radius(int(getattr(c, "lightning_warn_radius", 0)) if on else 0)),
+            "lightning_overlay_visible": lambda: m.set_lightning_visible(on),
+            "show_lightning_alert_zone": self._apply_lightning_zones,
+            "show_lightning_warn_zone":  self._apply_lightning_zones,
         }.get(attr)
         if apply:
             apply()
         save_config(c)
+
+    def _apply_lightning_zones(self):
+        """Alarm- (rood) en waarschuwingszone (oranje) rond de QTH: elk apart aan/uit
+        (Lagen), alleen met Blitzortung aan en een straal > 0 (Instellingen → Bliksem)."""
+        c, m = self.cfg, self.map
+        live = bool(getattr(c, "show_lightning", True))
+        # Eén straal voor de alarmzone: het veld in Instellingen (lightning_radius);
+        # het oude v5-veld lightning_beep_r liep daar soms los van (bleef 0)
+        alert = int(getattr(c, "lightning_radius", 0) or 0)
+        c.lightning_beep_r = alert
+        warn = int(getattr(c, "lightning_warn_radius", 0) or 0)
+        m.set_lightning_radius(alert if live and getattr(c, "show_lightning_alert_zone", True) else 0)
+        m.set_lightning_beep_radius(warn if live and getattr(c, "show_lightning_warn_zone", True) else 0)
 
     def set_propmap_band(self, band: str):
         self.cfg.propmap_band = band
@@ -752,7 +764,7 @@ class Core(QObject):
     def _show_weather(self, kind: str, on: bool):
         it = self.weather_items[kind]
         it.setVisible(on)
-        if on and it.pixmap().isNull():
+        if on and not it.has_image():
             self.refresh_weather([kind])                 # eerste keer: meteen ophalen
 
     def refresh_weather(self, kinds: list | None = None):

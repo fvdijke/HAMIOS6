@@ -109,28 +109,33 @@ class GraticuleItem(QGraphicsItem):
         return QRectF(0, 0, MAP_W, MAP_H)
 
     def paint(self, painter: QPainter, option, widget=None):
-        pen = QPen(_GRAT_LINE, 1.0)
-        f   = QFont("Segoe UI", self._font_size)
-        painter.setFont(f)
+        k = _layers.zoom_k(self, painter)            # alleen de kaart zoomt, letters niet
+        pen = QPen(_GRAT_LINE, 1.0 * k)
         painter.setRenderHint(QPainter.Antialiasing, False)
-        fm   = painter.fontMetrics()
-        th   = fm.ascent() + fm.descent() + 2   # totale tekst-hoogte + marge
         s = self._step
+        painter.setPen(pen)
         for lat in range(-90 + s, 90, s):
             y = (90 - lat) / 180 * MAP_H
-            painter.setPen(pen)
             painter.drawLine(QPointF(0, y), QPointF(MAP_W, y))
-            painter.setPen(_GRAT_LBL)
-            # Label altijd ONDER de lijn — nooit boven scene-rand afgeknipt
-            painter.drawText(QPointF(3, y + fm.ascent() + 2), f"{lat:+d}°")
         for lon in range(-180 + s, 181, s):
             x = (lon + 180) / 360 * MAP_W
-            painter.setPen(pen)
             painter.drawLine(QPointF(x, 0), QPointF(x, MAP_H))
+        # Labels in vaste schermgrootte (ingestelde letters), op de juiste plek
+        ft = _layers.FitText(painter, k)
+        painter.setFont(QFont("Segoe UI", self._font_size))
+        painter.setPen(_GRAT_LBL)
+        fm   = painter.fontMetrics()
+        th   = fm.ascent() + fm.descent() + 2   # totale tekst-hoogte + marge
+        for lat in range(-90 + s, 90, s):
+            y = (90 - lat) / 180 * MAP_H
+            # Label altijd ONDER de lijn — nooit boven scene-rand afgeknipt
+            painter.drawText(ft.at(QPointF(0, y), 3, fm.ascent() + 2), f"{lat:+d}°")
+        for lon in range(-180 + s, 181, s):
             if lon != 180:
-                painter.setPen(_GRAT_LBL)
+                x = (lon + 180) / 360 * MAP_W
                 # Longitude-label onder de bovenkant: baseline = th pixels van y=0
-                painter.drawText(QPointF(x + 2, th), f"{lon:+d}°")
+                painter.drawText(ft.at(QPointF(x, 0), 2, th), f"{lon:+d}°")
+        ft.end()
 
 
 class MaidenheadItem(QGraphicsItem):
@@ -149,10 +154,9 @@ class MaidenheadItem(QGraphicsItem):
         return QRectF(0, 0, MAP_W, MAP_H)
 
     def paint(self, painter: QPainter, option, widget=None):
-        pen = QPen(_GRAT_DASH, 0.8, Qt.DashLine)
+        k = _layers.zoom_k(self, painter)
+        pen = QPen(_GRAT_DASH, 0.8 * k, Qt.DashLine)
         painter.setPen(pen)
-        f = QFont("Segoe UI", self._font_size)
-        painter.setFont(f)
 
         # Verticale lijnen elke 20° lon
         for lon_i in range(19):
@@ -166,7 +170,9 @@ class MaidenheadItem(QGraphicsItem):
             painter.setPen(pen)
             painter.drawLine(QPointF(0, gy), QPointF(MAP_W, gy))
 
-        # Labels midden van elk veld — rect schaalt met fontgrootte
+        # Labels midden van elk veld — vaste schermgrootte, ingestelde letters
+        ft = _layers.FitText(painter, k)
+        painter.setFont(QFont("Segoe UI", self._font_size))
         fm     = painter.fontMetrics()
         half_w = max(fm.horizontalAdvance("WW") // 2 + 4, 16)
         half_h = max((fm.ascent() + fm.descent()) // 2 + 2, 10)
@@ -178,9 +184,11 @@ class MaidenheadItem(QGraphicsItem):
                 cy = (90 - lat_c) / 180 * MAP_H
                 lbl = chr(ord('A') + lon_i) + chr(ord('A') + (17 - lat_i))
                 painter.setPen(_GRAT_LBL)
+                c = ft.at(QPointF(cx, cy))
                 painter.drawText(
-                    QRectF(cx - half_w, cy - half_h, half_w * 2, half_h * 2),
+                    QRectF(c.x() - half_w, c.y() - half_h, half_w * 2, half_h * 2),
                     Qt.AlignCenter, lbl)
+        ft.end()
 
 
 # Maidenhead-veld (20°×10°) en square (2°×1°) in scene-pixels
@@ -612,10 +620,11 @@ class QTHMarkerItem(QGraphicsItem):
         return QRectF(-12, -12, 24, 24)
 
     def paint(self, painter: QPainter, option, widget=None):
-        pen = QPen(QColor(80, 180, 255), 2)
+        k = _layers.zoom_k(self, painter)
+        pen = QPen(QColor(80, 180, 255), 2 * k)
         painter.setPen(pen)
-        painter.drawLine(-10, 0, 10, 0)
-        painter.drawLine(0, -10, 0, 10)
+        painter.drawLine(QPointF(-10 * k, 0), QPointF(10 * k, 0))
+        painter.drawLine(QPointF(0, -10 * k), QPointF(0, 10 * k))
 
 
 # ── DXCC Callsign Country Code Overlay ────────────────────────────────────────
@@ -833,17 +842,20 @@ class DXCCOverlayItem(QGraphicsItem):
         painter.setRenderHint(QPainter.Antialiasing)
 
         from PySide6.QtGui import QFontMetricsF, QStaticText
+        k = _layers.zoom_k(self, painter)            # alleen de kaart zoomt, letters niet
         f_prefix  = QFont("Segoe UI", self._font_size)
         f_prefix.setBold(True)
         f_country = QFont("Segoe UI", max(4, self._font_size - 1))
         # Alleen wat (bijna) in beeld valt: labels steken ~80 px rechts/onder uit
-        vis = option.exposedRect.adjusted(-90, -40, 10, 10) if option is not None else None
+        vis = (option.exposedRect.adjusted(-90 * k, -40 * k, 10 * k, 10 * k)
+               if option is not None else None)
 
         # Voorbereide tekst (QStaticText): de opmaak van ~700 labels gebeurt één
         # keer per lettergrootte i.p.v. bij elk frame (drawText was ~70 % van de
         # tijd bij zoomen). drawStaticText plaatst linksboven → basislijn − ascent.
         cache = getattr(self, "_static", None)
-        if cache is None or cache[0] != self._font_size:
+        key = self._font_size
+        if cache is None or cache[0] != key:
             fm_p, fm_c = QFontMetricsF(f_prefix), QFontMetricsF(f_country)
             texts = {}
             for prefix, country, _la, _lo in _DXCC_CANONICAL:
@@ -854,10 +866,13 @@ class DXCCOverlayItem(QGraphicsItem):
                         texts[txt] = st
             from PySide6.QtGui import QFontMetrics
             fmi = QFontMetrics(f_country)            # regelafstand in hele pixels, zoals voorheen
-            cache = self._static = (self._font_size, texts, fm_p.ascent(),
-                                    fm_c.ascent(), fmi.ascent() + fmi.descent())
+            cache = self._static = (key, texts, fm_p.ascent(), fm_c.ascent(), fmi.ascent() + fmi.descent())
         _sz, texts, asc_p, asc_c, line_c = cache
         dot_brush = QBrush(self._DOT)
+        # Labels in vaste schermgrootte met de ingestelde letters (zie layers.FitText);
+        # stip in kaartcoördinaten. Per land wisselen zodat de volgorde gelijk blijft.
+        ft = _layers.FitText(painter, k)
+        ft.scene()
 
         for prefix, country, lat, lon in _DXCC_CANONICAL:
             pt = latlon_to_scene(lat, lon)
@@ -867,12 +882,14 @@ class DXCCOverlayItem(QGraphicsItem):
             # dot
             painter.setPen(Qt.NoPen)
             painter.setBrush(dot_brush)
-            painter.drawEllipse(pt, 2.5, 2.5)
+            painter.drawEllipse(pt, 2.5 * k, 2.5 * k)
             painter.setBrush(Qt.NoBrush)
 
             # prefix label with shadow
+            ft.text()
             painter.setFont(f_prefix)
-            ox, oy = pt.x() + 5, pt.y() + 1
+            o = ft.at(pt, 5, 1)
+            ox, oy = o.x(), o.y()
             st = texts[prefix]
             painter.setPen(self._SHADOW)
             painter.drawStaticText(QPointF(ox + 1, oy + 1 - asc_p), st)
@@ -887,6 +904,8 @@ class DXCCOverlayItem(QGraphicsItem):
             painter.drawStaticText(QPointF(ox + 1, cy + 1 - asc_c), st)
             painter.setPen(self._COUNTRY)
             painter.drawStaticText(QPointF(ox, cy - asc_c), st)
+            ft.scene()
+        ft.end()
 
 
 # ── Achtergrond render thread (bewaard als referentie, niet meer gebruikt) ─────
@@ -1092,6 +1111,15 @@ class MapView(QGraphicsView):
         self._base_map  = QGraphicsPixmapItem()
         self._base_map.setZValue(0)
         self._scene.addItem(self._base_map)
+        # HAMIOS 6: weer, nacht, grijze lijn, propagatie, D-RAP en aurora samen in één
+        # laag bóven de kaart, de detailtegels (0.5) en de kustlijnen (0.7) — eerder
+        # zaten ze ín de kaartfoto en dekte b.v. de landvulling van de kustlaag ze af
+        self._baked = QGraphicsPixmapItem()
+        self._baked.setZValue(0.75)
+        self._baked.setTransformationMode(Qt.SmoothTransformation)
+        self._baked.setAcceptedMouseButtons(Qt.NoButton)
+        self._baked.setCacheMode(QGraphicsItem.DeviceCoordinateCache)
+        self._scene.addItem(self._baked)
 
         self._night = NightOverlayItem()
         self._scene.addItem(self._night)
@@ -1169,6 +1197,7 @@ class MapView(QGraphicsView):
         self._aurora._on_change   = self._compose_soon
         self._propmap._on_change  = self._compose_soon
         self._drap._on_change     = self._compose_soon
+        self._under: list = []       # ingebakken direct boven de kaartfoto (HAMIOS 6: weerlagen)
         QPixmapCache.setCacheLimit(max(QPixmapCache.cacheLimit(), 128 * 1024))
         # Statische lagen als pixmap cachen: bij elk animatieframe (DX-lijnen,
         # bliksemringen) wordt dan alleen het beeld hergebruikt. PSKReporter
@@ -1278,6 +1307,16 @@ class MapView(QGraphicsView):
         self._base_src = pix
         self._compose_base()
 
+    def add_under_overlay(self, item):
+        """Laag (met _image en _on_change) die onder nacht/grijze lijn wordt ingebakken."""
+        item._on_change = self._compose_soon
+        self._under.append(item)
+        self._compose_soon()
+
+    def under_images(self) -> list:
+        return [it._image for it in getattr(self, "_under", [])
+                if it.isVisible() and getattr(it, "_image", None) is not None and not it._image.isNull()]
+
     def _compose_soon(self):
         """Samenstellen zodra de event-loop weer vrij is (één keer voor alle meldingen)."""
         t = getattr(self, "_compose_timer", None)
@@ -1293,9 +1332,10 @@ class MapView(QGraphicsView):
         return t is not None and t.isActive()
 
     def _compose_base(self):
-        """Combineer kaart + nacht + grayline tot één pixmap (z 0–2).
+        """Weer + nacht + grijze lijn + propagatie + D-RAP + aurora tot één doorzichtig
+        beeld (laag _baked, boven kaart, detailtegels en kustlijnen).
         Draait alleen bij kaartwissel, nacht-refresh (30 s) of zichtbaarheidswissel,
-        in plaats van drie volle-kaart-blends per frame."""
+        in plaats van vijf volle-kaart-blends per frame."""
         t = getattr(self, "_compose_timer", None)
         if t is not None:
             t.stop()                 # nu samengesteld: een geplande ronde is overbodig
@@ -1307,15 +1347,24 @@ class MapView(QGraphicsView):
         aur   = self._aurora.ovation_image() if self._aurora.isVisible() else None
         prop  = self._propmap._image if self._propmap.isVisible() else None
         drap  = self._drap._image    if self._drap.isVisible()    else None
-        if night is None and gray is None and aur is None and prop is None and drap is None:
-            self._base_map.setPixmap(src)
+        under = self.under_images()
+        if self._base_map.pixmap().cacheKey() != src.cacheKey():
+            self._base_map.setPixmap(src)        # alleen bij een nieuwe kaart (cache blijft anders staan)
+        baked = getattr(self, "_baked", None)
+        if not under and night is None and gray is None and aur is None and prop is None and drap is None:
+            if baked is not None:
+                baked.setPixmap(QPixmap())
+                baked.setVisible(False)
             return
-        comp = QPixmap(src)          # impliciet gedeeld; tekenen maakt een kopie
+        comp = QPixmap(src.size())
+        comp.fill(Qt.transparent)
         p = QPainter(comp)
         # HAMIOS 6: de lagen zijn vloeiende overgangen op een grof raster en worden
         # op halve maat bewaard (4× minder geheugen); hier glad opgerekt tot de kaart.
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         full = QRectF(0, 0, comp.width(), comp.height())
+        for img in under:            # weer: onder nacht en grijze lijn
+            p.drawImage(full, img)
         if night is not None:
             p.drawImage(full, night)
         if gray is not None:
@@ -1327,7 +1376,12 @@ class MapView(QGraphicsView):
         if aur is not None:
             p.drawImage(full, aur)   # z 3: boven nacht en grayline
         p.end()
-        self._base_map.setPixmap(comp)
+        if baked is not None:
+            baked.setPixmap(comp)
+            baked.setScale(self._base_map.scale())
+            baked.setVisible(True)
+        else:
+            self._base_map.setPixmap(comp)
 
     # ── Nacht-overlay ─────────────────────────────────────────────────────────
     def _refresh_night(self):
@@ -1387,16 +1441,23 @@ class MapView(QGraphicsView):
     def wheelEvent(self, event):
         self._begin_interaction()
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
+        if self.transform().m11() * factor > self._fit_scale() * 64:
+            return                                  # max 64× de fit-schaal
+        # Zoomen rond de muisaanwijzer: het kaartpunt onder de muis blijft daar
+        pos = event.position()
+        anchor = self.transformationAnchor()
+        self.setTransformationAnchor(QGraphicsView.NoAnchor)
+        before = self.mapToScene(pos.toPoint())
         self.scale(factor, factor)
+        after = self.mapToScene(pos.toPoint())
+        self.translate(after.x() - before.x(), after.y() - before.y())
+        self.setTransformationAnchor(anchor)
         t  = self.transform()
         sx = t.m11()
         fs = self._fit_scale()
         if sx < fs:
             # Verder uitzoomen dan fit-view: reset
             self.fitInView(QRectF(0, 0, MAP_W, MAP_H), Qt.KeepAspectRatio)
-        elif sx > fs * 64:
-            # Max 64× de fit-schaal
-            self.scale(1 / factor, 1 / factor)
 
     # ── Pan en klik ──────────────────────────────────────────────────────────
     _PAN_THRESHOLD = 4   # pixels beweging voordat het een pan wordt

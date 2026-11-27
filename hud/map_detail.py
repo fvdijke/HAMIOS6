@@ -305,35 +305,7 @@ class DetailLayer(QGraphicsItem):
             r = tile_rect(level, x, y)
             painter.drawPixmap(r, pm, QRectF(pm.rect()))
             drawn.append(r)
-        if drawn:
-            self._overlays(painter, drawn)
-
-    def _overlays(self, painter: QPainter, rects: list[QRectF]):
-        """De in de basiskaart ingebakken lagen, in dezelfde volgorde, over de tegels."""
-        v = self._view
-        imgs = [it._image for it, on in ((v._night, v._night.isVisible()), (v._grayline, v._grayline.isVisible()),
-                                         (v._propmap, v._propmap.isVisible()), (v._drap, v._drap.isVisible()))
-                if on and getattr(it, "_image", None) is not None]
-        if v._aurora.isVisible():
-            aur = v._aurora.ovation_image()
-            if aur is not None:
-                imgs.append(aur)
-        if not imgs:
-            return
-        # Eén keer per laag over het hele getekende gebied (geknipt op de tegels),
-        # i.p.v. per tegel: 5 lagen × tientallen tegels werd honderden drawImage's per beeld.
-        from PySide6.QtGui import QPainterPath
-        clip = QPainterPath()
-        area = QRectF()
-        for r in rects:
-            clip.addRect(r)
-            area = area.united(r)
-        painter.save()
-        painter.setClipPath(clip, Qt.ClipOperation.IntersectClip)
-        for img in imgs:
-            sx, sy = img.width() / _mv.MAP_W, img.height() / _mv.MAP_H
-            painter.drawImage(area, img, QRectF(area.x() * sx, area.y() * sy, area.width() * sx, area.height() * sy))
-        painter.restore()
+        # Weer, nacht, grijze lijn e.d. liggen in een eigen laag erboven (MapView._baked)
 
     def shutdown(self):
         self._pool.clear()

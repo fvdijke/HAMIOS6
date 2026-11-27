@@ -55,6 +55,9 @@ class AppConfig:
     lightning_anim_scale:     float = 2.0   # schaal animatie (2.0 = standaard voor 4096px kaart)
     lightning_font_size:      int   = 9     # lettergrootte labels op kaart (pt)
     lightning_overlay_visible: bool = False  # overlay zichtbaarheid (onafhankelijk van show_lightning)
+    panel_transparency: int = -1             # HAMIOS 6: doorzichtigheid panelen in % (-1 = per kaartstijl)
+    show_lightning_alert_zone: bool = True   # HAMIOS 6: alarmzone (rode cirkel) op de kaart
+    show_lightning_warn_zone:  bool = True   # HAMIOS 6: waarschuwingszone (oranje cirkel) op de kaart
 
     # ── Refresh-interval ─────────────────────────────────────────────────────
     refresh_interval:  int   = 5      # minuten (0 = uit)

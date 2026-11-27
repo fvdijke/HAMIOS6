@@ -74,20 +74,33 @@ class PanelButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFont(S.ui_font(11))
         self.setStyleSheet("QPushButton { border: none; background: transparent; }")
-        w = max(58, self.fontMetrics().horizontalAdvance(text) + 14)
-        self.setFixedSize(w, 52)
+        self._full_w = max(58, self.fontMetrics().horizontalAdvance(text) + 14)
+        self._compact = False
+        self.setFixedSize(self._full_w, 52)
+
+    COMPACT_W = 44
+
+    def set_compact(self, on: bool):
+        """Smal venster: alleen het icoon (naam als tooltip), zodat het dock past."""
+        on = bool(on)
+        if on != self._compact:
+            self._compact = on
+            self.setFixedSize(self.COMPACT_W if on else self._full_w, 52)
+            self.update()
 
     def paintEvent(self, _ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         on = self.isChecked()
-        if on or self.underMouse():
+        if (on or self.underMouse()) and self.isEnabled():
             path = QPainterPath()
             path.addRoundedRect(QRectF(self.rect()), 12, 12)
             p.fillPath(path, QColor(255, 154, 31, 36) if on else QColor(255, 255, 255, 14))
         fg = QColor(S.ACCENT if on else S.MUTED)
+        if not self.isEnabled():
+            fg.setAlpha(70)                 # hoort niet bij dit scherm: grijs, niet te kiezen
         p.save()
-        p.translate((self.width() - 18) / 2, 8)
+        p.translate((self.width() - 18) / 2, 17 if self._compact else 8)
         p.scale(18 / 24, 18 / 24)
         pen = QPen(fg, 1.8 * 24 / 18)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -95,9 +108,25 @@ class PanelButton(QPushButton):
         p.setPen(pen)
         p.drawPath(self._icon)
         p.restore()
+        if self._compact:
+            return
         p.setPen(fg)
         p.setFont(self.font())
         p.drawText(QRectF(0, 30, self.width(), 16), Qt.AlignmentFlag.AlignHCenter, self.text())
+
+
+# Knoppen rechts in het dock: op elk scherm dezelfde, in deze volgorde. Een scherm
+# geeft {vak: knop} voor wat bij hem hoort; de andere vakken tonen een grijze,
+# niet-klikbare knop (zelfde icoon en tekst), zodat niets verspringt.
+PANEL_SLOTS = [
+    ("layers",  "layers",  "dock.layers"),          # Kaart, Console, Sats
+    ("brief",   "brief",   "dock.briefing"),        # Kaart
+    ("side",    "panel",   "dock.sidepanel"),       # Kaart
+    ("now",     "bands",   "bands.view.now"),       # Banden
+    ("next24",  "console", "bands.view.next24"),    # Banden
+    ("catlog",  "console", "con.cat_log"),          # Console
+    ("manage",  "sats",    "sats.manage_short"),    # Sats
+]
 
 
 class Dock(GlassPanel):
@@ -139,8 +168,38 @@ class Dock(GlassPanel):
         self._panel_lay.setContentsMargins(0, 0, 0, 0)
         self._panel_lay.setSpacing(4)
         lay.addWidget(self.panel_area)
-        self.set_panel_buttons([])
+        self.placeholders: dict[str, PanelButton] = {}
+        for slot, ic, key in PANEL_SLOTS:
+            ph = PanelButton(ic, t(key), checkable=False)
+            ph.setEnabled(False)
+            ph.setCursor(Qt.CursorShape.ArrowCursor)
+            self.placeholders[slot] = ph
+        self._compact = False
+        self.set_panel_buttons({})
         self.current = ""
+
+    def set_compact(self, on: bool):
+        """Knoppen rechts (en Overzicht) alleen als icoon als het venster te smal is."""
+        self._compact = bool(on)
+        self.overview.set_compact(on)
+        for i in range(self._panel_lay.count()):
+            w = self._panel_lay.itemAt(i).widget()
+            if isinstance(w, PanelButton):
+                w.set_compact(on)
+        self._panel_lay.invalidate()
+        self.panel_area.adjustSize()
+        self.layout().invalidate()
+        self.layout().activate()
+
+    def fit_width(self, available: int) -> int:
+        """Breedte voor het venster: met namen als dat past, anders compact."""
+        if self._compact:
+            self.set_compact(False)
+        w = self.preferred_width()
+        if w > available:
+            self.set_compact(True)
+            w = self.preferred_width()
+        return w
 
     def preferred_width(self) -> int:
         """Breedte uit de knoppen zelf (Qt's sizeHint loopt na het wisselen achter)."""
@@ -159,14 +218,22 @@ class Dock(GlassPanel):
             self.current = key
             self.view_selected.emit(key)
 
-    def set_panel_buttons(self, widgets: list[QWidget]):
-        """Vervang de paneelknoppen rechts (per scherm anders)."""
+    def set_panel_buttons(self, buttons):
+        """Paneelknoppen rechts: {vak: knop} van het scherm; de andere vakken grijs.
+        (Een lijst zonder vakken kan ook nog: dan alleen die knoppen.)"""
         while self._panel_lay.count():
             w = self._panel_lay.takeAt(0).widget()
             if w:
                 w.setParent(None)
+        if isinstance(buttons, dict):
+            widgets = [buttons.get(slot) or self.placeholders[slot] for slot, _i, _k in PANEL_SLOTS]
+        else:
+            widgets = list(buttons)
         for w in widgets:
+            if isinstance(w, PanelButton):
+                w.set_compact(getattr(self, "_compact", False))
             self._panel_lay.addWidget(w)
+            w.show()
         has = bool(widgets)
         self._sep.setVisible(has)
         self.panel_area.setVisible(has)

@@ -129,6 +129,36 @@ class MapViewTests(unittest.TestCase):
         m.hide()
         _KEEP.append(m)        # niet opruimen tijdens de testrun: eigen threads/timers kunnen nog lopen
 
+    def test_wheel_zooms_around_mouse_and_layers_keep_size(self):
+        if not os.environ.get("HAMIOS6_HOME"):
+            self.skipTest("alleen via run_tests.py (HAMIOS6_HOME)")
+        app = _app()
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+        from hud.map_canvas import StyledMapView
+        from modules import layers as L
+        m = StyledMapView()
+        m.resize(800, 400)
+        m.show()
+        app.processEvents()
+        _KEEP.append(m)
+        k_fit = L.zoom_k(m._dx_spots)
+        self.assertAlmostEqual(k_fit, 1.0, places=3)                 # hele kaart: zoals voorheen
+        pos = QPointF(600, 120)                                       # niet het midden
+        before = m.mapToScene(pos.toPoint())
+        for _ in range(4):
+            ev = QWheelEvent(pos, m.viewport().mapToGlobal(pos.toPoint()), QPoint(0, 0), QPoint(0, 120),
+                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                             Qt.ScrollPhase.NoScrollPhase, False)
+            m.wheelEvent(ev)
+        after = m.mapToScene(pos.toPoint())
+        zoom = m.transform().m11() / m._fit_scale()
+        self.assertGreater(zoom, 1.5)
+        self.assertLess(abs(after.x() - before.x()), 3)               # punt onder de muis blijft
+        self.assertLess(abs(after.y() - before.y()), 3)
+        self.assertAlmostEqual(L.zoom_k(m._dx_spots), 1 / zoom, places=3)   # stippen/letters vast
+        m.hide()
+
     def test_overlays_half_size(self):
         from modules import mapview as MV
         self.assertEqual((MV.OVERLAY_W, MV.OVERLAY_H), (MV.MAP_W // 2, MV.MAP_H // 2))

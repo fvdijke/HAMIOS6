@@ -70,6 +70,31 @@ class WeatherLayerTests(unittest.TestCase):
                 self.assertAlmostEqual(core.weather_items["clouds"].scale(), 2.0)   # 2048 → 4096 kaart
                 self.assertIn("show_precip", core.LAYER_ATTRS)                       # eigen keuze per scherm
 
+    def test_weather_baked_under_night_and_grayline(self):
+        """Wolken liggen ónder nacht en grijze lijn: die vallen er overheen."""
+        from PySide6.QtGui import QImage, QColor
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        from modules import mapview as MV
+        from hud.weather import WeatherItem
+        m = MV.MapView()
+        _KEEP.append(m)
+        it = WeatherItem(0.8)
+        m.scene().addItem(it)
+        m.add_under_overlay(it)
+        white = QImage(64, 32, QImage.Format.Format_ARGB32)
+        white.fill(QColor(255, 255, 255, 255))                   # volledig dichte 'wolk'
+        it.set_image(white)
+        it.setVisible(True)
+        night = QImage(64, 32, QImage.Format.Format_ARGB32)
+        night.fill(QColor(0, 0, 0, 200))
+        m._night._image = night
+        m._night.setVisible(True)
+        m._compose_base()
+        self.assertGreater(m._baked.zValue(), 0.7)               # boven kaart, tegels en kustlijnen
+        px = m._baked.pixmap().toImage().pixelColor(10, 10)
+        self.assertLess(px.red(), 120)                           # nacht over de wolk: donker
+
 
 if __name__ == "__main__":
     unittest.main()

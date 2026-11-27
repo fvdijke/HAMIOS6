@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import os
 
+import time
+
 from PySide6.QtCore import QRectF, QTimer, Signal, Qt
-from PySide6.QtGui import QImage, QPixmap, QColor
+from PySide6.QtGui import QImage, QPixmap, QColor, QRegion
 
 from modules import mapview as _mv
 
@@ -47,6 +49,8 @@ class StyledMapView(_mv.MapView):
     detail_done       = Signal(str, bool)      # stijl, gelukt
 
     _style = "classic"                         # gelezen in super().__init__
+    draws_rings = True                         # bliksemringen: zie ring_update
+    RING_FRAME_MAX_AGE = 2.0                   # s: beeldbuffer hooguit zo oud (vangnet)
 
     def __init__(self, style: str = "classic", parent=None):
         StyledMapView._style = style if style in MS.STYLES else "classic"
@@ -74,6 +78,11 @@ class StyledMapView(_mv.MapView):
         self._coast.set_style(self._style)
         self._coast.setVisible(False)
         self._coast_loader = None
+        self._ring_region = QRegion()              # gebied dat alleen voor de ringen opnieuw moet
+        self._frame = None                         # kaart zonder ringen (beeldbuffer)
+        self._frame_key = None
+        self._frame_time = 0.0
+        self._frame_grabbing = False
 
     # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
     def fitInView(self, rect, mode=None):
@@ -129,14 +138,108 @@ class StyledMapView(_mv.MapView):
         self._snap_dirty = True
         super()._end_interaction()
 
+    # ── laagcaches: genoeg ruimte voor de schermgrootte ───────────────────────
+    # Elke gecachte laag (kaart, raster, landcodes, satellieten, PSK, kust, bliksem …)
+    # bewaart een beeld zo groot als de kaart op het scherm. Past dat niet in Qt's
+    # pixmapcache (standaard 128 MB), dan gooit Qt bij elk beeld caches weg en tekent
+    # ze opnieuw: op een groot of geschaald scherm haperde zo de animatie zodra er
+    # één laag bij kwam (b.v. landcodes). Gemeten op 4K: 24 → 7 ms per beeld.
+    CACHED_LAYERS = 14
+
+    def _fit_pixmap_cache(self):
+        from PySide6.QtGui import QPixmapCache
+        vp = self.viewport()
+        dpr = vp.devicePixelRatioF() or 1.0
+        need_kb = int(vp.width() * dpr * vp.height() * dpr * 4 * self.CACHED_LAYERS / 1024)
+        if need_kb > QPixmapCache.cacheLimit():
+            QPixmapCache.setCacheLimit(need_kb)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._fit_pixmap_cache()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self._fit_pixmap_cache()                    # ook bij een ander scherm (andere schaal)
+
+    # ── bliksemringen: vloeiend via een beeldbuffer ───────────────────────────
+    # Een ringbeeld (25 per seconde) liet Qt alle kaartlagen onder de ringen opnieuw
+    # samenstellen (~20 ms processortijd per beeld). Nu wordt de kaart zonder ringen
+    # bewaard; een beeld waarin alleen ringen veranderen zet dat stukje terug en tekent
+    # de ringen erop (~1 ms). Verandert er iets anders, dan tekent de kaart gewoon en
+    # wordt de buffer vóór het volgende ringbeeld vernieuwd.
+
+    def _view_key(self):
+        vp = self.viewport()
+        t = self.viewportTransform()
+        return (vp.width(), vp.height(), vp.devicePixelRatioF(),
+                round(t.m11(), 9), round(t.m22(), 9), round(t.dx(), 3), round(t.dy(), 3))
+
+    def _frame_ok(self) -> bool:
+        return (self._frame is not None and self._frame_key == self._view_key()
+                and time.monotonic() - self._frame_time < self.RING_FRAME_MAX_AGE)
+
+    def _drop_frame(self):
+        if self._frame is not None and time.monotonic() - self._frame_time < 0.25:
+            # Kaart verandert zelf voortdurend (b.v. bewegende DX-lijnen): even geen
+            # buffer, anders wordt hij elk beeld opnieuw gemaakt (dubbel werk)
+            self._no_frame_until = time.monotonic() + 1.0
+        self._frame = None
+
+    def ring_update(self, scene_rects):
+        """Door de bliksemlaag aangeroepen per animatieframe (scènecoördinaten)."""
+        vp = self.viewport()
+        if not self.isVisible() or vp.width() < 10:
+            return
+        if (not self._frame_ok() and not getattr(self, "_interacting", False)
+                and time.monotonic() >= getattr(self, "_no_frame_until", 0.0)):
+            self._frame_grabbing = True              # buffer: kaart zonder ringen
+            try:
+                self._frame = vp.grab()
+            finally:
+                self._frame_grabbing = False
+            self._frame_key = self._view_key()
+            self._frame_time = time.monotonic()
+        vt = self.viewportTransform()
+        for r in scene_rects:
+            vr = vt.mapRect(r).toAlignedRect().adjusted(-2, -2, 2, 2)
+            self._ring_region += vr
+            vp.update(vr)
+
+    def _paint_rings(self, painter):
+        lay = getattr(self, "_lightning", None)
+        if lay is None or not lay.isVisible() or not lay._rings.isVisible():
+            return
+        painter.setTransform(self.viewportTransform())
+        lay._rings.paint_rings(painter)
+
     def paintEvent(self, ev):
         if self._compose_pending():
             self._compose_base()                    # nooit een beeld zonder de net gewijzigde lagen
+        if self._frame_grabbing:                    # buffer maken: alleen de kaart
+            super().paintEvent(ev)
+            return
+        ring_only = (not self._ring_region.isEmpty()
+                     and ev.region().subtracted(self._ring_region).isEmpty())
+        self._ring_region = QRegion()
         snap = getattr(self, "_snap", None)
-        if not (getattr(self, "_snap_live", False) and snap is not None) or getattr(self, "_snap_busy", False):
+        live_snap = getattr(self, "_snap_live", False) and snap is not None and not getattr(self, "_snap_busy", False)
+        if ring_only and not live_snap and self._frame_ok():
+            from PySide6.QtGui import QPainter as _P
+            p = _P(self.viewport())
+            p.drawPixmap(0, 0, self._frame)          # geknipt tot het ringgebied
+            self._paint_rings(p)
+            p.end()
+            return
+        if not live_snap:
             super().paintEvent(ev)
             if not getattr(self, "_snap_busy", False):
                 self._snap_dirty = True             # beeld veranderd: bij de volgende beweging nieuw
+            self._drop_frame()                      # kaart veranderd: buffer opnieuw maken
+            from PySide6.QtGui import QPainter as _P
+            p = _P(self.viewport())
+            self._paint_rings(p)
+            p.end()
             return
         from PySide6.QtCore import QRectF as _R
         from PySide6.QtGui import QPainter as _P
@@ -167,6 +270,8 @@ class StyledMapView(_mv.MapView):
 
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
+        if obj is self.viewport() and ev.type() in (QEvent.Type.MouseMove, QEvent.Type.Leave):
+            self._frame = None                      # muis-over-info verandert kleine stukjes kaart
         if obj is self.viewport() and ev.type() == QEvent.Type.ToolTip:
             # Geen losse tooltips op de kaart (zon, maan, spots, paden): alleen de
             # locator- en landprefix-info, en die alleen als die laag aan staat

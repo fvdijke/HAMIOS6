@@ -89,7 +89,7 @@ class SatsPage(QWidget):
         self._fit_timer.start(1500)
 
     def dock_buttons(self):
-        return [self.btn_manage, self.btn_layer]
+        return {"layers": self.btn_layer, "manage": self.btn_manage}
 
     def prepare_show(self):
         """Vóór het tonen: panelen op hoogte en het masker klaar (geen verspringen)."""

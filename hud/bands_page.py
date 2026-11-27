@@ -765,7 +765,7 @@ class BandsPage(QWidget):
 
     # ── weergaven rechts: Nu · 24 uur · Overzicht ────────────────────────────
     def dock_buttons(self):
-        return list(self.view_buttons.values())
+        return dict(self.view_buttons)                  # vakken "now" en "next24"
 
     def show_sub(self, key: str):
         self.list_panel.setVisible(key == "now")

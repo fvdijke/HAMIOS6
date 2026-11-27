@@ -69,11 +69,41 @@ class HudMapTests(unittest.TestCase):
         self.win.dock.select("sats")                      # Sats toont ook de echte kaart
         self.assertTrue(self.win.map.isVisible())
 
-    def test_dock_has_map_buttons_only_on_map(self):
+    def test_dock_same_buttons_everywhere_others_grey(self):
+        from hud.dock import PANEL_SLOTS
+        lay = self.win.dock._panel_lay
+
+        def shown():
+            return [lay.itemAt(i).widget() for i in range(lay.count())]
         self.win.dock.select("map")
-        self.assertTrue(self.win.dock.panel_area.isVisibleTo(self.win.dock))
+        on_map = shown()
+        self.assertEqual(len(on_map), len(PANEL_SLOTS))                   # vaste volgorde, alle vakken
+        page = self.win.views["map"]
+        self.assertIs(on_map[0], page.btn_layers)
+        self.assertTrue(page.btn_layers.isEnabled())
         self.win.dock.select("listen")
-        self.assertFalse(self.win.dock.panel_area.isVisibleTo(self.win.dock))
+        on_listen = shown()
+        self.assertEqual(len(on_listen), len(PANEL_SLOTS))
+        self.assertTrue(self.win.dock.panel_area.isVisibleTo(self.win.dock))
+        self.assertFalse(any(w.isEnabled() for w in on_listen))           # niets van Luisteren: alles grijs
+        self.win.dock.select("bands")
+        texts = [w.text() for w in shown()]
+        self.win.dock.select("console")
+        self.assertEqual(texts, [w.text() for w in shown()])              # zelfde knoppen, zelfde plek
+
+    def test_coastlines_only_style_greys_coast_layer(self):
+        lay = self.page.layers
+        self.cfg.show_coast = True
+        self.core.set_map_style("vector")
+        lay.sync()
+        cb = lay.checks["show_coast"]
+        self.assertFalse(cb.isEnabled())
+        self.assertFalse(cb.isChecked())
+        self.assertTrue(self.cfg.show_coast)                    # eigen keuze blijft bewaard
+        self.core.set_map_style("classic")
+        lay.sync()
+        self.assertTrue(cb.isEnabled())
+        self.assertTrue(cb.isChecked())
 
     def test_layer_toggle_updates_cfg_and_map(self):
         self.page.btn_layers.setChecked(True)

@@ -1022,7 +1022,7 @@ class ConsolePage(QWidget):
         QTimer.singleShot(0, self, lambda: when_visible(self, self.recalc))
 
     def dock_buttons(self):
-        return [self.btn_layers, self.btn_log]
+        return {"layers": self.btn_layers, "catlog": self.btn_log}
 
     def recalc(self):
         from modules import cty

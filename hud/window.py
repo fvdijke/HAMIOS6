@@ -254,7 +254,7 @@ class HudWindow(QMainWindow):
         self.backdrop.set_mode("blur" if mode == "blur" else "sharp")
         self.catbar.setVisible(key != "console")
         self.cat_pill.setVisible(key == "console")
-        self.dock.set_panel_buttons(view.dock_buttons() if hasattr(view, "dock_buttons") else [])
+        self.dock.set_panel_buttons(view.dock_buttons() if hasattr(view, "dock_buttons") else {})
         self.current = key
         if getattr(self.cfg, "hud_view", "") != key:
             self.cfg.hud_view = key
@@ -447,8 +447,22 @@ class HudWindow(QMainWindow):
         if view in self.views:
             self.dock.select(view)
 
+    def panel_transparency(self) -> int:
+        """Doorzichtigheid van de glaspanelen in % (eigen instelling, anders per kaartstijl)."""
+        t = int(getattr(self.cfg, "panel_transparency", -1))
+        if t >= 0:
+            return t
+        style = self.map.style if self.map is not None else "classic"
+        return round(100 * (1 - MS.GLASS_ALPHA.get(style, 200) / 255))
+
+    def apply_glass(self):
+        """Instellingen → Kaart → Doorzichtigheid panelen (of de waarde van de kaartstijl)."""
+        S.GLASS_FILL.setAlpha(max(0, min(255, round(255 * (1 - self.panel_transparency() / 100)))))
+        self._root.update()
+
     def _on_map_style(self, style: str):
-        a = MS.GLASS_ALPHA.get(style, 200)
+        t = int(getattr(self.cfg, "panel_transparency", -1))
+        a = MS.GLASS_ALPHA.get(style, 200) if t < 0 else round(255 * (1 - t / 100))
         S.GLASS_FILL.setAlpha(a)
         if self.map is not None and not self.backdrop.isHidden():
             if self.isVisible():
@@ -478,7 +492,7 @@ class HudWindow(QMainWindow):
         self.topbar.setGeometry(m, m, max(400, top_w), S.TOPBAR_H)
         self.catbar.move(right_edge - S.CATBAR_W, m)
         self.cat_pill.setGeometry(right_edge - S.CATBAR_W, m, S.CATBAR_W, S.TOPBAR_H)
-        dw = self.dock.preferred_width()
+        dw = self.dock.fit_width(r.width() - 2 * m)
         self.dock.setGeometry((r.width() - dw) // 2, r.height() - m - S.DOCK_H, dw, S.DOCK_H)
         top = m + S.TOPBAR_H + m
         bottom = r.height() - m - S.DOCK_H - m

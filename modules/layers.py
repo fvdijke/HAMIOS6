@@ -65,6 +65,52 @@ def _on_screen(item: QGraphicsItem) -> bool:
     return False
 
 
+def zoom_k(item: QGraphicsItem, painter: QPainter | None = None) -> float:
+    """HAMIOS 6: alleen de kaart zoomt. Factor voor vaste schermgrootte van stippen,
+    iconen, lijndiktes en letters: 1 bij de hele kaart (zoals voorheen), 1/zoom bij
+    inzoomen. Posities blijven gewoon geografisch."""
+    sc = item.scene()
+    views = sc.views() if sc is not None else []
+    if not views or not hasattr(views[0], "_fit_scale"):
+        return 1.0
+    v = views[0]
+    fit = v._fit_scale()
+    cur = painter.worldTransform().m11() if painter is not None else v.transform().m11()
+    if fit <= 0 or cur <= 0:
+        return 1.0
+    k = fit / cur
+    return 1.0 if k > 0.999 else k          # hele kaart: exact zoals voorheen (geen 0,99999)
+
+
+class FitText:
+    """Tekst op een kaartpositie in vaste schermgrootte, met de ingestelde lettergrootte.
+
+    Getekend in een eigen assenstelsel met de schaal van de hele kaart (de ingestelde
+    letters zien er dus overal uit als bij de hele kaart). Letters zelf verkleinen
+    (b.v. 0,1 pt) werkt niet: die tekent Qt bij ver inzoomen niet meer."""
+
+    def __init__(self, painter: QPainter, k: float):
+        from PySide6.QtGui import QTransform
+        self.p = painter
+        self.T = painter.worldTransform()
+        self.s = (self.T.m11() * k) or 1.0
+        self.fit = QTransform(self.s, 0, 0, self.s, 0, 0)
+        painter.setWorldTransform(self.fit)
+
+    def at(self, scene_pt: QPointF, dx: float = 0.0, dy: float = 0.0) -> QPointF:
+        d = self.T.map(scene_pt)
+        return QPointF(d.x() / self.s + dx, d.y() / self.s + dy)
+
+    def scene(self):
+        self.p.setWorldTransform(self.T)
+
+    def text(self):
+        self.p.setWorldTransform(self.fit)
+
+    def end(self):
+        self.p.setWorldTransform(self.T)
+
+
 def _xy(lat: float, lon: float) -> QPointF:
     return QPointF((lon + 180) / 360 * MAP_W, (90 - lat) / 180 * MAP_H)
 
@@ -271,7 +317,7 @@ class LightningWorker(QObject):
 
 # ── Lightning Layer ───────────────────────────────────────────────────────────
 
-_ANIM_MS     = 125   # ringanimatie ~8 fps (HAMIOS 6: halve processortijd, nog vloeiend)
+_ANIM_MS     = 40    # ringanimatie 25 fps; vloeiend dankzij de beeldbuffer van de kaart (hud/map_canvas)
 _RING_LIFE   = 4.0   # s dat een inslag als ring zichtbaar is
 _DOTS_EVERY  = 5.0   # s: nieuwe inslagen hooguit zo vaak in de stippen-cache (HAMIOS 6: was 2 s)
 _FADE_EVERY  = 10.0  # s: fade-only hertekening van de stippen
@@ -314,6 +360,8 @@ class LightningLayer(QGraphicsItem):
         # Animatie-timer voor de ring-expansie (15 fps); tekent alleen opnieuw
         # zolang er ringen lopen
         self._anim_timer = QTimer()
+        # Precies: de grove Windows-timer (stappen van 15,6 ms) geeft ongelijke tussenpozen = haperen
+        self._anim_timer.setTimerType(Qt.PreciseTimer)
         self._anim_timer.timeout.connect(self._anim_tick)
         self._anim_timer.start(_ANIM_MS)
 
@@ -365,54 +413,38 @@ class LightningLayer(QGraphicsItem):
             if len(self._strikes) > 5000:
                 self._strikes = self._strikes[-5000:]
         self._dots_dirty = True
-        # Piepje afspelen indien ingesteld
+        # Piepje per zone (Instellingen → Bliksem): alarmzone (binnen) en
+        # waarschuwingszone (buiten), elk met eigen aan/uit, toonhoogte en duur
         cfg = self._cfg
-        if cfg and getattr(cfg, "lightning_beep", False):
-            alert_radius = int(getattr(cfg, "lightning_beep_r", 0))
-            warn_radius = int(getattr(cfg, "lightning_warn_radius", 0))
-
-            # Get configurable sound parameters
-            warning_pitch = int(getattr(cfg, "lightning_beep_pitch", 2800))
-            warning_duration = int(getattr(cfg, "lightning_beep_duration", 5))
-            alert_pitch = int(getattr(cfg, "lightning_alert_pitch", 5000))
-            alert_duration = int(getattr(cfg, "lightning_alert_duration", 10))
-
-            # Check if there's any active radius
-            if alert_radius == 0 and warn_radius == 0:
-                # No radius defined - no sound
-                return
-
-            # Calculate distance to QTH
-            try:
-                import math
-                R = 6371.0
-                qlat = math.radians(cfg.qth_lat)
-                qlon = math.radians(cfg.qth_lon)
-                slat = math.radians(lat)
-                slon = math.radians(lon)
-                dlat = slat - qlat; dlon = slon - qlon
-                a = math.sin(dlat/2)**2 + math.cos(qlat)*math.cos(slat)*math.sin(dlon/2)**2
-                km = 2 * R * math.asin(min(1.0, math.sqrt(a)))
-
-                # Determine which sound to play based on radius zones
-                sound_func = None
-
-                # Check Alert Zone (inner, smaller radius)
-                if alert_radius > 0 and km <= alert_radius:
-                    # Lightning in alert zone: use alert pitch if enabled
-                    if getattr(cfg, "lightning_alert_sound_enabled", True):
-                        sound_func = lambda p=alert_pitch, d=alert_duration: play_beep(p, d)
-                # Check Warning Zone (outer, larger radius)
-                elif warn_radius > 0 and km <= warn_radius:
-                    # Lightning in warning zone (but outside alert zone)
-                    sound_func = lambda p=warning_pitch, d=warning_duration: play_beep(p, d)
-                # Outside all zones - no sound
-
-                if sound_func:
-                    threading.Thread(target=sound_func, daemon=True).start()
-
-            except Exception:
-                return
+        if not cfg:
+            return
+        alert_on = bool(getattr(cfg, "lightning_alert_sound_enabled", True))
+        warn_on = bool(getattr(cfg, "lightning_beep", False))
+        alert_radius = int(getattr(cfg, "lightning_radius", 0) or 0)     # = Instellingen → alarmzone
+        warn_radius = int(getattr(cfg, "lightning_warn_radius", 0) or 0)
+        if not ((alert_on and alert_radius > 0) or (warn_on and warn_radius > 0)):
+            return
+        try:
+            import math
+            R = 6371.0
+            qlat = math.radians(cfg.qth_lat)
+            qlon = math.radians(cfg.qth_lon)
+            slat = math.radians(lat)
+            slon = math.radians(lon)
+            dlat = slat - qlat; dlon = slon - qlon
+            a = math.sin(dlat/2)**2 + math.cos(qlat)*math.cos(slat)*math.sin(dlon/2)**2
+            km = 2 * R * math.asin(min(1.0, math.sqrt(a)))
+            beep = None
+            if alert_on and alert_radius > 0 and km <= alert_radius:
+                beep = (int(getattr(cfg, "lightning_alert_pitch", 5000)),
+                        int(getattr(cfg, "lightning_alert_duration", 10)))
+            elif warn_on and warn_radius > 0 and km <= warn_radius:
+                beep = (int(getattr(cfg, "lightning_beep_pitch", 2800)),
+                        int(getattr(cfg, "lightning_beep_duration", 5)))
+            if beep:
+                threading.Thread(target=play_beep, args=beep, daemon=True).start()
+        except Exception:
+            return
 
     def _dist_to_qth(self, x: float, y: float) -> float | None:
         cfg = self._cfg
@@ -453,9 +485,17 @@ class LightningLayer(QGraphicsItem):
             flashes = list(self._flashes)
         rects = [self._rings.ring_rect(x, y, now - t) for x, y, t in flashes]
         rects = [r for r in rects if r is not None]
-        for r in rects + self._rings.last_rects:
-            self._rings.update(r)
+        todo = rects + self._rings.last_rects
         self._rings.last_rects = rects
+        if not todo:
+            return
+        # HAMIOS 6: de kaart tekent de ringen zelf boven een beeldbuffer (veel goedkoper)
+        views = [v for v in self.scene().views() if getattr(v, "draws_rings", False)]
+        for v in views:
+            v.ring_update(todo)
+        if not views:
+            for r in todo:
+                self._rings.update(r)
 
     def _tick(self):
         """Opruim-timer: verwijdert verouderde inslagen; de gecachte stippen
@@ -486,7 +526,7 @@ class LightningLayer(QGraphicsItem):
     def boundingRect(self) -> QRectF:
         return QRectF(0, 0, MAP_W, MAP_H)
 
-    def _paint_dot(self, painter, x, y, age):
+    def _paint_dot(self, painter, x, y, age, k: float = 1.0):
         f = max(0.0, 1.0 - age / self.fade_seconds)
         if age < 60:
             r, g, b = 255, 255, int(180 + 75*f)
@@ -495,7 +535,7 @@ class LightningLayer(QGraphicsItem):
         else:
             r, g, b = int(150 + 105*f), int(60 + 60*f), 0
         r, g, b = int(r*f), int(g*f), int(b*f)
-        sz = max(1.0, (1.5 + 2.5*f) * self._anim_scale)
+        sz = max(1.0, (1.5 + 2.5*f) * self._anim_scale) * k
         painter.setBrush(QBrush(QColor(r, g, b, int(220*f))))
         painter.drawEllipse(QPointF(x, y), sz, sz)
 
@@ -506,10 +546,11 @@ class LightningLayer(QGraphicsItem):
         with self._lock:
             strikes = list(self._strikes)
         self._dots_drawn = now
+        k = zoom_k(self, painter)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
         for x, y, t in strikes:
-            self._paint_dot(painter, x, y, now - t)
+            self._paint_dot(painter, x, y, now - t, k)
 
 
 class _LightningRings(QGraphicsItem):
@@ -525,7 +566,7 @@ class _LightningRings(QGraphicsItem):
         """Gebied (scène) dat een inslag van deze leeftijd tot het volgende
         frame beslaat: grootste ring + lijndikte + marge; None als hij klaar is
         én al in de stippen-cache staat."""
-        sc = self._layer._anim_scale
+        sc = self._layer._anim_scale * zoom_k(self._layer)
         if age >= _RING_LIFE + _ANIM_MS / 1000:
             # alleen nog de losse stip (tot de cache hem bevat)
             r = 6 * sc
@@ -538,6 +579,11 @@ class _LightningRings(QGraphicsItem):
         return QRectF(0, 0, MAP_W, MAP_H)
 
     def paint(self, painter: QPainter, option, widget=None):
+        if any(getattr(v, "draws_rings", False) for v in (self.scene().views() if self.scene() else [])):
+            return                       # de kaart tekent ze (zie StyledMapView.ring_update)
+        self.paint_rings(painter)
+
+    def paint_rings(self, painter: QPainter):
         L = self._layer
         now = time.monotonic()
         with L._lock:
@@ -545,13 +591,14 @@ class _LightningRings(QGraphicsItem):
         if not flashes:
             return
         painter.setRenderHint(QPainter.Antialiasing)
-        sc = L._anim_scale
+        k = zoom_k(L, painter)
+        sc = L._anim_scale * k
 
         # Stippen die nog niet in de cache van de laag staan
         painter.setPen(Qt.NoPen)
         for x, y, t in flashes:
             if t > L._dots_drawn:
-                L._paint_dot(painter, x, y, now - t)
+                L._paint_dot(painter, x, y, now - t, k)
 
         # Uitdijende ringen — helder wit → geel → oranje, lineaire fade
         _RING_DUR = 5.0   # 5 seconden zodat ringen goed zichtbaar blijven
@@ -652,7 +699,8 @@ class LightningRadiusLayer(QGraphicsItem):
             poly.append(QPointF(x, y))
 
         r, g, b = self._r, self._g, self._b
-        painter.setPen(QPen(QColor(r, g, b, 190), 1.5, Qt.DashLine))
+        k = zoom_k(self, painter)
+        painter.setPen(QPen(QColor(r, g, b, 190), 1.5 * k, Qt.DashLine))
         painter.setBrush(QBrush(QColor(r, g, b, 18)))
         painter.drawPolygon(QPolygonF(poly))
 
@@ -660,11 +708,13 @@ class LightningRadiusLayer(QGraphicsItem):
         top_lat = math.degrees(math.asin(min(1.0,
             math.sin(lat_r) * math.cos(rho) + math.cos(lat_r) * math.sin(rho))))
         cx     = (self._qth_lon + 180) / 360 * MAP_W
-        cy_top = (90 - top_lat) / 180 * MAP_H - 7
+        cy_top = (90 - top_lat) / 180 * MAP_H
         painter.setPen(QColor(r, g, b, 210))
+        ft = FitText(painter, k)
         painter.setFont(QFont("Segoe UI", self._font_size))
         lbl = f"{self._radius_km} km {self._label}".strip()
-        painter.drawText(QPointF(cx + 4, cy_top), lbl)
+        painter.drawText(ft.at(QPointF(cx, cy_top), 4, -7), lbl)
+        ft.end()
 
 
 # ── Satellite Layer ───────────────────────────────────────────────────────────
@@ -838,8 +888,7 @@ class SatelliteLayer(QGraphicsItem):
             fp_sel = set(self._fp_sel)
 
         painter.setRenderHint(QPainter.Antialiasing)
-        font = QFont("Segoe UI", self._overlay_font_size)
-        painter.setFont(font)
+        k = zoom_k(self, painter)
 
         for i, name in enumerate(names):
             color = _SAT_COLORS[i % len(_SAT_COLORS)]
@@ -853,12 +902,12 @@ class SatelliteLayer(QGraphicsItem):
                     with self._lock:
                         qth_lat = self._qth_lat
                         qth_lon = self._qth_lon
-                    _draw_footprint(painter, lat, lon, rho_deg, qth_lat, qth_lon)
+                    _draw_footprint(painter, lat, lon, rho_deg, qth_lat, qth_lon, k)
 
             # Orbitpaden
             if name in paths:
                 past, fwd = paths[name]
-                pw = self._path_width
+                pw = self._path_width * k
                 _draw_path(painter, past, QPen(color.darker(160), pw * 0.67, Qt.DashLine))
                 _draw_path(painter, fwd,  QPen(color, pw))
 
@@ -867,22 +916,25 @@ class SatelliteLayer(QGraphicsItem):
                 lat, lon, _ = pos[name]
                 pt = _xy(lat, lon)
                 painter.setRenderHint(QPainter.Antialiasing)
-                _draw_sat_icon(painter, pt, color)
+                _draw_sat_icon(painter, pt, color, k)
                 # Label gecentreerd onder het icoon
                 short = name.split("(")[0].strip()[:16]
+                ft = FitText(painter, k)
                 lbl_font = QFont("Segoe UI", self._overlay_font_size)
                 lbl_font.setBold(True)
                 painter.setFont(lbl_font)
                 fm     = painter.fontMetrics()
                 tw     = fm.horizontalAdvance(short)
-                lbl_x  = pt.x() - tw / 2          # horizontaal gecentreerd
-                lbl_y  = pt.y() + 8 + self._overlay_font_size  # schaal met fontgrootte
+                c      = ft.at(pt)
+                lbl_x  = c.x() - tw / 2           # horizontaal gecentreerd
+                lbl_y  = c.y() + 8 + self._overlay_font_size  # schaal met fontgrootte
                 # Schaduw
                 painter.setPen(QColor(0, 0, 0, 180))
                 painter.drawText(QPointF(lbl_x + 1, lbl_y + 1), short)
                 # Tekst
                 painter.setPen(color.lighter(150))
                 painter.drawText(QPointF(lbl_x, lbl_y), short)
+                ft.end()
 
 
 def _qth_in_footprint(sat_lat: float, sat_lon: float,
@@ -900,7 +952,7 @@ _ICON_SCALE = 4            # pixmap op 4× resolutie: scherp tot ver ingezoomd
 _ICON_BOX = QRectF(-20, -16, 40, 24)     # omvat panelen, romp en antenne
 
 
-def _draw_sat_icon(painter: QPainter, pt: QPointF, color: QColor):
+def _draw_sat_icon(painter: QPainter, pt: QPointF, color: QColor, k: float = 1.0):
     """Satelliet-icoon: één keer per kleur getekend (zie _render_sat_icon),
     daarna als pixmap geplaatst — tekenen kostte ~14 ms per icoon."""
     from PySide6.QtGui import QPixmap
@@ -919,7 +971,9 @@ def _draw_sat_icon(painter: QPainter, pt: QPointF, color: QColor):
         _ICON_CACHE[key] = pm
     painter.save()
     painter.setRenderHint(QPainter.SmoothPixmapTransform)
-    painter.drawPixmap(_ICON_BOX.translated(pt), pm, QRectF(pm.rect()))
+    b = _ICON_BOX
+    box = QRectF(pt.x() + b.x() * k, pt.y() + b.y() * k, b.width() * k, b.height() * k)
+    painter.drawPixmap(box, pm, QRectF(pm.rect()))
     painter.restore()
 
 
@@ -969,7 +1023,7 @@ def _render_sat_icon(painter: QPainter, pt: QPointF, color: QColor):
 
 
 def _draw_footprint(painter: QPainter, sat_lat: float, sat_lon: float,
-                    rho_deg: float, qth_lat: float, qth_lon: float):
+                    rho_deg: float, qth_lat: float, qth_lon: float, k: float = 1.0):
     """Teken satelliet-footprint — algoritme conform v4.0.2.
 
     Stap 1: polaire kap (kleine rechthoek bij de pool-tip) EERST.
@@ -985,11 +1039,11 @@ def _draw_footprint(painter: QPainter, sat_lat: float, sat_lon: float,
     kind, geom = _footprint_geom(round(sat_lat, 2), round(sat_lon, 2), round(rho_deg, 2))
     painter.setBrush(QBrush(c_fill))
     if kind == "pole":
-        painter.setPen(QPen(c_line, 1.0))
+        painter.setPen(QPen(c_line, 1.0 * k))
         painter.drawPath(geom)
         painter.setPen(Qt.NoPen)
     else:
-        painter.setPen(QPen(c_line, 1.5))
+        painter.setPen(QPen(c_line, 1.5 * k))
         for poly in geom:
             painter.drawPolygon(poly)
 
@@ -1516,7 +1570,7 @@ class DXSpotsLayer(QGraphicsItem):
                 g["lines"].append(QLineF(de_pt, pt))
                 g["de"].append(de_pt)
             g["dx"].append(pt)
-            g["labels"].append((pt + QPointF(8, 5), call[:9]))
+            g["labels"].append((pt, call[:9]))          # tekst (8, 5) ernaast, zie paint
         out = []
         for g in groups.values():
             c = g["color"]
@@ -1601,7 +1655,7 @@ class DXSpotsLayer(QGraphicsItem):
             DXSpotsLayer._RING_DE = QPen(QColor(255, 255, 255, 180), 1.2)
             DXSpotsLayer._RING_DX = QPen(QColor(255, 255, 255, 180), 1.5)
 
-        painter.setFont(QFont("Segoe UI", self._label_font_size))
+        k = zoom_k(self, painter)
         phase = self._anim_phase
 
         # 1. Schaduwlijnen (contrast), 2. geanimeerde streepjes spotter → DX.
@@ -1621,20 +1675,27 @@ class DXSpotsLayer(QGraphicsItem):
                 painter.drawLines(g["lines"])
         # 3. Spotter-eindpunten, 4. DX-eindpunten, 5. labels (wél anti-aliased)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setPen(DXSpotsLayer._RING_DE)
+        ring_de = QPen(DXSpotsLayer._RING_DE)
+        ring_de.setWidthF(1.2 * k)
+        painter.setPen(ring_de)
         for g in geom:
             painter.setBrush(g["de_brush"])
             for p in g["de"]:
-                painter.drawEllipse(p, 3.5, 3.5)
-        painter.setPen(DXSpotsLayer._RING_DX)
+                painter.drawEllipse(p, 3.5 * k, 3.5 * k)
+        ring_dx = QPen(DXSpotsLayer._RING_DX)
+        ring_dx.setWidthF(1.5 * k)
+        painter.setPen(ring_dx)
         for g in geom:
             painter.setBrush(g["dx_brush"])
             for p in g["dx"]:
-                painter.drawEllipse(p, 6, 6)
+                painter.drawEllipse(p, 6 * k, 6 * k)
+        ft = FitText(painter, k)
+        painter.setFont(QFont("Segoe UI", self._label_font_size))
         for g in geom:
             painter.setPen(g["label_pen"])
             for p, txt in g["labels"]:
-                painter.drawText(p, txt)
+                painter.drawText(ft.at(p, 8, 5), txt)
+        ft.end()
 
 
 # ── PSKReporter Layer ──────────────────────────────────────────────────────────
@@ -1788,6 +1849,7 @@ class PSKReporterLayer(QGraphicsItem):
 
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setBrush(Qt.NoBrush)
+        k = zoom_k(self, painter)
 
         for tx_loc, rx_loc, freq_khz, snr, mode, tx, rx in reports:
             color = _band_color(freq_khz)
@@ -1795,7 +1857,7 @@ class PSKReporterLayer(QGraphicsItem):
             # Alpha op basis van SNR: sterkere signalen zijn helderder
             snr_norm = max(0.0, min(1.0, (snr + 30) / 50.0))
             alpha = int(25 + snr_norm * 55)    # 25–80
-            lw    = 0.6 + snr_norm * 0.8       # 0.6–1.4 px
+            lw    = (0.6 + snr_norm * 0.8) * k  # 0.6–1.4 px
 
             tx_pt = _xy(tx_loc[0], tx_loc[1])
             rx_pt = _xy(rx_loc[0], rx_loc[1])
@@ -1808,5 +1870,5 @@ class PSKReporterLayer(QGraphicsItem):
             painter.setPen(Qt.NoPen)
             painter.setBrush(QBrush(QColor(color.red(), color.green(),
                                            color.blue(), min(alpha + 40, 180))))
-            painter.drawEllipse(tx_pt, 2.0, 2.0)
+            painter.drawEllipse(tx_pt, 2.0 * k, 2.0 * k)
             painter.setBrush(Qt.NoBrush)

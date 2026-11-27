@@ -21,8 +21,8 @@ import urllib.request
 
 import numpy as np
 from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import QGraphicsPixmapItem
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsPixmapItem
 
 from modules import mapview as _mv
 from modules.version import USER_AGENT
@@ -148,18 +148,33 @@ class WeatherFetch(QThread):
 
 
 class WeatherItem(QGraphicsPixmapItem):
-    """Eén weerlaag boven de basiskaart (en de detailtegels), onder spots en lijnen."""
+    """Eén weerlaag (bewolking of neerslag), ingebakken in de basiskaart direct boven
+    de kaartfoto en ónder nacht, grijze lijn, propagatie, D-RAP en aurora — zodat de
+    grijze lijn en de nacht over de wolken vallen (MapView._compose_base, en over de
+    detailtegels: map_detail.DetailLayer._overlays). Het item tekent zelf niets."""
 
     def __init__(self, z: float):
         super().__init__()
+        self.stamp = 0
+        self._image: QImage | None = None
+        self._on_change = None                     # vóór setVisible (die roept itemChange aan)
         self.setZValue(z)
-        self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, True)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setVisible(False)
-        self.stamp = 0
+
+    def has_image(self) -> bool:
+        return self._image is not None and not self._image.isNull()
 
     def set_image(self, img: QImage, stamp: int = 0):
-        self.setPixmap(QPixmap.fromImage(img))
+        self._image = img
         self.setScale(_mv.MAP_W / max(1, img.width()))
         self.stamp = stamp
+        if self._on_change:
+            self._on_change()
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.GraphicsItemChange.ItemVisibleHasChanged and self._on_change:
+            self._on_change()
+        return super().itemChange(change, value)
 
