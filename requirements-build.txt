@@ -1,0 +1,14 @@
+# HAMIOS 6: pakketten om te draaien, testen en bouwen (alle platformen).
+# Python: 3.11 (zelfde als de Windows-build; nog te bevestigen met `py --version`).
+#
+# TODO fase 0: de versies hieronder vastpinnen (==) met de uitvoer van `pip freeze`
+# op de Windows-pc, zodat macOS/Linux/RPi met precies dezelfde versies bouwen.
+
+PySide6>=6.6            # GUI (bevat shiboken6 en QtMultimedia voor geluid op mac/Linux)
+numpy>=1.26             # kaartstijlen, kustlijnen, timezonefinder
+pyserial>=3.5           # CAT en rotor via seriële poort
+websocket-client>=1.6   # bliksem (Blitzortung)
+timezonefinder>=6.2     # QTH-klok (trekt h3 en cffi mee)
+
+# Alleen voor het bouwen
+pyinstaller>=6.3

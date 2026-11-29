@@ -1,0 +1,29 @@
+# Regeleinden: in git altijd LF (zoals alle bestanden nu al staan), op Windows
+# mag de werkmap CRLF hebben. Zo lopen Windows, macOS en Linux niet door elkaar.
+* text=auto
+
+# Scripts die op macOS/Linux/CI draaien moeten LF houden, ook na uitchecken op Windows
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.desktop text eol=lf
+*.plist text eol=lf
+
+# Windows-scripts
+*.ps1   text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# Binaire bestanden: nooit omzetten of diffen
+*.jpg   binary
+*.jpeg  binary
+*.png   binary
+*.ico   binary
+*.icns  binary
+*.exe   binary
+*.dll   binary
+*.dmg   binary
+*.AppImage binary
+*.pkl   binary
+*.zip   binary
+*.wav   binary
