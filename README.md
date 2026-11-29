@@ -7,17 +7,17 @@ HAMIOS 6 runs **next to** HAMIOS 5. It has its own folder, its own settings and 
 ## Run from source
 
 ```bash
-py -3.11 HAMIOS6.py
+py -3.14 HAMIOS6.py
 ```
 
 macOS / Linux:
 
 ```bash
-python3.11 -m venv .venv && .venv/bin/pip install -r requirements-build.txt
+python3.14 -m venv .venv && .venv/bin/pip install -r requirements-build.txt
 .venv/bin/python HAMIOS6.py
 ```
 
-Requires PySide6 (and optionally pyserial, websocket-client, as in v5); `requirements-build.txt` lists everything. Python 3.11 on all platforms.
+Requires PySide6 (and optionally pyserial, websocket-client, as in v5); `requirements-build.txt` lists everything. Python 3.14 on all platforms.
 
 ## Layout
 
@@ -32,7 +32,7 @@ HAMIOS6/
 ## Tests
 
 ```bash
-py -3.11 run_tests.py
+py -3.14 run_tests.py
 ```
 
 `run_tests.py` points `HAMIOS6_HOME` at a temporary folder before anything is

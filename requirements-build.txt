@@ -1,14 +1,15 @@
 # HAMIOS 6: pakketten om te draaien, testen en bouwen (alle platformen).
-# Python: 3.11 voor alle platformen (besluit 29-11-2026; ook de Windows-build gaat van 3.10 naar 3.11).
+# Python: 3.14 voor alle platformen (besluit 29-11-2026, herzien: eerst 3.11; 3.10 was EOL).
 #
-# TODO fase 0: de versies hieronder vastpinnen (==) met de uitvoer van `pip freeze`
-# op de Windows-pc, zodat macOS/Linux/RPi met precies dezelfde versies bouwen.
+# Gepind met `pip freeze` van de Windows-build (Python 3.14.4, 29-11-2026), zodat
+# macOS/Linux/RPi met precies dezelfde versies bouwen.
 
-PySide6>=6.6            # GUI (bevat shiboken6 en QtMultimedia voor geluid op mac/Linux)
-numpy>=1.26             # kaartstijlen, kustlijnen, timezonefinder
-pyserial>=3.5           # CAT en rotor via seriële poort
-websocket-client>=1.6   # bliksem (Blitzortung)
-timezonefinder>=6.2     # QTH-klok (trekt h3 en cffi mee)
+PySide6==6.12.0         # GUI (bevat shiboken6 en QtMultimedia voor geluid op mac/Linux)
+numpy==2.5.5            # kaartstijlen, kustlijnen, timezonefinder
+pyserial==3.5           # CAT en rotor via seriële poort
+websocket-client==1.9.2 # bliksem (Blitzortung)
+timezonefinder==9.2.0   # QTH-klok (voor 3.14 nog geen wheel: wordt bij installeren gebouwd)
+tzdata==2026.6          # tijdzones; nodig op Windows (geen eigen tijdzonedatabase)
 
 # Alleen voor het bouwen
-pyinstaller>=6.3
+pyinstaller==6.22.3

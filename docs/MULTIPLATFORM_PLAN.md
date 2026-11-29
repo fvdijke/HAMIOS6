@@ -17,7 +17,7 @@ Status: alleen plan. Er is nog niets aan de code veranderd.
 | 5 | Linux-formaat | **AppImage** (zie uitleg hieronder) | Eén bestand per architectuur: x86_64 en aarch64 |
 | 6 | Antenna Designer | **Ook porten, geen prio** | Fase 6; tot die tijd knop verborgen op mac/Linux |
 | 7 | Website | **Claude past aan, als allerlaatste** | Fase 5 wordt de laatste fase |
-| 8 | Python | **3.11 voor alle platformen** (besloten na fase 1; de Windows-build gebruikte 3.10, dat is EOL) | CI gebruikt 3.11. Op de Windows-pc Python 3.11 installeren en de EXE daarmee bouwen; `pip freeze` van díe omgeving pint `requirements-build.txt`. Teksten `py -3.10` in README en scripts gaan mee in fase 2 |
+| 8 | Python | **3.14 voor alle platformen** (29-11-2026; eerst 3.11 besloten, herzien: 3.11 krijgt maar tot okt. 2027 updates, 3.14 tot 2030; de Windows-build gebruikte 3.10, dat is EOL) | CI gebruikt 3.14. ✅ Windows: omgeving `C:\Users\fvdij\venvs\hamios6-py314`, tests groen, EXE gebouwd en getest; `pip freeze` daarvan pint `requirements-build.txt`. Teksten `py -3.14` in README en scripts |
 
 **Wat is een AppImage?** Eén bestand (`HAMIOS6-linux-x86_64.AppImage`) dat het hele programma
 bevat, net als de `.exe` op Windows. Downloaden, `chmod +x` (of in de bestandsbeheerder
@@ -139,7 +139,8 @@ Elke fase is los uit te voeren en af te ronden. Windows blijft in elke fase werk
   bestanden veranderen daardoor niet.
 - ✅ `requirements-build.txt` toegevoegd: PySide6, numpy, pyserial, websocket-client,
   timezonefinder, pyinstaller. Dat zijn alle externe imports. Nog vastpinnen met `pip freeze` van Windows.
-- ⏳ Nog door Frank: `py --version` + `pip freeze` op Windows, repo `HAMIOS6` publiek zetten
+- ✅ Windows-versies vastgelegd (Python 3.14.4, `pip freeze`) in `requirements-build.txt`.
+- ⏳ Nog door Frank: repo `HAMIOS6` publiek zetten
   (Settings → General → Change visibility), en een Raspberry Pi 4/5 met 64-bit OS klaarzetten.
 
 ### Fase 1: Draait het op macOS en Linux vanuit de broncode? (1 dag, geen codewijzigingen)
@@ -158,7 +159,7 @@ Elke fase is los uit te voeren en af te ronden. Windows blijft in elke fase werk
 - ❌ Bevestigd voor fase 2: geen geluid, app-map, Antenna Designer.
 - ⚠️ Kleine lay-outpunten bij 1440×900 (Banden-tabel, Console-invoer, EiBi-filters, Grafieken-tabs).
   Eerst op Windows bij dezelfde venstergrootte vergelijken: waarschijnlijk geen mac-probleem.
-- ✅ Python: **3.11** voor alle platformen (besluit 29-11-2026), getest op macOS.
+- ✅ Python: eerst **3.11** (getest op macOS), daarna herzien naar **3.14** voor alle platformen (29-11-2026).
 - ⏳ Linux x86_64 en Raspberry Pi: nog te doen (VM of Pi). De tests op Linux draaien in elk
   geval automatisch zodra CI (fase 4) staat.
 
@@ -185,7 +186,7 @@ vanuit de broncode goed draait.
 - ⚠️ Niet gedaan: font-zoektijd (M6, geaccepteerd) en de lay-outpunten M7–M10. Die eerst
   op Windows bij 1440×900 vergelijken.
 - ⏳ Linux nog niet getest (volgt in CI, fase 4). Windows: graag één keer de suite draaien
-  (`py -3.11 run_tests.py`) en de app starten.
+  (`py -3.14 run_tests.py`) en de app starten. ✅ Gedaan op Windows met Python 3.14 (29-11-2026).
 
 ### Fase 3: Packaging per platform, náást de Windows-spec (1–2 dagen)
 Nieuwe bestanden; `HAMIOS6.spec` blijft onaangeroerd:

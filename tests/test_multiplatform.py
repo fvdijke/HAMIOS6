@@ -19,13 +19,13 @@ _app = QApplication.instance() or QApplication([])
 class AppDirTests(unittest.TestCase):
 
     def test_user_data_dir_macos(self):
-        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
             p = _appdir._user_data_dir("darwin", {})
             self.assertEqual(p, os.path.join(home, "Library", "Application Support", "HAMIOS6"))
             self.assertTrue(os.path.isdir(p))
 
     def test_user_data_dir_linux_default_and_xdg(self):
-        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
             self.assertEqual(_appdir._user_data_dir("linux", {}),
                              os.path.join(home, ".local", "share", "HAMIOS6"))
             xdg = os.path.join(home, "xdg")
@@ -35,6 +35,7 @@ class AppDirTests(unittest.TestCase):
     def _frozen_app_dir(self, platform, exe_dir, home):
         env = {k: v for k, v in os.environ.items() if k != "HAMIOS6_HOME"}
         env["HOME"] = home
+        env["USERPROFILE"] = home                 # Windows: expanduser gebruikt USERPROFILE
         with mock.patch.dict(os.environ, env, clear=True), \
              mock.patch.object(sys, "frozen", True, create=True), \
              mock.patch.object(sys, "platform", platform), \

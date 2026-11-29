@@ -2,6 +2,7 @@
 # PyInstaller spec for HAMIOS 6 (beta) — version: modules/version.py
 # Build from a clean export (git archive), never from the working folder.
 
+import importlib.util
 import os
 
 from PyInstaller.utils.hooks import copy_metadata
@@ -22,8 +23,9 @@ a = Analysis(
         ('modules',                      'modules'),
         ('hud',                          'hud'),
         ('tools',                        'tools'),
-    # h3 (via timezonefinder) leest bij import zijn eigen pakketversie
-    ] + copy_metadata('h3') + copy_metadata('timezonefinder'),
+    # h3 (via timezonefinder < 9) leest bij import zijn eigen pakketversie;
+    # timezonefinder 9+ (Python 3.14) heeft h3 niet meer nodig
+    ] + (copy_metadata('h3') if importlib.util.find_spec('h3') else []) + copy_metadata('timezonefinder'),
     hiddenimports=[
         'PySide6.QtCore',
         'PySide6.QtGui',
@@ -36,9 +38,9 @@ a = Analysis(
         'websocket._core',
         'websocket._http',
         'timezonefinder',
-        'h3',
         'cffi',
         'zoneinfo',
+        'tzdata',                        # tijdzones op Windows (geen eigen database)
         'numpy',
     ],
     hookspath=[],

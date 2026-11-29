@@ -5,8 +5,8 @@ Zet HAMIOS6_HOME op een tijdelijke map vóórdat er ook maar één module wordt
 geladen: config, caches en kaarten komen dan daar terecht, nooit in de echte
 config-map. De wereldkaart wordt gekopieerd zodat de kaart-tests hem vinden.
 
-    py -3.11 run_tests.py            (alle tests)
-    py -3.11 run_tests.py -k bands   (alleen tests met 'bands' in de naam)
+    py -3.14 run_tests.py            (alle tests)
+    py -3.14 run_tests.py -k bands   (alleen tests met 'bands' in de naam)
 """
 
 import os

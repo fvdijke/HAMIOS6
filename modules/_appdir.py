@@ -8,7 +8,7 @@ overschreven (zie hud/v5_import.py voor het eenmalig overnemen).
   • Als Python-script: één niveau omhoog van modules/ naar de HAMIOS6-root
   • Als PyInstaller EXE:
     - Probeer map van de EXE (HAMIOS6.exe)
-    - Fallback naar %LOCALAPPDATA%\HAMIOS6 als geen write-rechten
+    - Fallback naar %LOCALAPPDATA%\\HAMIOS6 als geen write-rechten
   • Als gebouwde app op macOS/Linux: altijd de standaard gebruikersmap
     (~/Library/Application Support/HAMIOS6, ~/.local/share/HAMIOS6)
 
