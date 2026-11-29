@@ -83,3 +83,13 @@ Schermafbeeldingen staan in `docs/fase1-macos/`. Linux en Raspberry Pi zijn nog 
 | M11 | **Sneltoetshint "Ctrl K"** | ✅ Fase 2: zoekveld toont op macOS "⌘K", elders "Ctrl K". (Help-tekst noemt nog Ctrl K; Qt zet de toets op de Mac zelf om.) |
 | M12 | **Seriële poorten** | ✅ pyserial toont op macOS alleen `/dev/cu.*`. Fase 2: voorbeeld in Instellingen per systeem (COM3 / `/dev/cu.usbserial-…` / `/dev/ttyUSB0`). |
 | M13 | **Python-versie** | ✅ **3.14** voor alle platformen (29-11; eerst 3.11 besloten, herzien). Windows: omgeving `C:\Users\fvdij\venvs\hamios6-py314`, alle tests groen, EXE gebouwd en getest; `requirements-build.txt` gepind met `pip freeze`. Meegenomen: `tzdata` toegevoegd (zonder geen tijdzones op Windows), `h3` optioneel in de spec (timezonefinder 9), drie AppDir-tests faalden op Windows (zetten alleen `HOME`, Windows gebruikt `USERPROFILE`), ongeldige escape `\H` in `_appdir.py`. Mac: nog een 3.14-omgeving maken en de tests draaien. |
+
+## Multiplatform fase 3–4 (29-11-2026)
+
+| # | Punt | Status |
+|---|------|--------|
+| M14 | **HTTPS faalt in gebouwde mac-app** | ✅ Opgelost: certifi + runtime hook `packaging/rthook_ssl_certs.py` (geen wijziging in HAMIOS-code). CI controleert het bij elke build. |
+| M15 | **Raspberry Pi: welke OS-versie** | ⚠️ Alleen 64-bit Raspberry Pi OS 13 "Trixie" of nieuwer (PySide6 arm64 vraagt glibc 2.39+). Op de site vermelden. Nog testen op een echte Pi 4/5. |
+| M16 | **`pyi_splash`-traceback op macOS/Linux** | ⚠️ Onschuldig (de app start gewoon), maar `HAMIOS6.py` probeert `pyi_splash` te importeren en PyInstaller print dan een traceback. Netjes maken: alleen op Windows importeren. Geen prio. |
+| M17 | **Windows-testjob faalde één keer zonder melding** | 🔍 Daarna groen. Tests draaien nu met `-v` + faulthandler; bij herhaling is te zien welke test het is. |
+| M18 | **Gebouwde mac-app op een andere Mac testen** | ⏳ DMG uit CI downloaden, op een tweede Mac openen: Gatekeeper-melding en "Toch openen" controleren (tekst voor de site). |

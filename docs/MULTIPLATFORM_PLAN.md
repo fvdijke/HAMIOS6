@@ -209,6 +209,18 @@ packaging/
 **Klaar als:** je lokaal op de Mac een `.app`/`.dmg` kunt bouwen die op een *andere* Mac start,
 en een AppImage die in de Linux-VM start.
 
+**Resultaat fase 3 (29-11-2026):**
+- ✅ `packaging/macos/` (spec, `build_macos.sh`) en `packaging/linux/` (spec, `.desktop`,
+  `build_appimage.sh`). `HAMIOS6.spec` (Windows) is niet aangeraakt.
+- ✅ Lokaal op deze Mac (Intel) gebouwd: `HAMIOS6.app` + `HAMIOS6-macOS-intel.dmg`, ad-hoc
+  ondertekend, versie 6.0.7 in Info.plist. Start, gebruikt `~/Library/Application Support/HAMIOS6`.
+- ❗ Gevonden en opgelost: in de gebouwde app mislukte elke HTTPS-download
+  (`CERTIFICATE_VERIFY_FAILED`): Python op macOS heeft geen eigen root-certificaten. Oplossing
+  zonder HAMIOS-code te wijzigen: runtime hook `packaging/rthook_ssl_certs.py` + `certifi`.
+- ⚠️ Nog niet getest op een *andere* Mac (Gatekeeper-melding bij downloaden) en niet in een
+  Linux-VM; de AppImage start wel in CI (fase 4).
+- Kleinigheid: `pyi_splash` print bij de mac-start een (onschuldige) traceback in stderr.
+
 ### Fase 4: CI. Eén commit, alle platformen (1–2 dagen)
 Nieuw: `.github/workflows/ci.yml` en `.github/workflows/release.yml` in `fvdijke/HAMIOS6`.
 - **Bij elke push naar `main`:** tests op `windows-latest`, `macos-latest` en `ubuntu-22.04`.
@@ -227,7 +239,7 @@ Nieuw: `.github/workflows/ci.yml` en `.github/workflows/release.yml` in `fvdijke
 1. versie ophogen in modules/version.py + version.json
 2. git commit && git tag v6.0.8-beta && git push --tags
 3. CI bouwt macOS arm64 + Intel, Linux x86_64 + arm64 → (concept)release in fvdijke/HAMIOS
-4. op de Windows-pc: EXE bouwen zoals nu, dan tools/release_windows.ps1 uploadt HAMIOS6.exe
+4. op de Windows-pc: EXE bouwen zoals nu, dan packaging\windows\release_windows.ps1 uploadt HAMIOS6.exe
    naar dezelfde release en zet hem op "gepubliceerd"
 5. version.json op hamios.space bijwerken
 ```
@@ -236,6 +248,29 @@ zonder Windows-versie, en de update-melding komt pas als alles er is.
 
 **Klaar als:** een testtag (bv. `v6.0.8-rc1`, als pre-release) volledig automatisch drie
 werkende downloads oplevert.
+
+**Resultaat fase 4 (29-11-2026):**
+- ✅ `ci.yml`: tests op Windows, macOS arm64 + Intel, Linux x86_64 + arm64 bij elke push naar
+  `main`/`multiplatform` en bij pull requests. Alle vijf groen.
+- ✅ `release.yml`: bij tag `v6.*` versiecheck, vier builds met starttest (25 s, geen
+  certificaatfouten), concept-release in `fvdijke/HAMIOS`, publiceren zodra alle vijf de
+  bestanden er zijn. Tags met `test` in de naam bouwen alleen (testtags daarna verwijderen).
+- ✅ `packaging/windows/release_windows.ps1`: lokale `HAMIOS6.exe` aan dezelfde release toevoegen
+  (maakt het concept als CI nog niet klaar is; wie als laatste klaar is, publiceert).
+- ✅ Wereldkaarten staan nu in git (nodig voor CI).
+- ✅ Testbuild `v6.0.7-test1`: macOS Intel (92 MB), macOS arm64 (87 MB), Linux x86_64 (127 MB)
+  gebouwd en gestart.
+- ❗ Linux arm64: PySide6 6.12 voor arm64 vraagt glibc 2.39+, dus de build draait op
+  **Ubuntu 24.04-arm** en de AppImage werkt alleen op **Raspberry Pi OS 13 "Trixie" 64-bit** (of
+  nieuwer, en andere distributies met glibc ≥ 2.39). Pi OS 12 "Bookworm" (glibc 2.36) wordt niet
+  ondersteund. Linux x86_64 vraagt glibc ≥ 2.35 (Ubuntu 22.04+, Debian 12+, Fedora 36+).
+- ⚠️ Eén keer faalde de Windows-testjob zonder melding (mogelijk een crash na een HTTP 429 van een
+  externe dienst); daarna groen. Tests draaien nu met `-v` en faulthandler om het te vinden.
+- ⏳ Nog door Frank: repo publiek maken (decision 4; anders kosten de mac-builds veel minuten),
+  secret `HAMIOS_RELEASE_TOKEN` (fine-grained token, Contents read/write op `fvdijke/HAMIOS`).
+
+`gh` heeft voor het pushen van workflow-bestanden het recht `workflow` nodig:
+`gh auth refresh -h github.com -s workflow` (eenmalig).
 
 ### Fase 5: Website en downloadtellers (½–1 dag, repo `Hamios-Website`)
 - Downloadsectie HAMIOS6: drie knoppen (Windows / macOS / Linux), eventueel automatische
