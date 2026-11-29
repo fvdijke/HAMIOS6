@@ -300,6 +300,17 @@ werkende downloads oplevert.
   Windows-teller nog klopt.
 - ⏳ Door Frank: branch mergen en uploaden met `upload_to_strato.py`.
 
+**Live (29-11-2026):**
+- ✅ `HAMIOS6` publiek; `multiplatform` in `main` gemerged.
+- ✅ Release `v6.0.7-beta` in `fvdijke/HAMIOS` heeft nu alle vijf de downloads (EXE, 2 DMG's,
+  2 AppImages; de mac/Linux-builds uit CI vanaf `main`), met een extra stuk in de release notes.
+- ✅ Website-branch gemerged en geüpload (`index.html`, `style.css`, `counter_beta.php`). Live
+  gecontroleerd: vijf knoppen met elk een eigen teller, totaal 32, links werken; `counter_beta.php`
+  geeft alle tellingen, Windows-klikken (10) zijn behouden.
+- ✅ macOS-build: `hdiutil` probeert het tot 5 keer (faalde één keer op een CI-runner).
+- ⏳ Nog: `HAMIOS_RELEASE_TOKEN` als je CI zelf releases wilt laten maken (deze keer via `gh`
+  vanaf de Mac); bij de volgende versie alleen `HAMIOS6_TAG` op de site aanpassen.
+
 Volgorde (besluit 7): fase 5 zou als allerlaatste; op 29-11-2026 toch vóór fase 6 gedaan (fase 6 heeft geen prio).
 
 ### Fase 6 (geen prio): Afwerking
