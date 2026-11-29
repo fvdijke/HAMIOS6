@@ -284,7 +284,23 @@ werkende downloads oplevert.
 
 **Klaar als:** de site toont 3 tellers + totaal en elke knop wijst naar de nieuwste asset.
 
-Volgorde (besluit 7): fase 5 wordt als **allerlaatste** gedaan, dus na fase 6.
+**Resultaat fase 5 (29-11-2026):** branch `hamios6-multiplatform` in `fvdijke/Hamios-Website`
+(commit `6c53523`, gepusht, **nog niet gemerged en niet live**).
+- ✅ Pop-up HAMIOS 6: per systeem een blok (Windows; macOS Apple Silicon / Intel; Linux PC /
+  Raspberry Pi), **elke download een eigen teller** (5) plus het **totaal**.
+- ✅ Teller per bestand = GitHub `download_count` over alle v6-releases + klikken op de site via
+  `counter_beta.php?p=win|mac-arm64|mac-intel|linux-x86_64|linux-arm64`. Windows houdt het bestaande
+  `counter_beta.txt` (historie blijft). GET zonder `p` geeft alle tellingen + totaal.
+- ✅ Een knop verschijnt pas als het bestand in de release staat, dus de site is nu al veilig te
+  uploaden (tot de eerste multiplatform-release alleen Windows zichtbaar).
+- ✅ Per release nog maar één regel aanpassen: `HAMIOS6_TAG` in `index.html`.
+- ✅ "Jouw systeem"-markering, installatie-uitleg macOS/Linux/RPi in EN en NL. Getest in de browser
+  (huidige stand + gesimuleerde release met vijf bestanden, EN en NL).
+- ⚠️ `counter_beta.php` niet uitgevoerd (geen PHP op de Mac): na het uploaden controleren dat de
+  Windows-teller nog klopt.
+- ⏳ Door Frank: branch mergen en uploaden met `upload_to_strato.py`.
+
+Volgorde (besluit 7): fase 5 zou als allerlaatste; op 29-11-2026 toch vóór fase 6 gedaan (fase 6 heeft geen prio).
 
 ### Fase 6 (geen prio): Afwerking
 - Antenna Designer (`fvdijke/ham-antenna-designer`) porten en meebouwen voor mac/Linux/RPi.
