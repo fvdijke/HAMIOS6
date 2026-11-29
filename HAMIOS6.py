@@ -4,7 +4,7 @@ HAMIOS 6 (bèta) — startpunt.
 Draait naast HAMIOS 5: eigen map, eigen config, eigen EXE. De rekenmodules
 komen uit v5 (modules/), de nieuwe Focus HUD-interface staat in hud/.
 
-    py -3.10 HAMIOS6.py
+    py -3.11 HAMIOS6.py
 """
 
 from __future__ import annotations

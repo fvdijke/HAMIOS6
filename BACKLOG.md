@@ -29,3 +29,24 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 13 | **Betere, uitgebreidere en geïllustreerde Help** | ✅ Gedaan (24-11). 8 afbeeldingen per taal (venster, Kaart, Lagen, Banden, Console, Sats, Luisteren, Ruimte) met genummerde markeringen en genummerde uitleg eronder; tekst in `hud/help6.FIGURES`, afbeeldingen in `hud/help_img/<taal>/` via `make_help_images.py` (live gegevens, ~1 min per taal; opnieuw draaien als het uiterlijk verandert). Test bewaakt dat elke markering een onderdeel heeft. Meegenomen: 'Afstemmen'-knoppen in de briefing en de NL CAT-tekst pasten niet. |
 | 4 | **Console → Selected doet niets** | Niet meer te reproduceren (24-11): echte hit-test op alle rijen (ook na wisselen vanaf Kaart/Sats/Banden) en klik via het venster werken. Waarschijnlijk opgelost door de maskerfix (#3). Graag bevestigen in de nieuwe bèta; elke klik staat in `config/hamios6.log`. |
 | 9 | **Wereldkaart nog scherper** | ✅ Gedaan (24-11): detailniveaus zoals online kaarten (`hud/map_detail.py`). Niveau 1 = 8192 px, niveau 2 = 16384 px, tegels van 512 px; pas bij ver inzoomen, alleen de zichtbare tegels, async geladen (cache 72 tegels). De eerste keer per stijl: origineel downloaden (NASA Blue Marble 24000 px 20 MB, nachtlichten 8 MB, SRTM-reliëf 6 MB) en tegels maken in de achtergrond (~15 s; melding onder de bel), in config/maps/detail (5–16 MB per stijl). Nacht, grijze lijn, propagatie, D-RAP en aurora worden over de tegels getekend. Uit te zetten: Instellingen → Kaart → Scherpere kaart bij inzoomen. |
+
+## Multiplatform fase 1: macOS-test (29-11-2026)
+
+Getest op de MacBook (Intel i7, macOS 15.7, 2880×1800 Retina), vanuit de broncode met Python 3.11.17, PySide6 6.12.0 en numpy 2.4.6.
+Schermafbeeldingen staan in `docs/fase1-macos/`. Linux en Raspberry Pi zijn nog niet getest (geen VM/Pi beschikbaar), dat volgt in CI (fase 4) of in een VM.
+
+| # | Punt | Status |
+|---|------|--------|
+| M1 | **Testsuite** | ✅ Alle 294 tests slagen op macOS (158 s). |
+| M2 | **Starten, kaart en alle zes de views** | ✅ Start zonder fouten, venster na 8,5 s. Kaart, Banden, Console, Sats, Luisteren, Ruimte en Instellingen werken en zijn scherp op Retina. |
+| M3 | **Geen geluid** | ✅ Fase 2: op macOS/Linux dezelfde WAV-toon via `afplay` (mac) of `paplay`/`pw-play`/`aplay` (Linux), op de achtergrond, max. 4 tegelijk. Windows ongewijzigd. Getest op de Mac: tonen hoorbaar. |
+| M4 | **Instellingen in de .app** | ✅ Fase 2: gebouwde app op macOS → `~/Library/Application Support/HAMIOS6`, Linux → `~/.local/share/HAMIOS6` (of `$XDG_DATA_HOME`). Windows en draaien vanuit de broncode ongewijzigd. |
+| M5 | **Antenna Designer** | ✅ Fase 2: menu-item alleen als `tools/HAM_Antenna_Designer` voor dit systeem bestaat; Windows ongewijzigd. Porten: fase 6. |
+| M6 | **Font "Segoe UI" ontbreekt** | ⚠️ Geaccepteerd (~0,5 s extra opstarttijd op mac/Linux). Font-substitutie geprobeerd: helpt niet, Qt zoekt toch. Echte oplossing: Inter/JetBrains Mono meeleveren (staat al als voorkeur in `hud/style.py`) én de vaste `QFont("Segoe UI")` in de v5-modules vervangen. Later, geen prio. |
+| M7 | **Banden → "Banden nu": rijen vallen over elkaar** | ⚠️ Bij 1440×900 (scherm van deze Mac) zijn de rijen samengeperst; statuslabels overlappen. Eerst controleren op Windows bij dezelfde venstergrootte: waarschijnlijk geen mac-probleem maar een klein scherm. |
+| M8 | **Console: invoer "Typ MHz/kHz" valt over de LSB-knop** | ⚠️ Zelfde vraag: venstergrootte of fontbreedte? Vergelijken met Windows bij 1440×900. |
+| M9 | **Luisteren → EiBi-filterregel te krap** | ⚠️ Placeholder "Station, frequentie of taal" loopt onder het label "Band". |
+| M10 | **Ruimte → Grafieken: tabs afgekapt** | ⚠️ "…ongeschieden" / "…ndgeschieden" passen niet. |
+| M11 | **Sneltoetshint "Ctrl K"** | ✅ Fase 2: zoekveld toont op macOS "⌘K", elders "Ctrl K". (Help-tekst noemt nog Ctrl K; Qt zet de toets op de Mac zelf om.) |
+| M12 | **Seriële poorten** | ✅ pyserial toont op macOS alleen `/dev/cu.*`. Fase 2: voorbeeld in Instellingen per systeem (COM3 / `/dev/cu.usbserial-…` / `/dev/ttyUSB0`). |
+| M13 | **Python-versie** | ✅ Besloten (29-11): **3.11** voor alle platformen. `py -3.10` → `py -3.11` in README en scripts (fase 2). Nog te doen: Python 3.11 op de Windows-pc, EXE daarmee bouwen en testen, `pip freeze` voor `requirements-build.txt`. |

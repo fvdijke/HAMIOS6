@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .osinfo import serial_example
+
 
 @dataclass
 class Field:
@@ -205,7 +207,7 @@ def build() -> list[Tab]:
                 F("cat_enabled", "check", "cat.enable_cb", tip="tip.cat.en"),
             ], extra="cat_actions"),
             Section("sec.connection", [
-                F("cat_port", "port", "cat.port_lbl", placeholder="COM3  /  127.0.0.1:4532"),
+                F("cat_port", "port", "cat.port_lbl", placeholder=f"{serial_example(3)}  /  127.0.0.1:4532"),
                 F("cat_baud", "choice", "cat.baud_lbl", options=_same(BAUDS)),
                 F("cat_databits", "choice", "cat.bits_lbl", options=_same([7, 8])),
                 F("cat_parity", "choice", "cat.parity_lbl",
@@ -226,7 +228,7 @@ def build() -> list[Tab]:
                 F("rotor_type", "choice", "rotor.type_lbl",
                   options=[("", "rotor.none"), ("gs232", "Yaesu GS-232 (COM)"),
                            ("rotctld", "Hamlib rotctld (TCP)")]),
-                F("rotor_addr", "text", "rotor.addr_lbl", placeholder="COM5  /  127.0.0.1:4533",
+                F("rotor_addr", "text", "rotor.addr_lbl", placeholder=f"{serial_example(5)}  /  127.0.0.1:4533",
                   tip="tip.rotor_addr"),
                 F("rotor_baud", "choice", "rotor.baud_lbl", options=_same([1200, 4800, 9600, 19200, 38400])),
             ]),

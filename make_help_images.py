@@ -2,8 +2,8 @@
 Maak de afbeeldingen voor de Help (hud/help_img/<taal>/<naam>.jpg): echte schermen
 met live gegevens en genummerde markeringen op de onderdelen uit hud/help6.FIGURES.
 
-    py -3.10 make_help_images.py            # Engels en Nederlands
-    py -3.10 make_help_images.py nl         # één taal
+    py -3.11 make_help_images.py            # Engels en Nederlands
+    py -3.11 make_help_images.py nl         # één taal
 
 Draai dit opnieuw als het uiterlijk verandert (bij een release). Het gebruikt een
 tijdelijke map als HAMIOS6_HOME: de echte instellingen blijven buiten schot.

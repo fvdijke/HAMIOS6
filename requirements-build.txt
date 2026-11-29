@@ -1,5 +1,5 @@
 # HAMIOS 6: pakketten om te draaien, testen en bouwen (alle platformen).
-# Python: 3.11 (zelfde als de Windows-build; nog te bevestigen met `py --version`).
+# Python: 3.11 voor alle platformen (besluit 29-11-2026; ook de Windows-build gaat van 3.10 naar 3.11).
 #
 # TODO fase 0: de versies hieronder vastpinnen (==) met de uitvoer van `pip freeze`
 # op de Windows-pc, zodat macOS/Linux/RPi met precies dezelfde versies bouwen.

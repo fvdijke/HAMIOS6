@@ -3,7 +3,7 @@ Maak splash_boot.png (het uitpak-plaatje van de bootloader) van het echte
 HAMIOS-opstartscherm, zodat beide bij de wissel exact samenvallen en het plaatje
 altijd de juiste versie toont. Wordt door HAMIOS6.spec bij elke build aangeroepen.
 
-    py -3.10 make_boot_splash.py [uitvoer.png]
+    py -3.11 make_boot_splash.py [uitvoer.png]
 """
 
 from __future__ import annotations

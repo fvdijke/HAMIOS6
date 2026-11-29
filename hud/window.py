@@ -340,7 +340,8 @@ class HudWindow(QMainWindow):
         m.setFont(S.ui_font(13))
         m.addAction(t("menu.settings"), self.open_settings)
         m.addAction(t("menu.help"), self.open_help)
-        m.addAction(t("menu.antenna"), self.open_antenna_designer)
+        if self._antenna_exe() is not None:          # macOS/Linux: pas als die geport is
+            m.addAction(t("menu.antenna"), self.open_antenna_designer)
         m.addSeparator()
         m.addAction(t("menu.fullscreen"),
                     lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen())
@@ -379,17 +380,24 @@ class HudWindow(QMainWindow):
     def open_help(self, topic: str | None = None):
         self._open_sheet(self.help, topic)
 
+    @staticmethod
+    def _antenna_exe():
+        """Pad naar de Antenna Designer voor dit systeem (None: nog niet voor macOS/Linux)."""
+        import sys
+        from modules._appdir import APP_DIR
+        from .osinfo import antenna_designer_path
+        return antenna_designer_path(getattr(sys, "_MEIPASS", APP_DIR))
+
     def open_antenna_designer(self):
         """De HAM Antenna Designer (eigen programma, eigen venster), zoals in v5."""
         import os
         import subprocess
-        import sys
-        from modules._appdir import APP_DIR
         from modules.i18n import get_language
         if self._antenna_proc is not None and self._antenna_proc.poll() is None:
             return
-        base = getattr(sys, "_MEIPASS", APP_DIR)
-        exe = os.path.join(base, "tools", "HAM_Antenna_Designer.exe")
+        exe = self._antenna_exe()
+        if exe is None:
+            return
         try:
             self._antenna_proc = subprocess.Popen([exe, "--lang", get_language()],
                                                   cwd=os.path.dirname(exe))

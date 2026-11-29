@@ -743,7 +743,7 @@ CAT- en rotorinstellingen, watchlist en blikseminstellingen.</p>
 <h3>Technische vereisten</h3>
 <ul>
 <li><b>Windows 10/11</b> (64-bit) — de EXE bevat alles wat nodig is</li>
-<li>Vanuit de broncode: <b>Python 3.10+</b> met <b>PySide6</b> (vereist), en optioneel
+<li>Vanuit de broncode: <b>Python 3.11+</b> met <b>PySide6</b> (vereist), en optioneel
   <b>pyserial</b> (CAT, GS-232-rotor), <b>websocket-client</b> (bliksem),
   <b>timezonefinder</b> (lokale tijdzone van de QTH) en <b>numpy</b> (snellere azimutale kaart)</li>
 </ul>
@@ -1441,7 +1441,7 @@ rotator settings, watchlist and lightning settings.</p>
 <h3>Technical requirements</h3>
 <ul>
 <li><b>Windows 10/11</b> (64-bit) — the EXE contains everything needed</li>
-<li>From source: <b>Python 3.10+</b> with <b>PySide6</b> (required), and optionally <b>pyserial</b>
+<li>From source: <b>Python 3.11+</b> with <b>PySide6</b> (required), and optionally <b>pyserial</b>
   (CAT, GS-232 rotator), <b>websocket-client</b> (lightning), <b>timezonefinder</b> (local time zone of
   the QTH) and <b>numpy</b> (faster azimuthal map)</li>
 </ul>

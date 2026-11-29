@@ -17,7 +17,7 @@ Status: alleen plan. Er is nog niets aan de code veranderd.
 | 5 | Linux-formaat | **AppImage** (zie uitleg hieronder) | Eén bestand per architectuur: x86_64 en aarch64 |
 | 6 | Antenna Designer | **Ook porten, geen prio** | Fase 6; tot die tijd knop verborgen op mac/Linux |
 | 7 | Website | **Claude past aan, als allerlaatste** | Fase 5 wordt de laatste fase |
-| 8 | Python | **Waarschijnlijk 3.11** | In fase 0 controleren op de Windows-pc: `py --version` en `pip freeze`. CI pint dezelfde versie |
+| 8 | Python | **3.11 voor alle platformen** (besloten na fase 1; de Windows-build gebruikte 3.10, dat is EOL) | CI gebruikt 3.11. Op de Windows-pc Python 3.11 installeren en de EXE daarmee bouwen; `pip freeze` van díe omgeving pint `requirements-build.txt`. Teksten `py -3.10` in README en scripts gaan mee in fase 2 |
 
 **Wat is een AppImage?** Eén bestand (`HAMIOS6-linux-x86_64.AppImage`) dat het hele programma
 bevat, net als de `.exe` op Windows. Downloaden, `chmod +x` (of in de bestandsbeheerder
@@ -153,6 +153,15 @@ Elke fase is los uit te voeren en af te ronden. Windows blijft in elke fase werk
 
 **Klaar als:** er een lijst met bevindingen in `BACKLOG.md` staat. Dat is de invoer voor fase 2.
 
+**Resultaat fase 1, macOS (29-11-2026):** zie `BACKLOG.md` (M1–M13) en `docs/fase1-macos/`.
+- ✅ HAMIOS draait op macOS (Intel), alle 294 tests slagen, alle views werken, scherp op Retina.
+- ❌ Bevestigd voor fase 2: geen geluid, app-map, Antenna Designer.
+- ⚠️ Kleine lay-outpunten bij 1440×900 (Banden-tabel, Console-invoer, EiBi-filters, Grafieken-tabs).
+  Eerst op Windows bij dezelfde venstergrootte vergelijken: waarschijnlijk geen mac-probleem.
+- ✅ Python: **3.11** voor alle platformen (besluit 29-11-2026), getest op macOS.
+- ⏳ Linux x86_64 en Raspberry Pi: nog te doen (VM of Pi). De tests op Linux draaien in elk
+  geval automatisch zodra CI (fase 4) staat.
+
 ### Fase 2: Minimale platform-aanpassingen (1–2 dagen)
 Alleen wat echt nodig is. Elke wijziging is afgeschermd zodat Windows-gedrag gelijk blijft:
 1. `modules/_appdir.py`: bevroren op macOS `~/Library/Application Support/HAMIOS6`, op Linux
@@ -167,6 +176,16 @@ Alleen wat echt nodig is. Elke wijziging is afgeschermd zodat Windows-gedrag gel
 
 **Klaar als:** `run_tests.py` op alle drie de platformen groen is en de app op mac + Linux
 vanuit de broncode goed draait.
+
+**Resultaat fase 2 (29-11-2026):** zie `BACKLOG.md` (M3–M6, M11–M13).
+- ✅ App-map per systeem (`modules/_appdir.py`), geluid op mac/Linux (`modules/sound.py`,
+  `modules/settings_dialog.py`), Antenna Designer-menu alleen als die er is, ⌘K-hint,
+  poortvoorbeeld per systeem. Nieuwe helper `hud/osinfo.py`, tests in `tests/test_multiplatform.py`.
+- ✅ Elke wijziging is afgeschermd: op Windows blijft het gedrag gelijk (ook getest).
+- ⚠️ Niet gedaan: font-zoektijd (M6, geaccepteerd) en de lay-outpunten M7–M10. Die eerst
+  op Windows bij 1440×900 vergelijken.
+- ⏳ Linux nog niet getest (volgt in CI, fase 4). Windows: graag één keer de suite draaien
+  (`py -3.11 run_tests.py`) en de app starten.
 
 ### Fase 3: Packaging per platform, náást de Windows-spec (1–2 dagen)
 Nieuwe bestanden; `HAMIOS6.spec` blijft onaangeroerd:

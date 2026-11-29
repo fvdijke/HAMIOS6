@@ -1,0 +1,108 @@
+"""Multiplatform (fase 2): macOS/Linux-gedrag, en Windows blijft precies zoals het was."""
+
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from PySide6.QtWidgets import QApplication
+
+from hud import osinfo
+from modules import _appdir, sound
+
+_app = QApplication.instance() or QApplication([])
+
+
+class AppDirTests(unittest.TestCase):
+
+    def test_user_data_dir_macos(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+            p = _appdir._user_data_dir("darwin", {})
+            self.assertEqual(p, os.path.join(home, "Library", "Application Support", "HAMIOS6"))
+            self.assertTrue(os.path.isdir(p))
+
+    def test_user_data_dir_linux_default_and_xdg(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+            self.assertEqual(_appdir._user_data_dir("linux", {}),
+                             os.path.join(home, ".local", "share", "HAMIOS6"))
+            xdg = os.path.join(home, "xdg")
+            self.assertEqual(_appdir._user_data_dir("linux", {"XDG_DATA_HOME": xdg}),
+                             os.path.join(xdg, "HAMIOS6"))
+
+    def _frozen_app_dir(self, platform, exe_dir, home):
+        env = {k: v for k, v in os.environ.items() if k != "HAMIOS6_HOME"}
+        env["HOME"] = home
+        with mock.patch.dict(os.environ, env, clear=True), \
+             mock.patch.object(sys, "frozen", True, create=True), \
+             mock.patch.object(sys, "platform", platform), \
+             mock.patch.object(sys, "executable", os.path.join(exe_dir, "HAMIOS6")):
+            return _appdir._get_app_dir()
+
+    def test_frozen_mac_never_next_to_app(self):
+        with tempfile.TemporaryDirectory() as exe_dir, tempfile.TemporaryDirectory() as home:
+            got = self._frozen_app_dir("darwin", exe_dir, home)
+            self.assertEqual(got, os.path.join(home, "Library", "Application Support", "HAMIOS6"))
+
+    def test_frozen_windows_unchanged_next_to_exe(self):
+        with tempfile.TemporaryDirectory() as exe_dir, tempfile.TemporaryDirectory() as home:
+            self.assertEqual(self._frozen_app_dir("win32", exe_dir, home), exe_dir)
+
+
+class SoundTests(unittest.TestCase):
+
+    def test_non_windows_uses_system_player(self):
+        with mock.patch.object(sys, "platform", "darwin"), \
+             mock.patch.object(sound, "_play_external") as ext:
+            sound.play_sat_enter()
+            sound.play_sat_ping()
+        self.assertEqual(ext.call_count, 2)
+        self.assertEqual(len(ext.call_args_list[1].args), 2)       # ping = twee tonen
+
+    def test_windows_does_not_use_system_player(self):
+        with mock.patch.object(sys, "platform", "win32"), \
+             mock.patch.object(sound, "_play_external") as ext:
+            sound.play_beep(1000, 50)
+        ext.assert_not_called()
+
+    def test_find_player(self):
+        with mock.patch("shutil.which", side_effect=lambda c: "/usr/bin/" + c if c == "aplay" else None):
+            self.assertEqual(sound._find_player("linux"), ["aplay", "-q"])
+        with mock.patch("shutil.which", return_value=None):
+            self.assertIsNone(sound._find_player("darwin"))
+
+    def test_wav_file_reused(self):
+        wav = sound._tone_wav(700, 30)
+        a, b = sound._wav_file(wav), sound._wav_file(wav)
+        self.assertEqual(a, b)
+        with open(a, "rb") as f:
+            self.assertEqual(f.read(), wav)
+
+
+class OsInfoTests(unittest.TestCase):
+
+    def test_shortcut_hint(self):
+        self.assertEqual(osinfo.shortcut_hint("K", "win32"), "Ctrl K")
+        self.assertEqual(osinfo.shortcut_hint("K", "linux"), "Ctrl K")
+        self.assertEqual(osinfo.shortcut_hint("K", "darwin"), "⌘K")
+
+    def test_serial_example(self):
+        self.assertEqual(osinfo.serial_example(3, "win32"), "COM3")
+        self.assertEqual(osinfo.serial_example(5, "win32"), "COM5")
+        self.assertEqual(osinfo.serial_example(3, "linux"), "/dev/ttyUSB0")
+        self.assertTrue(osinfo.serial_example(3, "darwin").startswith("/dev/cu."))
+
+    def test_antenna_designer(self):
+        with tempfile.TemporaryDirectory() as base:
+            self.assertTrue(osinfo.antenna_designer_path(base, "win32").endswith(".exe"))
+            self.assertIsNone(osinfo.antenna_designer_path(base, "darwin"))
+            os.makedirs(os.path.join(base, "tools"))
+            exe = os.path.join(base, "tools", "HAM_Antenna_Designer")
+            open(exe, "w").close()
+            self.assertEqual(osinfo.antenna_designer_path(base, "linux"), exe)
+
+
+if __name__ == "__main__":
+    unittest.main()

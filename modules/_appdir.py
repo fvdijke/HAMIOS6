@@ -9,6 +9,8 @@ overschreven (zie hud/v5_import.py voor het eenmalig overnemen).
   • Als PyInstaller EXE:
     - Probeer map van de EXE (HAMIOS6.exe)
     - Fallback naar %LOCALAPPDATA%\HAMIOS6 als geen write-rechten
+  • Als gebouwde app op macOS/Linux: altijd de standaard gebruikersmap
+    (~/Library/Application Support/HAMIOS6, ~/.local/share/HAMIOS6)
 
 Gebruik in alle hamios5-modules:
     from ._appdir import APP_DIR
@@ -18,6 +20,24 @@ Gebruik in alle hamios5-modules:
 import os
 import sys
 
+def _user_data_dir(platform: str | None = None, environ=None) -> str:
+    """Standaardmap voor gebruikersdata buiten Windows.
+
+    macOS: ~/Library/Application Support/HAMIOS6
+    Linux: $XDG_DATA_HOME/HAMIOS6 (standaard ~/.local/share/HAMIOS6)
+    """
+    platform = platform or sys.platform
+    environ = os.environ if environ is None else environ
+    home = os.path.expanduser('~')
+    if platform == "darwin":
+        base = os.path.join(home, 'Library', 'Application Support')
+    else:
+        base = environ.get('XDG_DATA_HOME', '').strip() or os.path.join(home, '.local', 'share')
+    path = os.path.join(base, 'HAMIOS6')
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def _get_app_dir() -> str:
     """Bepaal app directory met fallback voor restrictieve permissions."""
     # HAMIOS 6: omleiden (tests, schermafbeeldingen) — raakt dan nooit de echte config
@@ -25,6 +45,10 @@ def _get_app_dir() -> str:
     if home:
         os.makedirs(home, exist_ok=True)
         return home
+    if getattr(sys, 'frozen', False) and sys.platform != "win32":
+        # macOS/Linux: nooit naast het programma (in de .app breekt dat de handtekening
+        # en is alles weg na een update; een AppImage is alleen-lezen)
+        return _user_data_dir()
     if getattr(sys, 'frozen', False):
         # PyInstaller exe: probeer eerst exe-directory
         exe_dir = os.path.dirname(sys.executable)

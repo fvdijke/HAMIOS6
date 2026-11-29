@@ -1747,6 +1747,11 @@ class SettingsDialog(QDialog):
         """Play preview sound when pitch/duration spinboxes change."""
         try:
             import winsound
+        except ImportError:                      # macOS/Linux: via de systeemafspeler
+            from modules.sound import play_beep
+            play_beep(pitch, duration)
+            return
+        try:
             winsound.Beep(pitch, duration)
         except Exception:
             pass

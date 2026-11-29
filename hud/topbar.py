@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QLabel, QPushButton
 
 from . import style as S
 from .glass import GlassPanel, IconButton, IconMark, icon, label
+from .osinfo import shortcut_hint
 from .strings import t
 
 
@@ -66,7 +67,7 @@ class TopBar(GlassPanel):
         lay.addWidget(self.summary, 1)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText(t("top.search") + "   Ctrl K")
+        self.search.setPlaceholderText(t("top.search") + "   " + shortcut_hint("K"))
         self.search.setFixedSize(250, 36)
         self.search.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # alleen via klik of Ctrl K
         self.search.setFont(S.ui_font(13))
