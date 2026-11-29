@@ -30,6 +30,39 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 4 | **Console → Selected doet niets** | Niet meer te reproduceren (24-11): echte hit-test op alle rijen (ook na wisselen vanaf Kaart/Sats/Banden) en klik via het venster werken. Waarschijnlijk opgelost door de maskerfix (#3). Graag bevestigen in de nieuwe bèta; elke klik staat in `config/hamios6.log`. |
 | 9 | **Wereldkaart nog scherper** | ✅ Gedaan (24-11): detailniveaus zoals online kaarten (`hud/map_detail.py`). Niveau 1 = 8192 px, niveau 2 = 16384 px, tegels van 512 px; pas bij ver inzoomen, alleen de zichtbare tegels, async geladen (cache 72 tegels). De eerste keer per stijl: origineel downloaden (NASA Blue Marble 24000 px 20 MB, nachtlichten 8 MB, SRTM-reliëf 6 MB) en tegels maken in de achtergrond (~15 s; melding onder de bel), in config/maps/detail (5–16 MB per stijl). Nacht, grijze lijn, propagatie, D-RAP en aurora worden over de tegels getekend. Uit te zetten: Instellingen → Kaart → Scherpere kaart bij inzoomen. |
 
+## Gedaan in v6.0.3 t/m v6.0.7 (24 t/m 27-11-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 14 | **Feedbackformulier** (6.0.3) | ✅ Instellingen → Over: ervaring, tip of probleem sturen, naam en e-mail optioneel. HAMIOS-versie, Windows-versie, taal en huidig scherm gaan mee (zichtbaar in het formulier), verder niets. Naar `hamios.space/feedback.php`, opgeslagen buiten het web; de tekst blijft staan als versturen mislukt. |
+| 15 | **Afsluiten hing tot ~20 s** (6.0.3) | ✅ `closeEvent` sloeg de instellingen pas op ná het wachten op CAT, NOAA-, ionosonde-, WSPR-threads en de bliksem-websocket. Nu eerst opslaan en venster weg; CAT krijgt max. 1 s, downloads alleen een stopsignaal. |
+| 16 | **Satelliet-baanuren lieten HAMIOS bevriezen** (6.0.3) | ✅ Satellieten beheren startte per satelliet een eigen thread (~100 tegelijk). Nu max. één rekenthread per soort. Spinboxen in sheets: pijltjes rechts en min. 76 px breed (het getal was onzichtbaar); −/+-knoppen in het Sats-lagenpaneel. |
+| 17 | **Weerlagen** (6.0.4) | ✅ Bewolking (NOAA GMGSI, infrarood, wereldwijd tot ~72°) en neerslag (RainViewer-radar), per scherm in Lagen, elke 10 min ververst zolang aan. |
+| 18 | **Databronnen** (6.0.5) | ✅ Instellingen → Bronnen: elke bron met instelbare verversingstijd, laatste resultaat en "Nu verversen". TLE's (dagelijks) en EiBi (wekelijks) verversen nu automatisch. |
+| 19 | **Overal glas** (6.0.5) | ✅ Alle panelen, sheets en pop-ups in de glasstijl; v5-grafieken en -panelen tekenen geen dichte grijze achtergrond meer. |
+| 20 | **Afstemknoppen zonder radio** (6.0.5) | ✅ Grijs en niet klikbaar zolang geen radio via CAT antwoordt (briefing, banden, console, luisteren, Doppler); de tooltip zegt waarom. |
+| 21 | **Tooltips onleesbaar** (6.0.5) | ✅ Waren zwart op zwart; nu overal een leesbare HUD-tooltip. |
+| 22 | **Gedetailleerde kustlijnen en eilanden** (6.0.6) | ✅ Vectoren (Natural Earth 1:10M, eenmalig ~3,6 MB), scherp bij elke zoom, kleine eilanden als stip. Nieuwe kaartstijl "Alleen kustlijnen". |
+| 23 | **DX-lijnen instelbaar** (6.0.6) | ✅ Instellingen → Kaart: alle / alleen recent / geen, dikte in schermpixels, doorzichtigheid, bewegende streepjes (standaard uit). |
+| 24 | **Pannen en zoomen vlotter** (6.0.6) | ✅ Tijdens bewegen een momentopname verschuiven, 0,2 s later scherp: 106 → 22 ms per beeld bij pannen, 159 → 21 ms bij zoomen. |
+| 25 | **Sneller opstarten, minder werk op de achtergrond** (6.0.7) | ✅ Opstarten tot venster 7,6 → 4,7 s (mediaan van 5). O.a. kustlijnen in de achtergrond voorbereid, EiBi-lijst pas later, Banden/Console rekenen alleen als ze in beeld zijn, tijdzone vooraf geladen, gelijke stylesheets niet opnieuw gezet, advies en nacht/grijze lijn veel sneller. Schermafbeeldingen van alle schermen gelijk aan voorheen. |
+| 26 | **Bliksemringen stotterden** (6.0.7) | ✅ Liepen op 8 fps met de grove Windows-timer (ongelijke tussenpozen). Nu 25 fps met precieze timer; de kaart bewaart een beeld zonder ringen en tekent alleen de ringen opnieuw (~1,7 i.p.v. ~20 ms CPU per beeld). |
+| 27 | **Ringen stotterden weer met de landcode-laag aan** (6.0.7) | ✅ Qt's pixmapcache (128 MB) was te klein voor alle laagcaches op een groot/geschaald scherm; Qt gooide caches elk beeld weg. Cache groeit nu mee met de venstergrootte (4K: 24 → 6 ms per beeld). |
+| 28 | **Grijze lijn onder de weerlaag; kaart over lagen heen** (6.0.7) | ✅ Weer, nacht, grijze lijn, propagatie, D-RAP en aurora in één laag boven kaart, detailtegels en kustlijnen (de landvulling van de kustlaag dekte ze af). Nacht en grijze lijn vallen nu over de wolken. |
+| 29 | **Inzoomen naar de muis; alleen de kaart zoomt** (6.0.7) | ✅ Zoomt rond de muisaanwijzer (was het midden). Stippen, iconen, markers, lijndiktes en labels houden hun schermgrootte en schuiven mee; labels houden de ingestelde lettergrootte, ook ver ingezoomd (landcodes en DX-calls verdwenen daar eerst). |
+| 30 | **Bliksemzones** (6.0.7) | ✅ Alarm- en waarschuwingszone als aparte lagen in Lagen. De alarmzone was onzichtbaar: twee velden voor dezelfde straal (`lightning_radius` en het oude `lightning_beep_r`, dat 0 bleef); nu één. Per zone piepje aan/uit, toonhoogte en duur; Instellingen → Bliksem opnieuw ingedeeld (Blitzortung · Waarschuwing / Animatie · Alarm). |
+| 31 | **Piepjes niet hoorbaar** (6.0.7) | ✅ `winsound.Beep` is op moderne Windows vaak stil, en 5–10 ms is te kort. Nu een echte toon via de geluidskaart, 20–1000 ms. |
+| 32 | **Dockknoppen overal gelijk** (6.0.7) | ✅ Rechts in de onderste balk op elk scherm dezelfde knoppen in dezelfde volgorde (Lagen · Briefing · Zijpaneel · Nu · 24 uur · CAT-log · Beheren); wat niet bij het scherm hoort is grijs. Smal venster: alleen iconen. |
+| 33 | **Glas slecht zichtbaar (Satellieten beheren, Ruimte)** (6.0.7) | ✅ Instellingen → Kaart → Doorzichtigheid panelen (schuifregelaar, live). Zonder instelling houdt elke kaartstijl zijn eigen waarde. |
+| 34 | **Kustlijnlaag bij stijl "Alleen kustlijnen"** (6.0.7) | ✅ Vinkje grijs en uit (de kustlijnen zijn dan de kaart); de eigen keuze blijft bewaard voor andere stijlen. |
+
+### Nog open
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 4 | **Console → Selected doet niets** | Sinds 24-11 niet meer te reproduceren; nog niet bevestigd in een nieuwe bèta. Elke klik staat in `config/hamios6.log`. |
+| 35 | **Testrun brak één keer af** | Op 27-11 stopte een volledige testrun halverwege zonder melding; vier herhalingen daarna (ook met namen per test) slaagden. Niet reproduceerbaar; in de gaten houden. |
+
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 
 Getest op de MacBook (Intel i7, macOS 15.7, 2880×1800 Retina), vanuit de broncode met Python 3.11.17, PySide6 6.12.0 en numpy 2.4.6.
