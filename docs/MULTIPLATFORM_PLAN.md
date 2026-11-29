@@ -329,7 +329,9 @@ Volgorde (besluit 7): fase 5 zou als allerlaatste; op 29-11-2026 toch vóór fas
   `v6.0.7-test3`, verwijderd): alle vier de builds OK, 12–27 MB groter.
 - ✅ Update-melding per platform: niets nodig. De Update-knop opent hamios.space/#hamios6, en die
   markeert het systeem van de bezoeker.
-- ⏳ De downloads in `v6.0.7-beta` zijn nog zonder Antenna Designer; komt mee met de volgende release.
+- ✅ De vier mac/Linux-downloads in `v6.0.7-beta` vervangen door de builds mét Antenna Designer
+  (release notes bijgewerkt). Op deze Mac geïnstalleerd uit de nieuwe DMG: start, Designer opent via
+  het tandwielmenu (door Frank getest).
 - Niet gedaan (besluit 2): Apple Developer ID.
 
 
