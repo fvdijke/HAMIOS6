@@ -6,8 +6,9 @@
 # release toegevoegd. Wie als laatste klaar is (CI of het Windows-script) publiceert de
 # release, zodra alle vijf de bestanden erin staan. Tot dan ziet niemand hem.
 #
-# Handmatig starten (Actions → Release → Run workflow): alleen bouwen, de bestanden
-# staan dan als artifacts bij de run. Zo test je de builds zonder release.
+# Alleen bouwen, zonder release (de bestanden staan dan als artifacts bij de run):
+#   - een tag met 'test' in de naam, bv. v6.0.7-test1 (daarna de tag weer verwijderen)
+#   - of handmatig (Actions → Release → Run workflow), zodra de workflow op main staat
 #
 # Nodig: secret HAMIOS_RELEASE_TOKEN = fine-grained token met "Contents: read and write"
 # op fvdijke/HAMIOS.
@@ -123,7 +124,8 @@ jobs:
   release:
     name: concept-release in fvdijke/HAMIOS
     needs: [check, build]
-    if: github.ref_type == 'tag'
+    # tags met 'test' in de naam (v6.0.7-test1) bouwen alleen: geen release
+    if: github.ref_type == 'tag' && !contains(github.ref_name, 'test')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.HAMIOS_RELEASE_TOKEN }}
