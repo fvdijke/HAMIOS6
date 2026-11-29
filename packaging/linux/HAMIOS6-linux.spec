@@ -4,7 +4,7 @@
 #
 # Naast HAMIOS6.spec (Windows), die ongewijzigd blijft. Verschillen:
 #   - onedir (snellere start dan onefile; de AppImage is zelf al één bestand)
-#   - geen Tk-bootsplash, geen tools/*.exe, geen UPX
+#   - geen Tk-bootsplash, geen tools/*.exe (wel tools/HAM_Antenna_Designer), geen UPX
 #   - libxcb-cursor meenemen als die op de bouwmachine staat (Qt 6 xcb-plugin
 #     heeft hem nodig en hij ontbreekt op veel kale installaties)
 
@@ -27,10 +27,14 @@ for pattern in ('/usr/lib/*-linux-gnu/libxcb-cursor.so.0', '/usr/lib64/libxcb-cu
         extra_bins.append((lib, '.'))
         break
 
+# HAM Antenna Designer (gebouwd door packaging/build_antenna_designer.sh) meenemen als hij er is
+ANTENNA = R('tools', 'HAM_Antenna_Designer')
+antenna_bins = [(ANTENNA, 'tools')] if os.path.isfile(ANTENNA) else []
+
 a = Analysis(
     [R('HAMIOS6.py')],
     pathex=[ROOT],
-    binaries=extra_bins,
+    binaries=extra_bins + antenna_bins,
     datas=[
         (R('worldmap_eq.jpg'),        '.'),
         (R('worldmap_eq_hires.jpg'),  '.'),

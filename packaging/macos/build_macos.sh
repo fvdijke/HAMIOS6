@@ -45,6 +45,10 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$WORK/hamios.icns"
 
+if [ "${HAMIOS_WITH_ANTENNA:-1}" = "1" ]; then
+  bash "$WORK/src/packaging/build_antenna_designer.sh" "$PY" "$WORK/src/tools/HAM_Antenna_Designer"
+fi
+
 echo "== PyInstaller ($("$PY" --version), $ARCH)"
 export HAMIOS_ICNS="$WORK/hamios.icns"
 "$PY" -m PyInstaller --noconfirm --clean \

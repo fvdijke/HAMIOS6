@@ -35,6 +35,10 @@ for f in worldmap_eq.jpg worldmap_eq_hires.jpg; do
   [ -f "$WORK/src/$f" ] || cp "$REPO/$f" "$WORK/src/$f"
 done
 
+if [ "${HAMIOS_WITH_ANTENNA:-1}" = "1" ]; then
+  bash "$WORK/src/packaging/build_antenna_designer.sh" "$PY" "$WORK/src/tools/HAM_Antenna_Designer"
+fi
+
 echo "== PyInstaller ($("$PY" --version), $ARCH)"
 "$PY" -m PyInstaller --noconfirm --clean \
   --distpath "$WORK/dist" --workpath "$WORK/build" \
