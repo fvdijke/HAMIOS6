@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HAMIOS 6
+GenericName=HF propagation monitor
+Comment=HF propagation, DX, satellites, lightning and CAT for radio amateurs
+Exec=HAMIOS6
+Icon=hamios6
+Terminal=false
+Categories=HamRadio;Network;
+Keywords=ham;radio;propagation;dx;cat;

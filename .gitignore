@@ -69,3 +69,7 @@ config/hamios6.log
 
 # macOS Finder-bestanden
 .DS_Store
+
+# Builds voor macOS/Linux (packaging/)
+dist-macos/
+dist-linux/
