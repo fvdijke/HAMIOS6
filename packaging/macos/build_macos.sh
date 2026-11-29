@@ -61,7 +61,15 @@ cp -R "$WORK/dist/HAMIOS6.app" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 mkdir -p "$OUT"
 rm -f "$OUT/$DMG_NAME"
-hdiutil create -quiet -volname "HAMIOS 6" -srcfolder "$STAGE" -ov -format UDZO "$OUT/$DMG_NAME"
+# hdiutil faalt op CI-runners soms met "Resource busy": een paar keer opnieuw proberen
+for try in 1 2 3 4 5; do
+  if hdiutil create -volname "HAMIOS 6" -srcfolder "$STAGE" -ov -format UDZO "$OUT/$DMG_NAME"; then
+    break
+  fi
+  [ "$try" = 5 ] && { echo "hdiutil bleef mislukken"; exit 1; }
+  echo "hdiutil mislukt (poging $try), opnieuw over 10 s"
+  sleep 10
+done
 
 rm -rf "$OUT/HAMIOS6.app"
 cp -R "$WORK/dist/HAMIOS6.app" "$OUT/"
