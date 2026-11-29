@@ -320,6 +320,19 @@ Volgorde (besluit 7): fase 5 zou als allerlaatste; op 29-11-2026 toch vóór fas
 
 **Uitvoeringsvolgorde:** 0 → 1 → 2 → 3 → 4 → (6) → 5.
 
+**Resultaat fase 6 (29-11-2026):**
+- ✅ HAM Antenna Designer (Tkinter, al bijna platformonafhankelijk) wordt per mac/Linux-build gemaakt
+  door `packaging/build_antenna_designer.sh` (vaste versie v3.0.1 uit `fvdijke/ham-antenna-designer`)
+  en als `tools/HAM_Antenna_Designer` meegenomen (mac: mee ondertekend). Het menu-item verschijnt dan
+  vanzelf (`hud/osinfo.py`). CI faalt als hij ontbreekt (`HAMIOS_REQUIRE_ANTENNA=1`).
+- ✅ Lokaal getest (macOS Intel: handtekening geldig, Designer start) en in CI (testtag
+  `v6.0.7-test3`, verwijderd): alle vier de builds OK, 12–27 MB groter.
+- ✅ Update-melding per platform: niets nodig. De Update-knop opent hamios.space/#hamios6, en die
+  markeert het systeem van de bezoeker.
+- ⏳ De downloads in `v6.0.7-beta` zijn nog zonder Antenna Designer; komt mee met de volgende release.
+- Niet gedaan (besluit 2): Apple Developer ID.
+
+
 ---
 
 ## 5. Valkuilen
