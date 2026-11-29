@@ -21,8 +21,6 @@ HAMIOS_history.csv
 HAMIOS.ini
 HAMIOS.log
 HAMIOS_cache.pkl
-worldmap_eq.jpg
-worldmap_eq_hires.jpg
 
 # Legacy v2–v4 files
 HAMIOS.py

@@ -62,10 +62,11 @@ a = Analysis(
         'zoneinfo',
         'tzdata',
         'numpy',
+        'certifi',
     ],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[R('packaging', 'rthook_ssl_certs.py')],   # HTTPS-certificaten (certifi)
     excludes=[
         'tkinter', 'matplotlib', 'scipy',
         'PIL', 'Pillow', 'cv2', 'pandas',

@@ -1,0 +1,159 @@
+# HAMIOS 6 — release-builds voor macOS (Intel + Apple Silicon) en Linux (x86_64 + arm64/RPi).
+#
+# Bij een tag v6.*  (bv. v6.0.8-beta): bouwen, en de bestanden als CONCEPT-release in de
+# publieke repo fvdijke/HAMIOS zetten (daar staan alle HAMIOS-downloads en -tellers).
+# De Windows-EXE wordt lokaal gebouwd en met tools/release_windows.ps1 aan dezelfde
+# release toegevoegd. Wie als laatste klaar is (CI of het Windows-script) publiceert de
+# release, zodra alle vijf de bestanden erin staan. Tot dan ziet niemand hem.
+#
+# Handmatig starten (Actions → Release → Run workflow): alleen bouwen, de bestanden
+# staan dan als artifacts bij de run. Zo test je de builds zonder release.
+#
+# Nodig: secret HAMIOS_RELEASE_TOKEN = fine-grained token met "Contents: read and write"
+# op fvdijke/HAMIOS.
+name: Release
+
+on:
+  push:
+    tags: ["v6.*"]
+  workflow_dispatch:
+
+env:
+  RELEASE_REPO: fvdijke/HAMIOS
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  check:
+    name: versie controleren
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: tag = modules/version.py = version.json
+        run: |
+          code=$(grep -E '^VERSION *=' modules/version.py | sed -E 's/.*"(.*)".*/\1/')
+          json=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
+          echo "version.py=$code  version.json=$json  ref=$GITHUB_REF_NAME"
+          [ "$code" = "$json" ] || { echo "::error::version.py ($code) en version.json ($json) verschillen"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            case "$GITHUB_REF_NAME" in
+              v$code|v$code-*) ;;
+              *) echo "::error::tag $GITHUB_REF_NAME past niet bij versie $code"; exit 1 ;;
+            esac
+          fi
+          echo "version=$code" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build ${{ matrix.name }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64,  os: macos-latest,     script: packaging/macos/build_macos.sh,    out: dist-macos }
+          - { name: macos-intel,  os: macos-15-intel,   script: packaging/macos/build_macos.sh,    out: dist-macos }
+          - { name: linux-x86_64, os: ubuntu-22.04,     script: packaging/linux/build_appimage.sh, out: dist-linux }
+          - { name: linux-arm64,  os: ubuntu-22.04-arm, script: packaging/linux/build_appimage.sh, out: dist-linux }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Linux-bibliotheken (Qt, AppImage)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 file
+
+      - name: Pakketten
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Bouwen
+        run: bash ${{ matrix.script }} python
+
+      - name: Starttest (bundel start en sluit zonder fouten)
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          HAMIOS_UPDATE_CHECK: "0"
+        run: |
+          export HAMIOS6_HOME="$RUNNER_TEMP/hamios6-home"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            BIN="${{ matrix.out }}/HAMIOS6.app/Contents/MacOS/HAMIOS6"
+          else
+            APP=$(ls ${{ matrix.out }}/*.AppImage)
+            chmod +x "$APP"
+            BIN="$APP --appimage-extract-and-run"
+          fi
+          # 25 s laten draaien; sterft hij eerder, dan is de bundel stuk
+          # (geen `timeout`: dat bestaat niet op macOS)
+          $BIN > start.log 2>&1 &
+          pid=$!
+          sleep 25
+          if kill -0 "$pid" 2>/dev/null; then ok=1; kill "$pid"; else ok=0; fi
+          cat start.log
+          [ -f "$HAMIOS6_HOME/config/hamios6.log" ] && tail -40 "$HAMIOS6_HOME/config/hamios6.log" || true
+          [ "$ok" = "1" ] || { echo "::error::HAMIOS stopte binnen 25 s"; exit 1; }
+          if grep -q CERTIFICATE_VERIFY_FAILED start.log "$HAMIOS6_HOME/config/hamios6.log" 2>/dev/null; then
+            echo "::error::HTTPS werkt niet in de bundel (certificaten)"; exit 1
+          fi
+          echo "HAMIOS draaide na 25 s nog: goed"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ${{ matrix.out }}/*.dmg
+            ${{ matrix.out }}/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: concept-release in fvdijke/HAMIOS
+    needs: [check, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.HAMIOS_RELEASE_TOKEN }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Release maken of bijwerken, bestanden uploaden
+        run: |
+          ls -la assets
+          if ! gh release view "$TAG" -R "$RELEASE_REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$RELEASE_REPO" --draft --prerelease \
+              --title "HAMIOS $VERSION beta" \
+              --notes "HAMIOS $VERSION beta — release notes volgen."
+          fi
+          gh release upload "$TAG" -R "$RELEASE_REPO" --clobber assets/*
+
+      - name: Publiceren als alle vijf de bestanden er zijn
+        run: |
+          want="HAMIOS6.exe HAMIOS6-macOS-arm64.dmg HAMIOS6-macOS-intel.dmg HAMIOS6-linux-x86_64.AppImage HAMIOS6-linux-arm64.AppImage"
+          have=$(gh release view "$TAG" -R "$RELEASE_REPO" --json assets --jq '.assets[].name')
+          missing=""
+          for f in $want; do echo "$have" | grep -qx "$f" || missing="$missing $f"; done
+          if [ -n "$missing" ]; then
+            echo "::notice::Release blijft concept, nog niet aanwezig:$missing"
+          else
+            gh release edit "$TAG" -R "$RELEASE_REPO" --draft=false
+            echo "::notice::Release $TAG gepubliceerd"
+          fi

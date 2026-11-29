@@ -9,6 +9,7 @@ numpy==2.5.5            # kaartstijlen, kustlijnen, timezonefinder
 pyserial==3.5           # CAT en rotor via seriële poort
 websocket-client==1.9.2 # bliksem (Blitzortung)
 timezonefinder==9.2.0   # QTH-klok (voor 3.14 nog geen wheel: wordt bij installeren gebouwd)
+certifi==2026.11.20     # HTTPS-certificaten in de mac/Linux-app (runtime hook in packaging/)
 tzdata==2026.6          # tijdzones; nodig op Windows (geen eigen tijdzonedatabase)
 
 # Alleen voor het bouwen
