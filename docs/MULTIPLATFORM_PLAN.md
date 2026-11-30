@@ -4,7 +4,7 @@ Doel: HAMIOS 6 ook op **macOS** en **Linux** naast de bestaande Windows-EXE. Eé
 een wijziging wordt één keer gecommit en bij een release voor alle platformen gebouwd en
 gepubliceerd. Elke download heeft een eigen teller, plus een totaal.
 
-Status: alleen plan. Er is nog niets aan de code veranderd.
+Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15–M18: Raspberry Pi, Linux-desktop, andere Mac, lay-out bij 1440×900).
 
 ## Besluiten (29-11-2026)
 
@@ -264,10 +264,10 @@ werkende downloads oplevert.
   **Ubuntu 24.04-arm** en de AppImage werkt alleen op **Raspberry Pi OS 13 "Trixie" 64-bit** (of
   nieuwer, en andere distributies met glibc ≥ 2.39). Pi OS 12 "Bookworm" (glibc 2.36) wordt niet
   ondersteund. Linux x86_64 vraagt glibc ≥ 2.35 (Ubuntu 22.04+, Debian 12+, Fedora 36+).
-- ⚠️ Eén keer faalde de Windows-testjob zonder melding (mogelijk een crash na een HTTP 429 van een
-  externe dienst); daarna groen. Tests draaien nu met `-v` en faulthandler om het te vinden.
-- ⏳ Nog door Frank: repo publiek maken (decision 4; anders kosten de mac-builds veel minuten),
-  secret `HAMIOS_RELEASE_TOKEN` (fine-grained token, Contents read/write op `fvdijke/HAMIOS`).
+- ✅ De Windows-testjob (en later ook macOS Intel) faalde af en toe zonder melding. Oorzaak: crash in de ophaalthreads van DX-spots en PSK Reporter (`modules/layers.py`). Een QThread zonder Qt-ouder werd alleen door zijn laag vastgehouden; werd de laag (in de tests: een testvenster) opgeruimd terwijl een netwerkverzoek liep, dan verdween de QThread terwijl hij draaide en brak Qt het proces af (Windows: access violation, macOS: segfault). Lokaal elke keer na te bootsen. Opgelost (30-11-2026): `keep_thread_alive()` houdt elke gestarte thread vast tot hij klaar is (ook de kaartthreads in `hud/map_canvas.py`), een te laat antwoord voor een opgeruimde laag wordt genegeerd, en in de tests (`HAMIOS_OFFLINE`) gaan DX en PSK niet meer naar buiten. Vaste test: `tests/test_threads.py`. In de app zelf leven deze lagen het hele programma, dus daar trad het in de praktijk niet op.
+- ✅ Repo publiek (29-11-2026) en secret `HAMIOS_RELEASE_TOKEN` gezet (30-11-2026; fine-grained
+  token, alleen Contents read/write op `fvdijke/HAMIOS`, verloopt na de gekozen termijn: dan
+  vernieuwen). Wordt voor het eerst echt gebruikt bij de volgende versie-tag.
 
 `gh` heeft voor het pushen van workflow-bestanden het recht `workflow` nodig:
 `gh auth refresh -h github.com -s workflow` (eenmalig).
@@ -308,8 +308,8 @@ werkende downloads oplevert.
   gecontroleerd: vijf knoppen met elk een eigen teller, totaal 32, links werken; `counter_beta.php`
   geeft alle tellingen, Windows-klikken (10) zijn behouden.
 - ✅ macOS-build: `hdiutil` probeert het tot 5 keer (faalde één keer op een CI-runner).
-- ⏳ Nog: `HAMIOS_RELEASE_TOKEN` als je CI zelf releases wilt laten maken (deze keer via `gh`
-  vanaf de Mac); bij de volgende versie alleen `HAMIOS6_TAG` op de site aanpassen.
+- ✅ `HAMIOS_RELEASE_TOKEN` staat erin (30-11-2026): CI maakt voortaan zelf de release. Bij de
+  volgende versie op de site alleen `HAMIOS6_TAG` aanpassen.
 
 Volgorde (besluit 7): fase 5 zou als allerlaatste; op 29-11-2026 toch vóór fase 6 gedaan (fase 6 heeft geen prio).
 

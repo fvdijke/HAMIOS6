@@ -305,6 +305,7 @@ class StyledMapView(_mv.MapView):
             t.finished.connect(t.deleteLater)
             t.finished.connect(lambda th=t: (self._threads.discard(th), setattr(self, "_coast_loader", None)))
             self._threads.add(t)
+            _mv._layers.keep_thread_alive(t)
             self._coast_loader = t
             t.start()
 
@@ -335,6 +336,7 @@ class StyledMapView(_mv.MapView):
         t.finished.connect(lambda th=t: (self._threads.discard(th), setattr(self, "_detail_thread", None),
                                          self._start_next_detail()))
         self._threads.add(t)
+        _mv._layers.keep_thread_alive(t)
         self._detail_thread = t
         self.detail_started.emit(style, MD.download_size(style))
         t.start()
@@ -380,6 +382,7 @@ class StyledMapView(_mv.MapView):
         t.finished.connect(t.deleteLater)
         t.finished.connect(lambda th=t: self._threads.discard(th))
         self._threads.add(t)
+        _mv._layers.keep_thread_alive(t)
         t.start()
 
     def _on_style_rendered(self, style: str, img: QImage, key: str):
@@ -405,6 +408,7 @@ class StyledMapView(_mv.MapView):
         t.finished.connect(t.deleteLater)
         t.finished.connect(lambda th=t: (self._threads.discard(th), setattr(self, "_dl_thread", None)))
         self._threads.add(t)
+        _mv._layers.keep_thread_alive(t)
         self._dl_thread = t
         t.start()
 

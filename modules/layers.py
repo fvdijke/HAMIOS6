@@ -51,6 +51,37 @@ from . import tle_sources as _tle_src
 TLE_GROUPS = _tle_src.CELESTRAK_GROUPS
 
 
+# ── Achtergrondthreads veilig laten aflopen ──────────────────────────────────
+# Een QThread zonder Qt-ouder leeft zolang Python er een verwijzing naar heeft.
+# Bewaart alleen de eigenaar (een laag of venster) die verwijzing, en verdwijnt die
+# eigenaar terwijl de thread nog loopt (b.v. een netwerkverzoek van 20 s), dan ruimt
+# Python het QThread-object op terwijl de thread draait: Qt breekt dan hard af
+# ("Destroyed while thread is still running", access violation). Daarom houdt deze
+# set elke gestarte thread vast tot hij klaar is.
+_LIVE_THREADS: set = set()
+
+
+def keep_thread_alive(t: QThread) -> QThread:
+    """Thread vasthouden tot `finished`; daarna mag hij weg. Geeft t terug."""
+    _LIVE_THREADS.add(t)
+    t.finished.connect(lambda th=t: _LIVE_THREADS.discard(th))
+    return t
+
+
+def _alive(obj) -> bool:
+    """False als het Qt-object achter obj al is opgeruimd (laag weg, venster dicht)."""
+    try:
+        import shiboken6
+        return shiboken6.isValid(obj)
+    except Exception:
+        return True
+
+
+def _offline() -> bool:
+    """Tests (run_tests.py): geen live verbindingen met externe diensten."""
+    return os.environ.get("HAMIOS_OFFLINE") == "1"
+
+
 def _on_screen(item: QGraphicsItem) -> bool:
     """True als het item zichtbaar is in een getoond, niet-geminimaliseerd venster.
     Animatietimers slaan hertekenen over als dat niet zo is (scheelt CPU)."""
@@ -1493,9 +1524,9 @@ class DXSpotsLayer(QGraphicsItem):
         self.update()
 
     def _fetch(self):
-        if self._fetch_thread is not None:
-            return                   # vorige fetch loopt nog
-        t = _DXFetchThread(None)
+        if self._fetch_thread is not None or _offline():
+            return                   # vorige fetch loopt nog / tests: niet naar buiten
+        t = keep_thread_alive(_DXFetchThread(None))
         t.spots_ready.connect(self._on_spots)
         t.finished.connect(self._on_fetch_done)
         t.finished.connect(t.deleteLater)
@@ -1503,7 +1534,8 @@ class DXSpotsLayer(QGraphicsItem):
         t.start()
 
     def _on_fetch_done(self):
-        self._fetch_thread = None
+        if _alive(self):
+            self._fetch_thread = None
 
     def set_continent_filter(self, own_only: bool,
                              qth_lat: float, qth_lon: float):
@@ -1617,6 +1649,8 @@ class DXSpotsLayer(QGraphicsItem):
 
     def _on_spots(self, spots: list):
         """spots = [{time, dx, freq_khz, band, spotter, comment}, ...]"""
+        if not _alive(self):
+            return                   # laag is al weg (antwoord kwam te laat)
         self._spot_dicts = spots   # bewaar voor info-lookup bij klik
         raw = []
         for s in spots:
@@ -1798,18 +1832,22 @@ class PSKReporterLayer(QGraphicsItem):
         QTimer.singleShot(6000, self._fetch)
 
     def _fetch(self):
-        if self._fetch_thread is not None:
+        if self._fetch_thread is not None or _offline():
             return
-        t = _PSKFetchThread()
+        t = keep_thread_alive(_PSKFetchThread())
         t.ready.connect(self._on_data)
-        t.finished.connect(lambda: setattr(self, "_fetch_thread", None))
+        t.finished.connect(self._on_fetch_done)
         t.finished.connect(t.deleteLater)
         self._fetch_thread = t
         t.start()
 
+    def _on_fetch_done(self):
+        if _alive(self):
+            self._fetch_thread = None
+
     def _on_data(self, reports):
-        if reports is None:
-            return                     # fout: laatste goede paden blijven staan
+        if reports is None or not _alive(self):
+            return                     # fout: laatste goede paden blijven staan / laag weg
         with self._lock:
             self._reports = reports
         self.update()

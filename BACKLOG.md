@@ -61,7 +61,7 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | # | Punt | Aantekening |
 |---|------|-------------|
 | 4 | **Console → Selected doet niets** | Sinds 24-11 niet meer te reproduceren; nog niet bevestigd in een nieuwe bèta. Elke klik staat in `config/hamios6.log`. |
-| 35 | **Testrun brak één keer af** | Op 27-11 stopte een volledige testrun halverwege zonder melding; vier herhalingen daarna (ook met namen per test) slaagden. Niet reproduceerbaar; in de gaten houden. |
+| 35 | **Testrun brak één keer af** | ✅ Opgelost (30-11): crash in de ophaalthreads van DX-spots en PSK Reporter (`modules/layers.py`). Een QThread zonder Qt-ouder werd alleen door zijn laag vastgehouden; werd de laag (in de tests: een testvenster) opgeruimd terwijl een netwerkverzoek liep, dan verdween de QThread terwijl hij draaide en brak Qt het proces af (Windows: access violation, macOS: segfault). Lokaal elke keer na te bootsen. Opgelost (30-11-2026): `keep_thread_alive()` houdt elke gestarte thread vast tot hij klaar is (ook de kaartthreads in `hud/map_canvas.py`), een te laat antwoord voor een opgeruimde laag wordt genegeerd, en in de tests (`HAMIOS_OFFLINE`) gaan DX en PSK niet meer naar buiten. Vaste test: `tests/test_threads.py`. In de app zelf leven deze lagen het hele programma, dus daar trad het in de praktijk niet op. |
 
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 
@@ -91,6 +91,6 @@ Schermafbeeldingen staan in `docs/fase1-macos/`. Linux en Raspberry Pi zijn nog 
 | M14 | **HTTPS faalt in gebouwde mac-app** | ✅ Opgelost: certifi + runtime hook `packaging/rthook_ssl_certs.py` (geen wijziging in HAMIOS-code). CI controleert het bij elke build. |
 | M15 | **Raspberry Pi: welke OS-versie** | ⚠️ Alleen 64-bit Raspberry Pi OS 13 "Trixie" of nieuwer (PySide6 arm64 vraagt glibc 2.39+). Op de site vermelden. Nog testen op een echte Pi 4/5. |
 | M16 | **`pyi_splash`-traceback op macOS/Linux** | ⚠️ Onschuldig (de app start gewoon), maar `HAMIOS6.py` probeert `pyi_splash` te importeren en PyInstaller print dan een traceback. Netjes maken: alleen op Windows importeren. Geen prio. |
-| M17 | **Windows-testjob faalde één keer zonder melding** | 🔍 Daarna groen. Tests draaien nu met `-v` + faulthandler; bij herhaling is te zien welke test het is. |
+| M17 | **Windows-testjob faalde één keer zonder melding** | ✅ Opgelost (30-11), zelfde oorzaak als #35: crash in de DX/PSK-ophaalthreads bij het opruimen van een testvenster. |
 | M18 | **Gebouwde mac-app op een andere Mac testen** | ⏳ DMG uit CI downloaden, op een tweede Mac openen: Gatekeeper-melding en "Toch openen" controleren (tekst voor de site). |
 | M19 | **Mac: TLE's downloaden lukte niet** | ✅ Opgelost (29-11). Geen fout in de release: een proefbuild zonder certificaten (15:30) gebruikte de echte map `~/Library/Application Support/HAMIOS6`. Daardoor stonden SatNOGS en AMSAT 1 uur en CelesTrak 24 uur op wacht (`hamios_tle_meta.json`). Bestand gewist, daarna in de vrijgegeven 6.0.7-app getest: SatNOGS en AMSAT OK, log zonder fouten. Les: proefbuilds altijd met `HAMIOS6_HOME` op een tijdelijke map starten. CelesTrak gaf vanaf deze Mac een timeout (derde bron, niet nodig). |
