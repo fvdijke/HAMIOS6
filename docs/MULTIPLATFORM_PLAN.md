@@ -17,7 +17,7 @@ Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platf
 | 5 | Linux-formaat | **AppImage** (zie uitleg hieronder) | Eén bestand per architectuur: x86_64 en aarch64 |
 | 6 | Antenna Designer | **Ook porten, geen prio** | Fase 6; tot die tijd knop verborgen op mac/Linux |
 | 7 | Website | **Claude past aan, als allerlaatste** | Fase 5 wordt de laatste fase |
-| 8 | Python | **3.14 voor alle platformen** (29-11-2026; eerst 3.11 besloten, herzien: 3.11 krijgt maar tot okt. 2027 updates, 3.14 tot 2030; de Windows-build gebruikte 3.10, dat is EOL) | CI gebruikt 3.14. ✅ Windows: omgeving `C:\Users\fvdij\venvs\hamios6-py314`, tests groen, EXE gebouwd en getest; `pip freeze` daarvan pint `requirements-build.txt`. Teksten `py -3.14` in README en scripts |
+| 8 | Python | **3.14 voor alle platformen, met PySide6 6.11.0** (6.12 heeft een stylesheet-regressie, zie BACKLOG M20); (29-11-2026; eerst 3.11 besloten, herzien: 3.11 krijgt maar tot okt. 2027 updates, 3.14 tot 2030; de Windows-build gebruikte 3.10, dat is EOL) | CI gebruikt 3.14. ✅ Windows: omgeving `C:\Users\fvdij\venvs\hamios6-py314`, tests groen, EXE gebouwd en getest; `pip freeze` daarvan pint `requirements-build.txt`. Teksten `py -3.14` in README en scripts |
 
 **Wat is een AppImage?** Eén bestand (`HAMIOS6-linux-x86_64.AppImage`) dat het hele programma
 bevat, net als de `.exe` op Windows. Downloaden, `chmod +x` (of in de bestandsbeheerder

@@ -42,12 +42,16 @@ _PRIMARY_QSS = (f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.ACCENT}; 
                 f"QPushButton:disabled {{ background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); }}")
 
 
-def _btn(text: str, w: int = 0, h: int = 32, checkable=False) -> QPushButton:
+def _btn(text: str, w: int = 0, h: int = 32, checkable=False, min_w: int = 0) -> QPushButton:
+    """min_w: mag tot die breedte krimpen (klein venster), anders vast w breed."""
     b = QPushButton(text)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     b.setFont(S.mono_font(12))
     b.setFixedHeight(h)
-    if w:
+    if w and min_w:
+        b.setMinimumWidth(min_w)
+        b.setMaximumWidth(w)
+    elif w:
         b.setFixedWidth(w)
     b.setCheckable(checkable)
     b.setStyleSheet(_BTN_QSS)
@@ -198,14 +202,18 @@ class RigPanel(GlassPanel):
         ctl = QHBoxLayout()
         ctl.setSpacing(6)
         self.step_btns = []
+        # Krimpt op een kleiner venster (bv. 1440×900) i.p.v. over elkaar te vallen
         for d, txt in self.STEPS:
-            b = _btn(txt, 54, h=28)
+            b = _btn(txt, 54, h=28, min_w=40)
             b.clicked.connect(lambda _=False, dd=d: self._step(dd))
             ctl.addWidget(b)
             self.step_btns.append(b)
         self.entry = QLineEdit()
         self.entry.setPlaceholderText(t("con.enter"))
-        self.entry.setFixedSize(130, 28)
+        self.entry.setToolTip(t("con.enter"))            # volledige tekst als het veld smal is
+        self.entry.setFixedHeight(28)
+        self.entry.setMinimumWidth(90)
+        self.entry.setMaximumWidth(130)
         self.entry.setFont(S.mono_font(12))
         self.entry.setStyleSheet(f"QLineEdit {{ color: {S.TEXT}; background: rgba(255,255,255,0.05);"
                                  f" border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0 8px; }}"
@@ -215,7 +223,7 @@ class RigPanel(GlassPanel):
         ctl.addSpacing(8)
         self.mode_btns: dict = {}
         for m in self.MODES:
-            b = _btn(m, 48, h=28, checkable=True)
+            b = _btn(m, 48, h=28, checkable=True, min_w=38)
             b.clicked.connect(lambda _=False, mm=m: self._set_mode(mm))
             ctl.addWidget(b)
             self.mode_btns[m] = b

@@ -74,7 +74,7 @@ class SpacePage(QWidget):
             b.setFont(S.ui_font(12))
             b.setFixedHeight(28)
             b.setStyleSheet(f"QPushButton {{ color: {S.MUTED}; background: transparent; border: none;"
-                            f" border-radius: 7px; padding: 0 10px; }}"
+                            f" border-radius: 7px; padding: 0 8px; }}"
                             f"QPushButton:checked {{ color: {S.ACCENT}; background: rgba(255,154,31,0.16); }}")
             b.clicked.connect(lambda _=False, n=i: self.chart_stack.setCurrentIndex(n))
             self.chart_group.addButton(b)

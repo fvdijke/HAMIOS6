@@ -105,5 +105,19 @@ class OsInfoTests(unittest.TestCase):
             self.assertEqual(osinfo.antenna_designer_path(base, "linux"), exe)
 
 
+class BootSplashTests(unittest.TestCase):
+    """pyi_splash alleen gebruiken als de Windows-EXE het plaatje echt toont (M16)."""
+
+    def test_only_with_running_bootloader_splash(self):
+        import HAMIOS6 as H
+        env = {k: v for k, v in os.environ.items() if k != "_PYI_SPLASH_IPC"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertFalse(H._boot_splash_running())                  # bron: nooit
+            with mock.patch.object(sys, "frozen", True, create=True):
+                self.assertFalse(H._boot_splash_running())              # mac/Linux-build: geen plaatje
+                with mock.patch.dict(os.environ, {"_PYI_SPLASH_IPC": "1"}):
+                    self.assertTrue(H._boot_splash_running())           # Windows-EXE met plaatje
+
+
 if __name__ == "__main__":
     unittest.main()

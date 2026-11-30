@@ -204,7 +204,8 @@ class EibiView(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText(t("listen.search"))
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(320)
+        self.search.setMinimumWidth(160)            # flexibel: past ook bij 1440×900
+        self.search.setMaximumWidth(320)
         flt.addWidget(self.search)
         self.band = QComboBox()
         self.band.addItem(t("listen.all_bands"), None)
@@ -215,7 +216,7 @@ class EibiView(QWidget):
         for lbl, cb in ((t("listen.band"), self.band), (t("listen.lang"), self.lang),
                         (t("listen.target"), self.target)):
             flt.addWidget(label(lbl, S.ui_font(12), S.MUTED))
-            cb.setMinimumWidth(130)
+            cb.setMinimumWidth(120 if cb is self.band else 100)   # 'Alle banden' past
             flt.addWidget(cb)
         self.on_air = pill(t("listen.on_air"))
         self.on_air.setChecked(bool(getattr(core.cfg, "listen_on_air", True)))

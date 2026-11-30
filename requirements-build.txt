@@ -4,7 +4,10 @@
 # Gepind met `pip freeze` van de Windows-build (Python 3.14.4, 29-11-2026), zodat
 # macOS/Linux/RPi met precies dezelfde versies bouwen.
 
-PySide6==6.12.0         # GUI (bevat shiboken6 en QtMultimedia voor geluid op mac/Linux)
+PySide6==6.11.0         # GUI. Bewust 6.11, niet 6.12: in 6.12 krijgt een QSpinBox met een rand of
+                        # padding in de stylesheet een tekstveld van 1-15 px (getal onzichtbaar), en
+                        # vinkjes worden te smal gemeten (lagenpaneel overlapt). Wheels zijn abi3:
+                        # werken op Python 3.14 (Windows, macOS, Linux x86_64 glibc 2.34+, arm64 2.39+).
 numpy==2.5.5            # kaartstijlen, kustlijnen, timezonefinder
 pyserial==3.5           # CAT en rotor via seriële poort
 websocket-client==1.9.2 # bliksem (Blitzortung)

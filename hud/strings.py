@@ -391,7 +391,7 @@ _T: dict[str, dict[str, str]] = {
         "sun.col.mag": "Mag", "sun.loading": "Laden…",
         "sun.src": "Opnamen NASA SDO · regio's NOAA SWPC · elke 30 min ververst",
         "space.chart.kp": "Kp 48 u", "space.chart.bz": "Bz 24 u", "space.chart.xray": "X-ray 24 u",
-        "space.chart.solar_hist": "Zongeschiedenis", "space.chart.band_hist": "Bandgeschiedenis",
+        "space.chart.solar_hist": "Zonhistorie", "space.chart.band_hist": "Bandhistorie",
         "alerts.title": "Meldingen",
         "menu.settings": "Instellingen…", "menu.help": "Help", "menu.antenna": "HAM Antenna Designer",
         "menu.fullscreen": "Volledig scherm aan/uit",

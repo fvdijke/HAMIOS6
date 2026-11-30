@@ -85,8 +85,22 @@ def setup_log(path: str = LOG_FILE, force: bool = False):
     return log
 
 
+def _boot_splash_running() -> bool:
+    """Alleen de Windows-EXE heeft het opstartplaatje van de bootloader; PyInstaller zet
+    dan _PYI_SPLASH_IPC. Zonder die variabele niet importeren: op macOS/Linux zit
+    pyi_splash wel in de build, maar het importeren gaf daar een (onschuldige) traceback."""
+    return bool(getattr(sys, "frozen", False)) and "_PYI_SPLASH_IPC" in os.environ
+
+
+# Eén keer bij het starten vastleggen: pyi_splash haalt _PYI_SPLASH_IPC zelf weg zodra
+# het geïmporteerd wordt (in boot_text), en daarna zou close_boot_splash niets meer zien
+_BOOT_SPLASH = _boot_splash_running()
+
+
 def close_boot_splash():
     """EXE: het opstartplaatje van de bootloader (tijdens het uitpakken) sluiten."""
+    if not _BOOT_SPLASH:
+        return
     try:
         import pyi_splash                    # bestaat alleen in de EXE met Splash
         pyi_splash.close()
@@ -95,6 +109,8 @@ def close_boot_splash():
 
 
 def boot_text(text: str):
+    if not _BOOT_SPLASH:
+        return
     try:
         import pyi_splash
         pyi_splash.update_text(text)
