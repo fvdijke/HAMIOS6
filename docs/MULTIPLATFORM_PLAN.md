@@ -4,7 +4,7 @@ Doel: HAMIOS 6 ook op **macOS** en **Linux** naast de bestaande Windows-EXE. Eé
 een wijziging wordt één keer gecommit en bij een release voor alle platformen gebouwd en
 gepubliceerd. Elke download heeft een eigen teller, plus een totaal.
 
-Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15–M18: Raspberry Pi, Linux-desktop, andere Mac, lay-out bij 1440×900).
+Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15 Raspberry Pi, M18 andere Mac; Linux-desktop getest in WSL2 op 30-11, zie M22).
 
 ## Besluiten (29-11-2026)
 
@@ -185,7 +185,7 @@ vanuit de broncode goed draait.
 - ✅ Elke wijziging is afgeschermd: op Windows blijft het gedrag gelijk (ook getest).
 - ⚠️ Niet gedaan: font-zoektijd (M6, geaccepteerd) en de lay-outpunten M7–M10. Die eerst
   op Windows bij 1440×900 vergelijken.
-- ⏳ Linux nog niet getest (volgt in CI, fase 4). Windows: graag één keer de suite draaien
+- ✅ Linux getest in CI (fase 4) en op 30-11 in WSL2/WSLg (BACKLOG M22). Windows: graag één keer de suite draaien
   (`py -3.14 run_tests.py`) en de app starten. ✅ Gedaan op Windows met Python 3.14 (29-11-2026).
 
 ### Fase 3: Packaging per platform, náást de Windows-spec (1–2 dagen)

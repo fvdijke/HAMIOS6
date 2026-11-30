@@ -66,7 +66,7 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 
 Getest op de MacBook (Intel i7, macOS 15.7, 2880×1800 Retina), vanuit de broncode met Python 3.11.17, PySide6 6.12.0 en numpy 2.4.6.
-Schermafbeeldingen staan in `docs/fase1-macos/`. Linux en Raspberry Pi zijn nog niet getest (geen VM/Pi beschikbaar), dat volgt in CI (fase 4) of in een VM.
+Schermafbeeldingen staan in `docs/fase1-macos/`. Linux is op 30-11 getest in WSL2 (zie M22); Raspberry Pi nog niet (M15).
 
 | # | Punt | Status |
 |---|------|--------|
@@ -95,3 +95,5 @@ Schermafbeeldingen staan in `docs/fase1-macos/`. Linux en Raspberry Pi zijn nog 
 | M18 | **Gebouwde mac-app op een andere Mac testen** | ⏳ DMG uit CI downloaden, op een tweede Mac openen: Gatekeeper-melding en "Toch openen" controleren (tekst voor de site). |
 | M19 | **Mac: TLE's downloaden lukte niet** | ✅ Opgelost (29-11). Geen fout in de release: een proefbuild zonder certificaten (15:30) gebruikte de echte map `~/Library/Application Support/HAMIOS6`. Daardoor stonden SatNOGS en AMSAT 1 uur en CelesTrak 24 uur op wacht (`hamios_tle_meta.json`). Bestand gewist, daarna in de vrijgegeven 6.0.7-app getest: SatNOGS en AMSAT OK, log zonder fouten. Les: proefbuilds altijd met `HAMIOS6_HOME` op een tijdelijke map starten. CelesTrak gaf vanaf deze Mac een timeout (derde bron, niet nodig). |
 | M20 | **PySide6 6.12: getallen in spinboxen onzichtbaar, vinkjes overlappen** | ✅ Opgelost (30-11) door PySide6 terug te zetten naar **6.11.0** (`requirements-build.txt`). Regressie in 6.12 (kwam mee met de overstap naar Python 3.14): een QSpinBox met een rand of padding in de stylesheet krijgt een tekstveld van 1–15 px, dus o.a. de baanuren in het Sats-lagenpaneel waren leeg; en vinkjes werden te smal gemeten, waardoor in het Lagenpaneel tekst en vinkjes overlapten. Gemeten: 6.11 → tekstveld 42–56 px, 6.12 → 1–15 px. 6.11 heeft abi3-wheels voor Python 3.14 op alle platformen (Linux x86_64 glibc 2.34+, arm64 2.39+). De 6.0.7-downloads voor mac/Linux zijn met 6.12 gebouwd en hebben dit dus ook. Mac: omgeving opnieuw maken met `requirements-build.txt`. Bij een volgende PySide6-versie eerst deze punten controleren. |
+| M21 | **Linux: uitklaplijsten wit, tekst onleesbaar (Sats → Doppler)** | ✅ Opgelost (30-11). `hud/hudify.py` gaf de uitklaplijst van een keuzelijst de doorzichtige tabelstijl; op Linux ligt dat venster op wit. Uitklaplijsten krijgen nu een eigen donkere stijl (`POPUP_QSS`), geldt voor alle ingebouwde v5-panelen. Getest in WSL: leesbaar. Test in `tests/test_hudify.py`. |
+| M22 | **Linux-desktop testen** | ✅ Getest (30-11) in WSL2 (Ubuntu 24.04, WSLg, X11) met een CI-AppImage van de nieuwste code (testtag, geen release): start goed, geen fouten in de log; daarbij M21 gevonden en opgelost. Nodig op Ubuntu: `libxcb-cursor0` en `libxkbcommon-x11-0` (vermelden op de site). Wayland (`QT_QPA_PLATFORM=wayland`) en een echte Linux-pc nog niet apart gecontroleerd. |
