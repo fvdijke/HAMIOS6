@@ -55,6 +55,17 @@ class HudifyTests(unittest.TestCase):
         self.assertGreaterEqual(t.item(0, 0).font().pointSizeF(), MIN_PT)
         self.assertEqual(t.item(0, 0).foreground().color().name(), "#00ff00")
 
+    def test_combo_popup_keeps_solid_background(self):
+        # Linux: een doorzichtige uitklaplijst ligt op wit → onleesbaar (Sats → Doppler)
+        from PySide6.QtWidgets import QComboBox
+        w = QWidget()
+        cb = QComboBox(w)
+        cb.addItems(["ISS", "SO-50"])
+        hudify(w)
+        qss = cb.view().styleSheet()
+        self.assertNotIn("transparent", qss)
+        self.assertIn("#0d141b", qss)
+
     def test_watcher_styles_widgets_added_later(self):
         w, *_ = _panel()
         keep_hud(w)

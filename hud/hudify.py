@@ -125,10 +125,31 @@ def _fix_items(v: QAbstractItemView):
                 v.resizeColumnToContents(c)
 
 
+POPUP_QSS = (
+    f"QAbstractItemView {{ background: #0d141b; color: {S.TEXT}; border: 1px solid rgba(255,255,255,0.15);"
+    f" selection-background-color: rgba(255,154,31,0.25); selection-color: {S.TEXT}; outline: none; }}"
+)
+
+
+def _combo_popup(v: QWidget) -> bool:
+    """Is dit de uitklaplijst van een keuzelijst? (die hangt als kind onder de QComboBox)"""
+    p = v.parentWidget()
+    while p is not None:
+        if isinstance(p, QComboBox):
+            return True
+        p = p.parentWidget()
+    return False
+
+
 def _style_view(v: QAbstractItemView):
     if v.property("hud_done"):
         return
     v.setProperty("hud_done", True)
+    if _combo_popup(v):
+        # Niet doorzichtig maken: op Linux ligt het uitklapvenster op een witte
+        # ondergrond, dan is de lichte tekst onleesbaar (Sats → Doppler)
+        v.setStyleSheet(POPUP_QSS)
+        return
     t = QTimer(v)
     t.setSingleShot(True)
     t.setInterval(120)
