@@ -177,6 +177,8 @@ class MySignalWidget(QWidget):
             return
         qth = (self._cfg.qth_lat, self._cfg.qth_lon)
         th = _FetchThread(call, qth, self)
+        from .qthreads import keep_thread_alive
+        keep_thread_alive(th)              # mag niet met de eigenaar mee verdwijnen
         th.done.connect(self._on_data)
         th.finished.connect(th.deleteLater)
         th.finished.connect(lambda: setattr(self, "_thread", None))

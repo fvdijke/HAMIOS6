@@ -271,6 +271,8 @@ class EibiView(QWidget):
         if self._thread is not None and self._thread.isRunning():
             return
         self._thread = ED._EibiDownloadThread(self)
+        from modules.qthreads import keep_thread_alive
+        keep_thread_alive(self._thread)              # mag niet met de eigenaar mee verdwijnen
         self._thread.progress.connect(self.status.setText)
         self._thread.done.connect(lambda rows: (self.set_rows(rows), self.load_cache()))
         self._thread.error.connect(lambda e: self.status.setText(t("listen.dl_failed", e=e)))

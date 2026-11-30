@@ -256,6 +256,8 @@ class AzimuthalWidget(QWidget):
         self._canvas._qth = qth
         if qth != self._rendered_for and self._thread is None:
             th = _RenderThread(self._map_file, *qth, parent=self)
+            from .qthreads import keep_thread_alive
+            keep_thread_alive(th)              # mag niet met de eigenaar mee verdwijnen
             th.done.connect(self._on_rendered)
             th.finished.connect(th.deleteLater)
             th.finished.connect(lambda: setattr(self, "_thread", None))

@@ -703,6 +703,8 @@ class NoaaDataManager(QObject):
         self.next_refresh_changed.emit(
             _t.monotonic() + self._timer.interval() / 1000.0)
         t = _FetchThread()
+        from .qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
         t.solar_ready.connect(self.solar_ready)
         t.kp_ready.connect(self.kp_ready)
         t.bz_ready.connect(self.bz_ready)

@@ -224,6 +224,8 @@ def _widget_class():
             if n is None or n in self._tx or self._thread is not None:
                 return
             th = _TxThread(n, self)
+            from .qthreads import keep_thread_alive
+            keep_thread_alive(th)              # mag niet met de eigenaar mee verdwijnen
             th.done.connect(self._on_tx)
             th.finished.connect(th.deleteLater)
             th.finished.connect(lambda: setattr(self, "_thread", None))

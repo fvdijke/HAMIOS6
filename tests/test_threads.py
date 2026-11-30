@@ -64,6 +64,36 @@ class FetchThreadLifetimeTests(unittest.TestCase):
         for t in mine:                                       # daarna weer losgelaten
             self.assertNotIn(t, L._LIVE_THREADS)
 
+    def test_thread_with_widget_parent_survives_widget(self):
+        """Thread met een widget als Qt-ouder (azimutale kaart, Doppler, passages …):
+        de widget verdwijnt tijdens het werk (CI macOS, 30-11-2026: 'Aborted' in
+        azimuthal._RenderThread bij tearDown)."""
+        _app()
+        from PySide6.QtCore import QThread
+        from PySide6.QtWidgets import QWidget
+        from modules.qthreads import _LIVE_THREADS, keep_thread_alive
+
+        class Work(QThread):
+            def run(self):
+                time.sleep(0.4)
+
+        mine = []
+        for _ in range(3):
+            owner = QWidget()
+            th = Work(owner)
+            keep_thread_alive(th)
+            self.assertIsNone(th.parent())                   # los van de widget
+            th.start()
+            mine.append(th)
+            _wait(30)
+            owner.deleteLater()                              # widget weg tijdens het werk
+            del owner
+            gc.collect()
+            _wait(20)
+        _wait(800)
+        for t in mine:
+            self.assertNotIn(t, _LIVE_THREADS)
+
     def test_no_live_fetch_in_tests(self):
         """run_tests.py zet HAMIOS_OFFLINE: DX en PSK gaan dan niet naar buiten."""
         _app()

@@ -200,6 +200,8 @@ class Core(QObject):
             for _name, th in self.map.download_missing_maps() or []:
                 if id(th) not in started:
                     started.add(id(th))
+                    from modules.qthreads import keep_thread_alive
+                    keep_thread_alive(th)
                     th.start()
 
     def stop(self, wait: bool = True):
@@ -359,6 +361,8 @@ class Core(QObject):
         if getattr(self, "_tle_thread", None) is not None:
             return
         t = TleFetchThread()
+        from modules.qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
 
         def done(cache):
             tle = {}
@@ -391,6 +395,8 @@ class Core(QObject):
         if getattr(self, "_eibi_thread", None) is not None:
             return
         t = ED._EibiDownloadThread()
+        from modules.qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
         t.done.connect(lambda _rows: (self.mark_source("eibi", True), self.eibi_updated.emit()))
         t.error.connect(lambda _e: self.mark_source("eibi", False))
         t.finished.connect(t.deleteLater)
@@ -783,6 +789,8 @@ class Core(QObject):
                 pass
         from .weather import WeatherFetch
         t = WeatherFetch(kinds)
+        from modules.qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
         t.done.connect(self._on_weather)
         t.failed.connect(lambda _k, _e: self.mark_source("weather", False))
         t.finished.connect(t.deleteLater)

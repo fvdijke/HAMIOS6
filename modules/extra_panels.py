@@ -309,6 +309,8 @@ class SatPassesWidget(QWidget):
                 self._table.setRowCount(0)
                 return
             th = _PassThread(tles, lat, lon, self)
+            from .qthreads import keep_thread_alive
+            keep_thread_alive(th)              # mag niet met de eigenaar mee verdwijnen
             th.done.connect(self._on_passes)
             th.finished.connect(th.deleteLater)
             self._thread = th

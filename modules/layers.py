@@ -58,14 +58,7 @@ TLE_GROUPS = _tle_src.CELESTRAK_GROUPS
 # Python het QThread-object op terwijl de thread draait: Qt breekt dan hard af
 # ("Destroyed while thread is still running", access violation). Daarom houdt deze
 # set elke gestarte thread vast tot hij klaar is.
-_LIVE_THREADS: set = set()
-
-
-def keep_thread_alive(t: QThread) -> QThread:
-    """Thread vasthouden tot `finished`; daarna mag hij weg. Geeft t terug."""
-    _LIVE_THREADS.add(t)
-    t.finished.connect(lambda th=t: _LIVE_THREADS.discard(th))
-    return t
+from .qthreads import _LIVE_THREADS, keep_thread_alive  # noqa: E402,F401  (ook voor map_canvas)
 
 
 def _alive(obj) -> bool:

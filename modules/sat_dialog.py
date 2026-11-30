@@ -265,6 +265,8 @@ class SatelliteDialog(QDialog):
         self._refresh_btn.setEnabled(False)
         self._progress.show()
         t = TleFetchThread(self)
+        from .qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
         t.progress.connect(lambda src: self._status_lbl.setText(f"{src}…"))
         t.report.connect(self._on_tle_report)
         t.done.connect(self._on_tle_done)

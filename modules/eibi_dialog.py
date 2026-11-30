@@ -305,6 +305,8 @@ class EibiDialog(QDialog):
         self._progress.show()
         self._status_lbl.setText(tr("eibi.status.dl"))
         t = _EibiDownloadThread(self)
+        from .qthreads import keep_thread_alive
+        keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
         t.progress.connect(self._status_lbl.setText)
         t.done.connect(self._on_downloaded)
         t.error.connect(lambda e: (

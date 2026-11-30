@@ -1265,6 +1265,8 @@ class MapView(QGraphicsView):
         self._set_base(QPixmap.fromImage(img))
         if not img.isNull():
             t = _MapColorizeThread(img, key)
+            from .qthreads import keep_thread_alive
+            keep_thread_alive(t)              # mag niet met de eigenaar mee verdwijnen
             t.done.connect(self._on_colorized)
             t.finished.connect(t.deleteLater)                  # cleanup NA run()
             t.finished.connect(lambda th=t: self._threads.discard(th))
@@ -2034,6 +2036,8 @@ class MapView(QGraphicsView):
             self._propmap_pending = req
             return
         th = _PropMapThread(*req, parent=self)
+        from .qthreads import keep_thread_alive
+        keep_thread_alive(th)              # mag niet met de eigenaar mee verdwijnen
         th.done.connect(self._on_propmap)
         th.finished.connect(th.deleteLater)
         self._propmap_thread = th
