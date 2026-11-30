@@ -1,4 +1,4 @@
-# HAMIOS 6 — lokaal gebouwde HAMIOS6.exe aan de release in fvdijke/HAMIOS toevoegen.
+# HAMIOS 6 - lokaal gebouwde HAMIOS6.exe aan de release in fvdijke/HAMIOS toevoegen.
 #
 # Gebruik (in de repo, na het bouwen van de EXE zoals altijd):
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\release_windows.ps1
@@ -31,11 +31,16 @@ if (-not (Test-Path $exePath)) { throw "EXE niet gevonden: $exePath" }
 if ((Split-Path $exePath -Leaf) -ne "HAMIOS6.exe") { throw "Het bestand moet HAMIOS6.exe heten (links en tellers rekenen daarop)" }
 
 Write-Host "Release $Tag in $Repo  (versie $version)"
-gh release view $Tag -R $Repo *> $null
-if ($LASTEXITCODE -ne 0) {
+# Windows PowerShell 5.1 maakt van stderr van een programma een fout; met "Stop" zou
+# "release not found" het script afbreken. Hier is dat juist een verwacht antwoord.
+$ErrorActionPreference = "Continue"
+gh release view $Tag -R $Repo 2>&1 | Out-Null
+$exists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if (-not $exists) {
     Write-Host "Release bestaat nog niet: concept maken"
     $title = ("HAMIOS $version $channel").Trim()
-    gh release create $Tag -R $Repo --draft --prerelease --title $title --notes "$title — release notes volgen."
+    gh release create $Tag -R $Repo --draft --prerelease --title $title --notes "$title - release notes volgen."
     if ($LASTEXITCODE -ne 0) { throw "gh release create mislukt" }
 }
 if ($Notes) {
