@@ -4,7 +4,7 @@ Doel: HAMIOS 6 ook op **macOS** en **Linux** naast de bestaande Windows-EXE. Eé
 een wijziging wordt één keer gecommit en bij een release voor alle platformen gebouwd en
 gepubliceerd. Elke download heeft een eigen teller, plus een totaal.
 
-Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15 Raspberry Pi, M18 andere Mac; Linux-desktop getest in WSL2 op 30-11, zie M22).
+Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15 Raspberry Pi, later; M18 vervallen; Linux-desktop getest in WSL2 op 30-11, zie M22).
 
 ## Besluiten (29-11-2026)
 
