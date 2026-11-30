@@ -4,7 +4,7 @@ Doel: HAMIOS 6 ook op **macOS** en **Linux** naast de bestaande Windows-EXE. Eé
 een wijziging wordt één keer gecommit en bij een release voor alle platformen gebouwd en
 gepubliceerd. Elke download heeft een eigen teller, plus een totaal.
 
-Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS 6.0.7 staat voor vijf platformen in `fvdijke/HAMIOS`, de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15 Raspberry Pi, later; M18 vervallen; Linux-desktop getest in WSL2 op 30-11, zie M22).
+Status (30-11-2026): fase 0 t/m 6 uitgevoerd. HAMIOS **6.0.8** staat voor vijf platformen in `fvdijke/HAMIOS`, de eerste release volgens de nieuwe werkwijze (tag → CI → Windows-EXE → website, zie "Release 6.0.8" onder fase 4); de website toont vijf downloads met tellers. Nog open: zie onderaan fase 4 en 5 en `BACKLOG.md` (M15 Raspberry Pi, later; M18 vervallen; Linux-desktop getest in WSL2 op 30-11, zie M22).
 
 ## Besluiten (29-11-2026)
 
@@ -248,6 +248,19 @@ zonder Windows-versie, en de update-melding komt pas als alles er is.
 
 **Klaar als:** een testtag (bv. `v6.0.8-rc1`, als pre-release) volledig automatisch drie
 werkende downloads oplevert.
+
+**Release 6.0.8 (30-11-2026), eerste keer volgens deze werkwijze:**
+- ✅ Versie 6.0.8 in `modules/version.py`, `version.json` en `splash_boot.png` (`make_boot_splash.py`),
+  310 tests groen, tag `v6.0.8-beta` op `main` = `multiplatform` (`fef839d`).
+- ✅ CI: vier mac/Linux-builds groen (2–5 min), conceptrelease vanzelf.
+- ✅ Windows-EXE gebouwd uit een schone `git archive` van de tag (112 MB), korte proefstart, daarna
+  `release_windows.ps1` met de release notes: release vanzelf gepubliceerd toen alle vijf er stonden.
+- ✅ Website: `HAMIOS6_TAG` + Windows-link naar `v6.0.8-beta`, Ubuntu-pakketten bij de Linux-uitleg,
+  `version.json` als laatste geüpload. Live gecontroleerd.
+- Les: `release_windows.ps1` werkte niet in Windows PowerShell 5.1 (een `—` in het bestand zonder BOM
+  werd een aanhalingsteken, en stderr van `gh` brak het script af). Opgelost in `9928056`: het script
+  is nu ASCII-only. Scripts voor Windows PowerShell altijd ASCII houden.
+- Testbuilds vooraf (`v6.0.7-test4`, `-test5`, verwijderd) gebruikt voor de Linux-test in WSL2.
 
 **Resultaat fase 4 (29-11-2026):**
 - ✅ `ci.yml`: tests op Windows, macOS arm64 + Intel, Linux x86_64 + arm64 bij elke push naar

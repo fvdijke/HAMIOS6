@@ -7,7 +7,7 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 1 | **Exit-knop (rood)** ontbreekt | ✅ Rode aan/uit-knop rechts in de bovenbalk (naast het tandwiel). |
 | 2 | **Vinkjes in Lagen slecht zichtbaar** | ✅ Eigen HUD-vinkje (`hud/checks.py`): lichte rand, oranje met donker ✓ als aan. |
 | 3 | **Landprefix: mouse-over toont niets** | ✅ Oorzaak: de schermcontainer boven de kaart ving alle muis-acties af (ook klikken/zoomen op de kaart). Container krijgt nu het masker van het scherm; test toegevoegd. |
-| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.3 t/m v6.0.7. |
+| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.8. |
 | 5 | **Check for updates werkt niet** | ✅ version.json staat nu op https://hamios.space/hamios6/version.json (repo blijft privé); de app kijkt daar. |
 | 6 | **Alle vinkjes hetzelfde als in Lagen** | ✅ Eén stijl app-breed: Lagen, Instellingen, sheets (Satellieten beheren), v5-lijsten, keuzerondjes. |
 | 7 | **Propagatie-overzicht als pop-up in het dock** | ✅ Knop Overzicht in het dock (op elk scherm) opent het v5-overzicht als glazen pop-up; de dubbele subweergave op Banden is weg. |
@@ -27,7 +27,7 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 11 | **Twee startschermen sluiten nog niet naadloos aan** | ✅ Opgelost (24-11). Gefilmd in de echte EXE: PyInstaller verkleinde het plaatje tot max. 760×480 en Windows rekte het (Tk is niet DPI-bewust) 125 % op → 950 px i.p.v. 1125 px; magenta-transparantie gaf roze hoekjes; inhoud was een oude 6.0.0-afbeelding. Nu: `max_img_size` ruim (geen verkleining), Qt-scherm in dezelfde logische maat en op dezelfde (logische) plek als Tk (`place_like_boot`), `splash_boot.png` wordt bij elke build gemaakt van het echte opstartscherm (`make_boot_splash.py`: vaste delen op exact dezelfde plek, taal-/tijdafhankelijke delen verschijnen pas bij de wissel, hoekpixels dicht of doorzichtig). Film na de fix: kaart pixel-gelijk, niets verschuift. |
 | 12 | **Programma hangt bij het wisselen van taal** | ✅ Opgelost (24-11). Oorzaak: de vraag 'opnieuw starten?' was een los Windows-venster (QMessageBox) dat al bij de klik op het taalrondje kwam en achter het HAMIOS-venster kon vallen → HAMIOS wachtte onzichtbaar. Nu een HUD-sheet ná het sluiten van Instellingen (Nu herstarten / Later), één keer per taal, niet als je terugzet naar de starttaal. Herstart zelf in de EXE getest: nieuw proces binnen 3 s in de nieuwe taal. Ook het NL-rondje werd nooit teruggezet ('ne' ≠ 'nl'). |
 | 13 | **Betere, uitgebreidere en geïllustreerde Help** | ✅ Gedaan (24-11). 8 afbeeldingen per taal (venster, Kaart, Lagen, Banden, Console, Sats, Luisteren, Ruimte) met genummerde markeringen en genummerde uitleg eronder; tekst in `hud/help6.FIGURES`, afbeeldingen in `hud/help_img/<taal>/` via `make_help_images.py` (live gegevens, ~1 min per taal; opnieuw draaien als het uiterlijk verandert). Test bewaakt dat elke markering een onderdeel heeft. Meegenomen: 'Afstemmen'-knoppen in de briefing en de NL CAT-tekst pasten niet. |
-| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.3 t/m v6.0.7. |
+| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.8. |
 | 9 | **Wereldkaart nog scherper** | ✅ Gedaan (24-11): detailniveaus zoals online kaarten (`hud/map_detail.py`). Niveau 1 = 8192 px, niveau 2 = 16384 px, tegels van 512 px; pas bij ver inzoomen, alleen de zichtbare tegels, async geladen (cache 72 tegels). De eerste keer per stijl: origineel downloaden (NASA Blue Marble 24000 px 20 MB, nachtlichten 8 MB, SRTM-reliëf 6 MB) en tegels maken in de achtergrond (~15 s; melding onder de bel), in config/maps/detail (5–16 MB per stijl). Nacht, grijze lijn, propagatie, D-RAP en aurora worden over de tegels getekend. Uit te zetten: Instellingen → Kaart → Scherpere kaart bij inzoomen. |
 
 ## Gedaan in v6.0.3 t/m v6.0.7 (24 t/m 27-11-2026)
@@ -55,6 +55,21 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 32 | **Dockknoppen overal gelijk** (6.0.7) | ✅ Rechts in de onderste balk op elk scherm dezelfde knoppen in dezelfde volgorde (Lagen · Briefing · Zijpaneel · Nu · 24 uur · CAT-log · Beheren); wat niet bij het scherm hoort is grijs. Smal venster: alleen iconen. |
 | 33 | **Glas slecht zichtbaar (Satellieten beheren, Ruimte)** (6.0.7) | ✅ Instellingen → Kaart → Doorzichtigheid panelen (schuifregelaar, live). Zonder instelling houdt elke kaartstijl zijn eigen waarde. |
 | 34 | **Kustlijnlaag bij stijl "Alleen kustlijnen"** (6.0.7) | ✅ Vinkje grijs en uit (de kustlijnen zijn dan de kaart); de eigen keuze blijft bewaard voor andere stijlen. |
+
+
+## Gedaan in v6.0.8 (30-11-2026)
+
+Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.12 gebouwd.
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 36 | **Python 3.14 met PySide6 6.11.0** (6.0.8) | ✅ Zie M20: 6.12 gaf lege spinboxen en overlappende vinkjes. Alle platformen nu op dezelfde versies (`requirements-build.txt`). |
+| 37 | **Crash in achtergrondthreads** (6.0.8) | ✅ Zie #35 en M17: `modules/qthreads.keep_thread_alive()` op alle 21 plekken. |
+| 38 | **Lay-out bij 1440×900** (6.0.8) | ✅ Console, EiBi-filterregel en Ruimte-tabs passen (M7–M10). |
+| 39 | **Linux: uitklaplijsten wit** (6.0.8) | ✅ Zie M21. |
+| 40 | **macOS/Linux: `pyi_splash`-traceback bij het starten** (6.0.8) | ✅ Zie M16. |
+| 41 | **Website: Ubuntu-pakketten** (6.0.8) | ✅ Bij de Linux-uitleg (EN/NL): `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (M22). |
+| 42 | **`release_windows.ps1` in Windows PowerShell 5.1** (6.0.8) | ✅ Brak af op een `—` en op stderr van `gh`. Script nu ASCII-only (`9928056`). |
 
 ### Nog open
 
@@ -94,6 +109,6 @@ Schermafbeeldingen staan in `docs/fase1-macos/`. Linux is op 30-11 getest in WSL
 | M17 | **Windows-testjob faalde één keer zonder melding** | ✅ Opgelost (30-11), zelfde oorzaak als #35: achtergrondthreads die verdwenen terwijl ze liepen (`modules/qthreads.py`, alle 21 plekken). CI groen op alle vijf de platformen. |
 | M18 | **Gebouwde mac-app op een andere Mac testen** | ➖ Vervallen (30-11): geen tweede Mac beschikbaar. De Gatekeeper-tekst op de site blijft zoals hij is. |
 | M19 | **Mac: TLE's downloaden lukte niet** | ✅ Opgelost (29-11). Geen fout in de release: een proefbuild zonder certificaten (15:30) gebruikte de echte map `~/Library/Application Support/HAMIOS6`. Daardoor stonden SatNOGS en AMSAT 1 uur en CelesTrak 24 uur op wacht (`hamios_tle_meta.json`). Bestand gewist, daarna in de vrijgegeven 6.0.7-app getest: SatNOGS en AMSAT OK, log zonder fouten. Les: proefbuilds altijd met `HAMIOS6_HOME` op een tijdelijke map starten. CelesTrak gaf vanaf deze Mac een timeout (derde bron, niet nodig). |
-| M20 | **PySide6 6.12: getallen in spinboxen onzichtbaar, vinkjes overlappen** | ✅ Opgelost (30-11) door PySide6 terug te zetten naar **6.11.0** (`requirements-build.txt`). Regressie in 6.12 (kwam mee met de overstap naar Python 3.14): een QSpinBox met een rand of padding in de stylesheet krijgt een tekstveld van 1–15 px, dus o.a. de baanuren in het Sats-lagenpaneel waren leeg; en vinkjes werden te smal gemeten, waardoor in het Lagenpaneel tekst en vinkjes overlapten. Gemeten: 6.11 → tekstveld 42–56 px, 6.12 → 1–15 px. 6.11 heeft abi3-wheels voor Python 3.14 op alle platformen (Linux x86_64 glibc 2.34+, arm64 2.39+). De 6.0.7-downloads voor mac/Linux zijn met 6.12 gebouwd en hebben dit dus ook. Mac: omgeving opnieuw maken met `requirements-build.txt`. Bij een volgende PySide6-versie eerst deze punten controleren. |
+| M20 | **PySide6 6.12: getallen in spinboxen onzichtbaar, vinkjes overlappen** | ✅ Opgelost (30-11) door PySide6 terug te zetten naar **6.11.0** (`requirements-build.txt`). Regressie in 6.12 (kwam mee met de overstap naar Python 3.14): een QSpinBox met een rand of padding in de stylesheet krijgt een tekstveld van 1–15 px, dus o.a. de baanuren in het Sats-lagenpaneel waren leeg; en vinkjes werden te smal gemeten, waardoor in het Lagenpaneel tekst en vinkjes overlapten. Gemeten: 6.11 → tekstveld 42–56 px, 6.12 → 1–15 px. 6.11 heeft abi3-wheels voor Python 3.14 op alle platformen (Linux x86_64 glibc 2.34+, arm64 2.39+). De 6.0.7-downloads voor mac/Linux waren met 6.12 gebouwd; vervangen door **6.0.8** (30-11). Mac: omgeving opnieuw maken met `requirements-build.txt`. Bij een volgende PySide6-versie eerst deze punten controleren. |
 | M21 | **Linux: uitklaplijsten wit, tekst onleesbaar (Sats → Doppler)** | ✅ Opgelost (30-11). `hud/hudify.py` gaf de uitklaplijst van een keuzelijst de doorzichtige tabelstijl; op Linux ligt dat venster op wit. Uitklaplijsten krijgen nu een eigen donkere stijl (`POPUP_QSS`), geldt voor alle ingebouwde v5-panelen. Getest in WSL: leesbaar. Test in `tests/test_hudify.py`. |
 | M22 | **Linux-desktop testen** | ✅ Getest (30-11) in WSL2 (Ubuntu 24.04, WSLg, X11) met een CI-AppImage van de nieuwste code (testtag, geen release): start goed, geen fouten in de log; daarbij M21 gevonden en opgelost. Nodig op Ubuntu: `libxcb-cursor0` en `libxkbcommon-x11-0` (vermelden op de site). Wayland (`QT_QPA_PLATFORM=wayland`) en een echte Linux-pc nog niet apart gecontroleerd. |
