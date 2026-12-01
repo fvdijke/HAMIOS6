@@ -743,14 +743,9 @@ class LightningRadiusLayer(QGraphicsItem):
 
 # ── Satellite Layer ───────────────────────────────────────────────────────────
 
-_SAT_COLORS = [
-    QColor(255, 200,   0),   # goud
-    QColor(100, 220, 255),   # cyaan
-    QColor(100, 255, 100),   # groen
-    QColor(255, 140,   0),   # oranje
-    QColor(220, 100, 255),   # paars
-    QColor(255, 100, 100),   # rood
-]
+# Vaste kleur per satelliet: modules/sat_colors.py (zonder groen: groen = QTH in de footprint)
+from .sat_colors import HEXES as _SAT_HEXES
+_SAT_COLORS = [QColor(h) for h in _SAT_HEXES]
 
 
 class SatelliteLayer(QGraphicsItem):
@@ -765,6 +760,7 @@ class SatelliteLayer(QGraphicsItem):
         self._selected:  set[str] = set()
         self._path_sel:  set[str] = set()
         self._fp_sel:    set[str] = set()
+        self._colors:    dict[str, QColor] = {}     # naam → vaste kleur (cfg.sat_colors)
         self._back_h: int = 1
         self._fwd_h:  int = 12
         self._path_width: float = 1.2
@@ -836,6 +832,21 @@ class SatelliteLayer(QGraphicsItem):
         with self._lock:
             self._fp_sel = set(names)
         self.update()
+
+    def set_colors(self, colors: dict):
+        """Vaste kleur per satelliet (naam → "#rrggbb")."""
+        cols = {}
+        for n, h in (colors or {}).items():
+            c = QColor(h)
+            if c.isValid():
+                cols[n] = c
+        with self._lock:
+            self._colors = cols
+        self.update()
+
+    def color_of(self, name: str, index: int = 0) -> QColor:
+        """De kleur van een satelliet; zonder vaste kleur (oude config) op volgorde."""
+        return self._colors.get(name) or _SAT_COLORS[index % len(_SAT_COLORS)]
 
     def set_qth(self, lat: float, lon: float):
         with self._lock:
@@ -915,7 +926,7 @@ class SatelliteLayer(QGraphicsItem):
         k = zoom_k(self, painter)
 
         for i, name in enumerate(names):
-            color = _SAT_COLORS[i % len(_SAT_COLORS)]
+            color = self.color_of(name, i)
 
             # Footprint
             if name in fp_sel and name in pos:
@@ -926,7 +937,7 @@ class SatelliteLayer(QGraphicsItem):
                     with self._lock:
                         qth_lat = self._qth_lat
                         qth_lon = self._qth_lon
-                    _draw_footprint(painter, lat, lon, rho_deg, qth_lat, qth_lon, k)
+                    _draw_footprint(painter, lat, lon, rho_deg, qth_lat, qth_lon, k, color)
 
             # Orbitpaden
             if name in paths:
@@ -1047,17 +1058,26 @@ def _render_sat_icon(painter: QPainter, pt: QPointF, color: QColor):
 
 
 def _draw_footprint(painter: QPainter, sat_lat: float, sat_lon: float,
-                    rho_deg: float, qth_lat: float, qth_lon: float, k: float = 1.0):
+                    rho_deg: float, qth_lat: float, qth_lon: float, k: float = 1.0,
+                    color: QColor | None = None):
     """Teken satelliet-footprint — algoritme conform v4.0.2.
 
     Stap 1: polaire kap (kleine rechthoek bij de pool-tip) EERST.
     Stap 2: volledig polygoon erover heen (3× voor antimeridian).
     Bij poolpassage: geen rand op polygoon (zoals v4).
-    Geel = QTH buiten bereik, Groen = QTH zichtbaar.
+    Groen = QTH ligt in de footprint (satelliet nu bereikbaar); anders de vaste
+    kleur van de satelliet (zonder kleur: geel, zoals vroeger).
     """
     in_range = _qth_in_footprint(sat_lat, sat_lon, rho_deg, qth_lat, qth_lon)
-    c_fill = QColor(50, 220, 50,  80) if in_range else QColor(255, 220, 0,  60)
-    c_line = QColor(50, 220, 50, 200) if in_range else QColor(255, 200, 0, 180)
+    if in_range:
+        c_fill = QColor(50, 220, 50,  80)
+        c_line = QColor(50, 220, 50, 200)
+    elif color is not None:
+        c_fill = QColor(color.red(), color.green(), color.blue(), 55)
+        c_line = QColor(color.red(), color.green(), color.blue(), 180)
+    else:
+        c_fill = QColor(255, 220, 0,  60)
+        c_line = QColor(255, 200, 0, 180)
 
     # Geometrie hangt alleen van de satellietpositie af: gecachet per 0,05°
     kind, geom = _footprint_geom(round(sat_lat, 2), round(sat_lon, 2), round(rho_deg, 2))

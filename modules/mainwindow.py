@@ -1014,6 +1014,9 @@ class HAMIOSMainWindow(QMainWindow):
         self._map_view.set_satellite_visible(getattr(c, "sat_visible", False))
         self._migrate_sat_names(c)
         if c.sat_selected:
+            from .sat_colors import assign as _assign_colors
+            c.sat_colors = _assign_colors(c.sat_selected, getattr(c, "sat_colors", {}))
+            self._map_view.set_satellite_colors(c.sat_colors)
             self._map_view.set_satellite_selection(set(c.sat_selected))
             self._map_view.set_satellite_paths(set(c.sat_path))
             self._map_view.set_satellite_footprints(set(getattr(c, "sat_fp", [])))
@@ -1546,6 +1549,7 @@ class HAMIOSMainWindow(QMainWindow):
         dlg.live_pos_changed.connect(self._map_view.set_satellite_selection)
         dlg.live_path_changed.connect(self._map_view.set_satellite_paths)
         dlg.live_fp_changed.connect(self._map_view.set_satellite_footprints)
+        dlg.live_colors_changed.connect(self._map_view.set_satellite_colors)
 
         def _load_tle_now():
             tle = {}

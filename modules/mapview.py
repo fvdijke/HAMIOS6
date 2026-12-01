@@ -2121,6 +2121,10 @@ class MapView(QGraphicsView):
     def set_satellite_footprints(self, names: set):
         self._sat_layer.set_fp_selected(names)
 
+    def set_satellite_colors(self, colors: dict):
+        """Vaste kleur per satelliet (naam → "#rrggbb")."""
+        self._sat_layer.set_colors(colors)
+
     def set_satellite_hours(self, back_h: int, fwd_h: int):
         self._sat_layer.set_path_hours(back_h, fwd_h)
 

@@ -469,6 +469,9 @@ class Core(QObject):
         m.set_satellite_hours(getattr(c, "sat_back_h", 1), getattr(c, "sat_fwd_h", 12))
         m.set_satellite_visible(getattr(c, "sat_visible", False))
         if c.sat_selected:
+            from modules.sat_colors import assign as _assign_colors
+            c.sat_colors = _assign_colors(c.sat_selected, getattr(c, "sat_colors", {}))
+            m.set_satellite_colors(c.sat_colors)          # vóór de selectie: meteen de goede kleur
             m.set_satellite_selection(set(c.sat_selected))
             m.set_satellite_paths(set(c.sat_path))
             m.set_satellite_footprints(set(getattr(c, "sat_fp", [])))
@@ -888,6 +891,12 @@ class Core(QObject):
         dlg.live_pos_changed.connect(m.set_satellite_selection)
         dlg.live_path_changed.connect(m.set_satellite_paths)
         dlg.live_fp_changed.connect(m.set_satellite_footprints)
+
+        def on_colors(colors):
+            c.sat_colors = dict(colors)
+            m.set_satellite_colors(c.sat_colors)
+        dlg.live_colors_changed.connect(on_colors)
+        m.set_satellite_colors(dict(dlg._colors))         # nieuw toegewezen kleuren meteen
         dlg.accepted.connect(load_tle_now)
         dlg.tle_updated.connect(load_tle_now)
         QTimer.singleShot(200, load_tle_now)

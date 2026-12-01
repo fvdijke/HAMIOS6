@@ -6,12 +6,12 @@ Categorie-filter, uren-knoppen, Clear all, TLE vernieuwen.
 
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QColor
+from PySide6.QtGui import QFont, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QTreeWidget, QTreeWidgetItem, QHeaderView,
     QProgressBar, QFrame, QButtonGroup, QRadioButton,
-    QCheckBox, QSpinBox
+    QCheckBox, QSpinBox, QMenu
 )
 
 from .theme import (check_indicator_qss,
@@ -23,6 +23,7 @@ from .layers import (TLE_GROUPS, load_tle_cache, TleFetchThread, tle_cache_age_s
                      format_tle_age, tle_cache_is_stale)
 from .tle_sources import SOURCE_NAMES, migrate_names
 from .i18n import tr
+from . import sat_colors
 
 _QSS = f"""
 QDialog {{ background: {BG_PANEL}; }}
@@ -89,6 +90,20 @@ _COL_NAME = 0
 _COL_POS  = 1
 _COL_PATH = 2
 _COL_FP   = 3
+_COL_COL  = 4
+
+
+def _swatch(hex_color: str, size: int = 14) -> QIcon:
+    """Rond kleurblokje voor de kleurkolom en het keuzemenu."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QColor(0, 0, 0, 160))
+    p.setBrush(QColor(hex_color))
+    p.drawEllipse(1, 1, size - 2, size - 2)
+    p.end()
+    return QIcon(pm)
 
 
 
@@ -102,6 +117,7 @@ class SatelliteDialog(QDialog):
     live_pos_changed  = Signal(set)            # geselecteerde posities
     live_path_changed = Signal(set)            # geselecteerde paden
     live_fp_changed   = Signal(set)            # geselecteerde footprints
+    live_colors_changed = Signal(dict)         # naam → "#rrggbb"
     tle_updated       = Signal()               # nieuwe TLE-data → kaart bijwerken
 
     def __init__(self, sat_selected: list, sat_path: list,
@@ -111,6 +127,7 @@ class SatelliteDialog(QDialog):
         self._selected = set(sat_selected)
         self._path     = set(sat_path)
         self._fp       = set(sat_fp or [])
+        self._colors   = sat_colors.assign(self._selected, getattr(cfg, "sat_colors", {}) if cfg else {})
         self._back_h   = back_h
         self._fwd_h    = fwd_h
         self._cfg      = cfg          # voor auto-save bij sluiten
@@ -181,12 +198,15 @@ class SatelliteDialog(QDialog):
 
         # ── Satelliet tabel ───────────────────────────────────────────────
         self._tree = QTreeWidget()
-        self._tree.setColumnCount(4)
-        self._tree.setHeaderLabels([tr("sat.col.name"), tr("sat.col.pos"), tr("sat.col.path"), tr("sat.col.fp")])
+        self._tree.setColumnCount(5)
+        self._tree.setHeaderLabels([tr("sat.col.name"), tr("sat.col.pos"), tr("sat.col.path"),
+                                    tr("sat.col.fp"), tr("sat.col.color")])
         self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in (1, 2, 3):
+        for col in (1, 2, 3, 4):
             self._tree.header().setSectionResizeMode(col, QHeaderView.Fixed)
             self._tree.setColumnWidth(col, 68)
+        self._tree.headerItem().setToolTip(_COL_COL, tr("sat.color_tip"))
+        self._tree.itemClicked.connect(self._on_item_clicked)
         self._tree.setAlternatingRowColors(True)
         self._tree.setUniformRowHeights(True)
         self._tree.setRootIsDecorated(True)
@@ -295,6 +315,12 @@ class SatelliteDialog(QDialog):
         path = set(migrate_names(sorted(self._path),     cache, old))
         fp   = set(migrate_names(sorted(self._fp),       cache, old))
         if (sel, path, fp) != (self._selected, self._path, self._fp):
+            # kleur meenemen naar de nieuwe naam
+            for o, n in zip(sorted(self._selected), migrate_names(sorted(self._selected), cache, old)):
+                if o != n and o in self._colors and n not in self._colors:
+                    self._colors[n] = self._colors[o]
+            self._colors = sat_colors.assign(sel, self._colors)
+            self.live_colors_changed.emit(dict(self._colors))
             self._selected, self._path, self._fp = sel, path, fp
             self.live_pos_changed.emit(set(sel))
             self.live_path_changed.emit(set(path))
@@ -388,7 +414,7 @@ class SatelliteDialog(QDialog):
 
             for row in candidates:
                 name = row[0] if isinstance(row, list) else row
-                item = QTreeWidgetItem([""] * 4)
+                item = QTreeWidgetItem([""] * 5)
                 item.setText(0, name)
                 item.setFont(0, f8)
                 item.setData(0, Qt.UserRole, name)
@@ -406,6 +432,7 @@ class SatelliteDialog(QDialog):
 
                 cs_fp = Qt.Checked if name in self._fp else Qt.Unchecked
                 item.setCheckState(_COL_FP, cs_fp)
+                self._show_color(item, name)
 
                 grp_item.addChild(item)
 
@@ -432,6 +459,7 @@ class SatelliteDialog(QDialog):
             if on:
                 self._selected.add(name)
                 item.setForeground(0, QColor(TEXT_BODY))
+                self._colors = sat_colors.assign(self._selected, self._colors)
             else:
                 self._selected.discard(name)
                 self._path.discard(name)
@@ -440,6 +468,7 @@ class SatelliteDialog(QDialog):
                 item.setCheckState(_COL_PATH, Qt.Unchecked)
                 item.setCheckState(_COL_FP,   Qt.Unchecked)
                 item.setForeground(0, QColor(TEXT_DIM))
+            self._show_color(item, name)
 
         elif col == _COL_PATH:
             if item.checkState(_COL_PATH) == Qt.Checked:
@@ -460,10 +489,57 @@ class SatelliteDialog(QDialog):
                 self._fp.discard(name)
 
         self._tree.blockSignals(False)
-        # Direct live toepassen
+        # Direct live toepassen (kleuren eerst: een nieuwe satelliet verschijnt meteen goed)
+        if col == _COL_POS:
+            self.live_colors_changed.emit(dict(self._colors))
         self.live_pos_changed.emit(set(self._selected))
         self.live_path_changed.emit(set(self._path))
         self.live_fp_changed.emit(set(self._fp))
+
+    # ── Kleur per satelliet ───────────────────────────────────────────────────
+    def _show_color(self, item: QTreeWidgetItem, name: str):
+        """Kleurblokje alleen bij gevolgde satellieten (anders leeg)."""
+        if name in self._selected and name in self._colors:
+            item.setIcon(_COL_COL, _swatch(self._colors[name]))
+            item.setToolTip(_COL_COL, tr("sat.color_tip"))
+        else:
+            item.setIcon(_COL_COL, QIcon())
+            item.setToolTip(_COL_COL, "")
+
+    def _on_item_clicked(self, item: QTreeWidgetItem, col: int):
+        name = item.data(0, Qt.UserRole)
+        if col != _COL_COL or not name or name not in self._selected:
+            return
+        menu = QMenu(self)
+        for key, hx in sat_colors.PALETTE:
+            act = menu.addAction(_swatch(hx), tr(f"satcol.{key}"))
+            act.setCheckable(True)
+            act.setChecked(self._colors.get(name) == hx)
+            act.setData(hx)
+        from PySide6.QtCore import QPoint
+        rect = self._tree.visualItemRect(item)
+        x = self._tree.header().sectionViewportPosition(_COL_COL)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(QPoint(x, rect.bottom())))
+        if chosen is not None:
+            self.set_color(name, chosen.data())
+
+    def set_color(self, name: str, hex_color: str):
+        """Kleur van één satelliet zetten (alleen kleuren uit het palet)."""
+        if hex_color not in sat_colors.HEXES or self._colors.get(name) == hex_color:
+            return
+        self._colors[name] = hex_color
+        it = self._find_item(name)
+        if it is not None:
+            self._show_color(it, name)
+        self.live_colors_changed.emit(dict(self._colors))
+
+    def _find_item(self, name: str):
+        for i in range(self._tree.topLevelItemCount()):
+            grp = self._tree.topLevelItem(i)
+            for j in range(grp.childCount()):
+                if grp.child(j).data(0, Qt.UserRole) == name:
+                    return grp.child(j)
+        return None
 
     def _clear_all(self):
         self._selected.clear()
@@ -483,6 +559,7 @@ class SatelliteDialog(QDialog):
         self._cfg.sat_selected   = list(self._selected)
         self._cfg.sat_path       = list(self._path)
         self._cfg.sat_fp         = list(self._fp)
+        self._cfg.sat_colors     = dict(self._colors)
         self._cfg.sat_back_h     = self._back_spin.value()
         self._cfg.sat_fwd_h      = self._fwd_spin.value()
         self._cfg.sat_filter_sel = self._sel_toggle.isChecked()

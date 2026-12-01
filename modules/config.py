@@ -119,6 +119,7 @@ class AppConfig:
     sat_selected:   list  = field(default_factory=list)
     sat_path:       list  = field(default_factory=list)
     sat_fp:         list  = field(default_factory=list)
+    sat_colors:     dict  = field(default_factory=dict)  # naam → "#rrggbb" (modules/sat_colors.py)
     sat_back_h:     int   = 1
     sat_fwd_h:      int   = 1
     sat_path_width: float = 1.2
