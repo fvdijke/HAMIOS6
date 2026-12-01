@@ -71,6 +71,12 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 41 | **Website: Ubuntu-pakketten** (6.0.8) | ✅ Bij de Linux-uitleg (EN/NL): `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (M22). |
 | 42 | **`release_windows.ps1` in Windows PowerShell 5.1** (6.0.8) | ✅ Brak af op een `—` en op stderr van `gh`. Script nu ASCII-only (`9928056`). |
 
+## Gedaan in v6.0.9 (01-12-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 43 | **Vaste kleur per satelliet** (6.0.9) | ✅ Icoon, naam, baan en footprint in één kleur per satelliet, zodat footprints uit elkaar te houden zijn. 8 kleuren zonder groen (groen = QTH ligt in de footprint, zoals voorheen). Een nieuwe satelliet krijgt de minst gebruikte kleur en houdt die (`cfg.sat_colors`, `modules/sat_colors.py`); zelf kiezen in Satellieten beheren, kolom Kleur. Vroeger hing de kleur af van de plek in de lijst en was elke footprint geel. Tests: `tests/test_sat_colors.py`. |
+
 ### Nog open
 
 | # | Punt | Aantekening |
