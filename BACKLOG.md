@@ -123,7 +123,7 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 63 | **Doppler-paneel standaard breed genoeg** (6.0.13) | ✅ Standaard 640 px (max. 40 % van de breedte, was 400 px): de omschrijving van de zenders past (ISS: ~630 px). Doppler laat onder zich ruimte voor *Lanceringen* (de tabel scrolt dan); Lanceringen toont daarvoor minstens 4 rijen en 90 px details (was 6 en 130), groter slepen kan altijd. |
 | 64 | **"Alleen kustlijnen" echt alleen lijnen** (6.0.13) | ✅ Kaartstijl *Alleen kustlijnen* vult het land niet meer: effen achtergrond met alleen de omtrek van land en eilanden (iets helderder lijn), kleine eilanden als stipje (`hud/coast.py`). Test in `tests/test_hud_map.py`. |
 
-## Gedaan in v6.0.14 (04-12-2026, nog niet uitgebracht)
+## Gedaan in v6.0.14 (04-12-2026)
 
 | # | Punt | Aantekening |
 |---|------|-------------|
