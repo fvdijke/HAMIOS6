@@ -23,7 +23,7 @@ import json
 import os
 import re
 
-VERSION = "6.0.14"
+VERSION = "6.0.15"
 CHANNEL = "beta"                      # "beta" zolang HAMIOS 6 naast v5 draait
 VERSION_LABEL = f"{VERSION} {CHANNEL}".strip()
 

@@ -130,6 +130,13 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 65 | **Alle tijden in QTH-tijd, of in UTC** (6.0.14) | ✅ Eén plek voor tijden op het scherm: `modules/qtime.py`. Standaard QTH-tijd (tijdzone van de QTH, niet van de pc); *Instellingen → Station → Tijd*: vinkje *Alle tijden in UTC tonen* (`cfg.time_utc`, uit) en *Zomertijd (DST)* (`cfg.time_dst`, aan; uit = hele jaar standaardtijd). Omgezet: Passes (Op, Zicht), satelliet-hover, kaart (volgende pass, zon, D-RAP, briefingtijd, DX-pop-up), Lanceringen, Bronnen, Banden (radar, tijd-as, volgende verandering), DX-spots en Watchlist (UTC-tijden omgerekend, kolomkop = zone), WSPR, Mijn signaal, Pad-voorspelling, 24-uurs heatmap, adviseur, EiBi-schema (kolom en details). De klok in de bovenbalk toont altijd QTH-tijd (met de DST-keuze) én UTC. Bewust in UTC gelaten: logregels in de notities (Luisteren) en interne berekeningen. Tests: `tests/test_qtime.py`. |
 | 66 | **HAMIOS hing bij CAT uitzetten** (6.0.14, nagekomen: zelfde versie opnieuw gebouwd) | ✅ Melding 04-12: *Enable CAT* uitvinken in Instellingen → HAMIOS reageerde niet meer (FT-950 op COM7; proces wachtte, geen CPU). Oorzaak: de COM-poort werd op de hoofdthread gesloten, wachtend op het slot van de poll-thread, die zonder schrijf-time-out kon blijven hangen in de USB-driver. Nu: loskoppelen in een achtergrond-thread (HUD meteen "uit"), `write_timeout` 1 s op de poort, `disconnect()` wacht max. 3 s op het slot en sluit de poort dan toch; opnieuw aanzetten gebruikt een nieuwe CatInterface zodra de oude poort dicht is. Tests: `tests/test_cat_stop.py`. |
 
+## Gedaan in v6.0.15 (04-12-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 67 | **Graticule: aan/uit, hoofd- en sublijnen, kleur en dikte** (6.0.15) | ✅ *Instellingen → Kaart → Graticule*: graticule tonen (`show_grat`), hoofdlijnen om de 10/15/20/30/45° met labels (`grat_step`), sublijnen om de 1/2/5/10/15° of uit (`grat_sub`), lijnkleur (blauw, wit, lichtgrijs, grijs, donkergrijs, zwart, cyaan, groen, geel, oranje, rood; `grat_color`), dikte hoofd- en sublijnen (`grat_width`, `grat_sub_width`) en dekking (`grat_opacity`). Sublijnen zijn lichter en altijd dunner dan de hoofdlijnen (max. 75 %). Tests: `tests/test_graticule.py`. |
+| 65 | **Nagekomen: Bands → Openingen vandaag in QTH-tijd** (6.0.15) | ✅ Het blok *Openingen vandaag* stond nog in UTC. Nu in QTH-tijd (of UTC als dat is aangevinkt); de kop noemt de zone (bv. "Openingen vandaag · CET"). Test: `test_openings_in_qth_time`. |
+
 ### Nog open
 
 | # | Punt | Aantekening |
