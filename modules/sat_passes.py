@@ -177,6 +177,18 @@ def _peak(l1, l2, lat, lon, t0, t1) -> tuple[_dt.datetime, float]:
     return tm, _elev(l1, l2, lat, lon, tm)
 
 
+def next_pass(line1: str, line2: str, lat: float, lon: float,
+              now: _dt.datetime | None = None, hours: float = 24) -> SatPass | None:
+    """De lopende of eerstvolgende overkomst boven de QTH (met de echte AOS, ook
+    als die al voorbij is), of None. ~10 ms voor 24 uur."""
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    start = now - _dt.timedelta(minutes=30)       # een lopende pass: echte AOS vinden
+    for p in predict_passes({"_": (line1, line2)}, lat, lon, start=start, hours=hours + 0.5):
+        if p.los > now and p.aos > start:          # aos == start: begon vóór het zoekvenster
+            return p
+    return None
+
+
 def predict_passes(tles: dict, lat: float, lon: float,
                    start: _dt.datetime | None = None, hours: float = 24,
                    min_el: float = 0.0, step_s: int = 60) -> list[SatPass]:

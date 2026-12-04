@@ -83,6 +83,21 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 |---|------|-------------|
 | 44 | **macOS: vinkjes en keuzerondjes overlapten in rasters** (6.0.10) | ✅ De macOS-stijl gaf QCheckBox/QRadioButton een kleinere lay-outrechthoek dan de widget (native Mac-marges eraf), terwijl HAMIOS eigen 16 px-indicatoren tekent: rijen kwamen 12 px uit elkaar (Kaartlagen, kaartstijl, panels). Een proxy-stijl, alleen op macOS, laat de lay-out de echte widgetrechthoek gebruiken: nu 18 px. Windows en Linux ongewijzigd (`hud/osinfo.py`, `hud/style.py`, `4b4314b`). Tests: `tests/test_multiplatform.py`. |
 
+## Gedaan in v6.0.11 (04-12-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 45 | **Meer contrast dag/nacht** (6.0.11) | ✅ Nachtzijde donkerder en scherper begrensd (`NIGHT_ALPHA` 225, `NIGHT_RAMP` 3.2, `modules/mapview.py`). |
+| 46 | **Panelen verplaatsen en verbergen** (6.0.11) | ✅ Elk paneel (Kaart: briefing, zijpaneel, ruimteweer, onweer, volgende pass; Sats: passes, Doppler, lanceringen; propagatie-overzicht) heeft een greep om te slepen en een kruisje om te verbergen. Verborgen panelen komen terug via Lagen; dubbelklik op de greep of "Panelen terug op hun plek" zet ze terug. Plekken in `cfg.panel_pos` (`hud/movable.py`). Tests: `tests/test_panels_move.py`. |
+| 47 | **Zijpaneel/Path: band aanklikken = band propagatiekaart** (6.0.11) | ✅ `hud/path_grid.py` `band_clicked`, kader om de huidige band. |
+| 48 | **Satelliet: mouse-over met AOS/LOS in QTH-tijd** (6.0.11) | ✅ Zwevend label met de lopende of eerstvolgende pass (`sat_pass_html`, `next_pass` begint 30 min eerder voor een lopende pass). Tests: `tests/test_sat_hover.py`. |
+| 49 | **Meer satellietgroepen** (6.0.11) | ✅ Stations, Earth obs. (o.a. Landsat), Science, Brightest, GNSS; één ronde per 24 uur van CelesTrak, met de TLE API (tle.ivanstanojevic.me) als reserve op naam. Groepkeuze in de satellietbeheerder nu een keuzelijst. Tests: `tests/test_tle_extra.py`. |
+| 50 | **Satellietbronnen aan/uit** (6.0.11) | ✅ Instellingen → Resources: SatNOGS, AMSAT, CelesTrak en TLE API los aan/uit (`cfg.sat_sources`); een bron die uit staat wordt nooit benaderd. Space-Track (account) en N2YO (API-sleutel) niet ingebouwd. |
+| 51 | **Satellieten bewegen vloeiend** (6.0.11) | ✅ Positie nu en over 10 s, daartussen elke 250 ms geïnterpoleerd (ook over de datumgrens); iconen worden over de bewaarde kaartafbeelding getekend (~2,5 ms per stap). |
+| 52 | **Satelliet aanklikken = kader in Passes** (6.0.11) | ✅ Oranje ring op de kaart en kader om de rijen van die satelliet in Passes (`RowFrame`, `hud/sats_page.py`). |
+| 53 | **Sats: paneel Lanceringen** (6.0.11) | ✅ Komende en recente raketlanceringen van Launch Library 2 (The Space Devs, gratis, 15 verzoeken per uur per IP). Filter per aanbieder, volgen per lancering of per aanbieder (standaard SpaceX en NASA), aftelling, meldingen op T-60 en T-10 en bij de uitslag. Vraagt eerst de limiet op (telt niet mee), volgt Retry-After, recente lanceringen elke 2 uur. Bron "Rocket launches" in Resources (0 = uit). `modules/launches.py`, `hud/launches_panel.py`. Tests: `tests/test_launches.py`. |
+| 54 | **Foutmelding bij afsluiten (kaart)** (6.0.11) | ✅ Bij het opruimen schoof Qt de kaart nog en startte dat de interactiemodus; nu overgeslagen tijdens het afsluiten (`modules/mapview.py`). |
+
 ### Nog open
 
 | # | Punt | Aantekening |

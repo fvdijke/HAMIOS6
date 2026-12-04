@@ -23,6 +23,73 @@ from .embed import EmbedPanel
 from .glass import label
 from .strings import t
 
+def short_sat(name: str) -> str:
+    """Naam zoals in de Passes-lijst (zonder toevoeging tussen haakjes, max. 18 tekens)."""
+    return (name or "").split("(")[0].strip()[:18]
+
+
+class RowFrame(QWidget):
+    """Kader om de rijen van één satelliet in een tabel (doorzichtig, over de rijen heen).
+    Het v5-onderdeel eronder blijft ongewijzigd; kolom 0 bevat de korte naam."""
+
+    def __init__(self, table):
+        super().__init__(table.viewport())
+        self._table = table
+        self.name = ""
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        table.viewport().installEventFilter(self)
+        table.verticalScrollBar().valueChanged.connect(self.update)
+        m = table.model()
+        for sig in (m.dataChanged, m.rowsInserted, m.rowsRemoved, m.modelReset, m.layoutChanged):
+            sig.connect(self.update)
+        self.resize(table.viewport().size())
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+        if ev.type() == QEvent.Type.Resize:
+            self.resize(obj.size())
+        return False
+
+    def rows(self) -> list[int]:
+        t = self._table
+        if not self.name:
+            return []
+        out = []
+        for r in range(t.rowCount()):
+            it = t.item(r, 0)
+            if it is not None and it.text() == self.name:
+                out.append(r)
+        return out
+
+    def set_name(self, name: str):
+        self.name = short_sat(name)
+        rows = self.rows()
+        if rows:
+            self._table.scrollToItem(self._table.item(rows[0], 0))
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, _ev):
+        from PySide6.QtGui import QColor, QPainter, QPen
+        from PySide6.QtCore import QRectF
+        rows = self.rows()
+        if not rows:
+            return
+        t = self._table
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(S.ACCENT), 1.6))
+        p.setBrush(QColor(255, 154, 31, 26))
+        w = self.width()
+        for r in rows:
+            y, h = t.rowViewportPosition(r), t.rowHeight(r)
+            if y + h < 0 or y > self.height():
+                continue
+            p.drawRoundedRect(QRectF(1.5, y + 1.5, w - 3, h - 3), 5, 5)
+        p.end()
+
+
 _CHIP = ("color: %s; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);"
          " border-radius: 12px; padding: 3px 10px;" % S.TEXT)
 
@@ -66,21 +133,38 @@ class SatsPage(QWidget):
             if w is not None:
                 gate.bind(w)                             # afstemmen/volgen kan pas met radio
 
+        from .launches_panel import LaunchesWidget
+        self.launches_w = LaunchesWidget(core)
+        self.launches = EmbedPanel(t("sats.launches"), self.launches_w, self)
+        self._panels = {"passes": self.passes, "doppler": self.doppler, "launches": self.launches}
+
         self.btn_manage = PanelButton("sats", t("sats.manage_short"), checkable=False)
         self.btn_manage.clicked.connect(lambda: core.open_sat_dialog(self.window()))
         sp = dict(getattr(cfg, "sats_panels", {}) or {})
         self.passes.setVisible(sp.get("passes", True))
         self.doppler.setVisible(sp.get("doppler", True))
+        self.launches.setVisible(sp.get("launches", True))
         from .map_page import LayersPopup
         self.layers = LayersPopup(core, self, panels=[         # eigen lagen, los van de Kaart
             ("passes", t("sats.passes_short"), lambda: not self.passes.isHidden(),
              lambda on: self._show_panel("passes", on)),
             ("doppler", t("sats.doppler_short"), lambda: not self.doppler.isHidden(),
              lambda on: self._show_panel("doppler", on)),
-        ], orbits=True)
+            ("launches", t("sats.launches_short"), lambda: not self.launches.isHidden(),
+             lambda on: self._show_panel("launches", on)),
+        ], orbits=True, reset_positions=self._reset_positions)
         self.layers.hide()
+        from .movable import make_movable
+        for key, pnl in self._panels.items():
+            make_movable(pnl, f"sats.{key}", cfg, lambda k=key: self._show_panel(k, False),
+                         lambda: self._fit(force=True))
         self.btn_layer = PanelButton("layers", t("dock.layers"))
         self.btn_layer.toggled.connect(self._toggle_layers)
+
+        # Satelliet op de kaart aangeklikt: kader om zijn rijen in Passes
+        tbl = getattr(self.passes_w, "_table", None)
+        self.row_frame = RowFrame(tbl) if tbl is not None else None
+        core.map.sat_clicked.connect(self._sat_clicked)
 
         core.sats_changed.connect(self._refresh)
         self._refresh()
@@ -134,12 +218,22 @@ class SatsPage(QWidget):
 
     def _show_panel(self, key: str, on: bool):
         from modules.config import save_config
-        (self.passes if key == "passes" else self.doppler).setVisible(on)
+        self._panels[key].setVisible(on)
         c = self._core.cfg
         sp = dict(getattr(c, "sats_panels", {}) or {})
         sp[key] = bool(on)
         c.sats_panels = sp
         save_config(c)
+        self.layers.sync()                           # vinkje volgt (ook bij het kruisje op het paneel)
+        self._fit(force=True)
+
+    def _sat_clicked(self, name: str):
+        if self.row_frame is not None:
+            self.row_frame.set_name(name)
+
+    def _reset_positions(self):
+        from .movable import reset_all
+        reset_all(self._core.cfg, "sats.")
         self._fit(force=True)
 
     def _refresh(self):
@@ -168,13 +262,27 @@ class SatsPage(QWidget):
         dw = min(400, int(w * 0.28))
         ph = max(180, min(h, fit_height(self.passes)))
         dh = max(180, min(h, fit_height(self.doppler)))
-        if not force and (self.passes.geometry().getRect() == (0, 0, pw, ph)
-                          and self.doppler.geometry().getRect() == (w - dw, 0, dw, dh)):
+        lw = min(480, int(w * 0.32))
+        gap = 10
+        ly = dh + gap if not self.doppler.isHidden() else 0          # onder Doppler (rechts)
+        need = max(200, self.launches.minimumSizeHint().height())     # nooit kleiner dan de inhoud
+        lh = min(h, max(need, min(h - ly, fit_height(self.launches))))
+        if ly + lh > h:                                               # past niet: dan maar over Doppler heen
+            ly = max(0, h - lh)
+        want = {self.passes: (0, 0, pw, ph), self.doppler: (w - dw, 0, dw, dh),
+                self.launches: (w - lw, ly, lw, lh)}
+        from .movable import apply_pos
+        if not force and not (getattr(self._core.cfg, "panel_pos", None) or {}) and all(
+                p.geometry().getRect() == r for p, r in want.items()):
             return
-        self.passes.setGeometry(0, 0, pw, ph)
-        self.doppler.setGeometry(w - dw, 0, dw, dh)
+        before = [p.geometry() for p in want]
+        for p, r in want.items():
+            p.setGeometry(*r)
+        apply_pos(*want)                                 # versleepte panelen: eigen plek
+        if not force and before == [p.geometry() for p in want]:
+            return
         region = QRegion()
-        for pnl in (self.passes, self.doppler):
+        for pnl in want:
             if not pnl.isHidden():
                 region = region.united(QRegion(pnl.geometry()))
         if region.isEmpty():

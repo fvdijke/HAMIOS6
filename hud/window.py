@@ -149,6 +149,8 @@ class HudWindow(QMainWindow):
             self.overview_popup = OverviewPopup(core, root)
             self.overview_popup.closed.connect(lambda: self.dock.overview.setChecked(False))
             self.overview_popup.resized.connect(self._layout)
+            from .movable import make_movable          # verslepen; sluiten blijft de eigen knop
+            make_movable(self.overview_popup, "win.overview", cfg, None, self._layout)
             self.dock.overview_toggled.connect(self._toggle_overview)
         else:
             self.dock.overview.hide()
@@ -518,6 +520,8 @@ class HudWindow(QMainWindow):
             ow = min(1180, r.width() - 2 * m)
             oh = max(140, min(op.preferred_height(ow), bottom - top))   # zo hoog als de kaartjes
             op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
+            from .movable import apply_pos
+            apply_pos(op)                                # versleept: eigen plek (binnen het venster)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = right_edge - ((S.CATBAR_W + S.GAP) if cat_visible else 0)

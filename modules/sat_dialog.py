@@ -174,18 +174,16 @@ class SatelliteDialog(QDialog):
         lbl_cat = QLabel(tr("sat.cat_lbl"))
         lbl_cat.setFont(f8)
         cat_row.addWidget(lbl_cat)
-        self._cat_group = QButtonGroup(self)
-        self._cat_btns: dict[str, QRadioButton] = {}
-        for cat in [tr("sat.filter.all")] + sorted(TLE_GROUPS.keys()):
-            rb = QRadioButton(cat)
-            rb.setFont(f8)
-            rb.setChecked(cat == tr("sat.filter.all"))
-            # Gebruik toggled (betrouwbaar bij exclusieve QButtonGroup):
-            # on=True alleen als deze knop net geselecteerd wordt
-            rb.pressed.connect(lambda c=cat: self._set_cat(c))
-            self._cat_group.addButton(rb)
-            self._cat_btns[cat] = rb
-            cat_row.addWidget(rb)
+        # 6.0.11: keuzelijst i.p.v. een rij keuzerondjes (met Landsat e.d. erbij werden
+        # dat er tien en vielen de namen weg)
+        from PySide6.QtWidgets import QComboBox
+        self._cat_combo = QComboBox()
+        self._cat_combo.setFont(f8)
+        self._cat_combo.addItems([tr("sat.filter.all")] + sorted(TLE_GROUPS.keys()))
+        self._cat_combo.setMaxVisibleItems(self._cat_combo.count())
+        self._cat_combo.setMinimumWidth(140)
+        self._cat_combo.currentTextChanged.connect(self._set_cat)
+        cat_row.addWidget(self._cat_combo)
         cat_row.addStretch()
         # Vinkje: NIET in de exclusieve radiogroep — zelfstandig aan/uit
         self._sel_toggle = QCheckBox(tr("sat.filter.sel"))

@@ -97,6 +97,8 @@ class Core(QObject):
     source_refresh_requested = Signal(str)   # 'nu verversen' voor bronnen buiten Core (zon)
     intervals_changed   = Signal()           # verversingstijden aangepast
     eibi_updated        = Signal()           # nieuwe EiBi-lijst opgeslagen
+    launches_updated    = Signal()           # lanceringen (Launch Library 2) of 'volgen' gewijzigd
+    _launches_fetched   = Signal(object, bool)
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
@@ -110,9 +112,18 @@ class Core(QObject):
         self.alerts = AlertCenter(cfg, self)
         self._last_cat = tuple(getattr(cfg, k, None) for k in self._CAT_KEYS)
         self.source_status: dict[str, tuple[float, bool]] = {}   # bron → (tijd, gelukt)
+        from modules import tle_sources as _TS
+        _TS.set_enabled(getattr(cfg, "sat_sources", None))      # satellietbronnen aan/uit
         self._applied: dict[str, float] = {}
         self._src_timers: dict[str, QTimer] = {}
         self._last_lang = getattr(cfg, "language", "en")
+        from modules import launches as _LS
+        self.launches: dict = _LS.load_cache()            # meteen tonen, zonder verzoek
+        self._launch_busy = False
+        self._launch_sent: set = set()                    # al gemelde drempels
+        _LS.due_alerts(self.launches, getattr(cfg, "launch_follow", []), getattr(cfg, "launch_follow_prov", []),
+                       self._launch_sent)                 # wat al voorbij is: niet opnieuw melden
+        self._launches_fetched.connect(self._on_launches)
 
         # ── kaart ──────────────────────────────────────────────────────────────
         self.map = StyledMapView(self.current_map_style())
@@ -193,6 +204,8 @@ class Core(QObject):
                 self._show_weather(kind, True)
         QTimer.singleShot(20_000, self, self._auto_tle)                # verouderde TLE's bijwerken
         QTimer.singleShot(25_000, self, self._auto_eibi)               # verouderde EiBi-lijst bijwerken
+        QTimer.singleShot(12_000, self, self._auto_launches)           # lanceringen (Sats)
+        self._every(20_000, self._check_launches)                      # meldingen T-60 / T-10
         if hasattr(self.map, "download_missing_maps"):
             # v5 geeft de threads terug zonder ze te starten (de v5-splash deed dat);
             # zonder start() kwam de scherpe kaart (3840 px) er nooit
@@ -233,6 +246,15 @@ class Core(QObject):
         threading.Thread(target=self.map._lightning._worker.stop, daemon=True, name="stop-lightning").start()
 
     # ── gegevensbronnen: verversingstijden, status, nu verversen ────────────
+    def set_sat_source(self, key: str, on: bool):
+        """Satellietbron aan/uit (Instellingen → Resources); uit = niet meer benaderen."""
+        from modules import tle_sources as _TS
+        d = dict(getattr(self.cfg, "sat_sources", None) or {})
+        d[key] = bool(on)
+        self.cfg.sat_sources = d
+        _TS.set_enabled(d)
+        save_config(self.cfg)
+
     def _src_timer(self, key: str, fn) -> QTimer:
         t = self._src_timers.get(key)
         if t is None:
@@ -245,6 +267,8 @@ class Core(QObject):
         """Verversingstijden uit de instellingen op alle bronnen zetten. Alleen wat
         veranderd is (de NOAA-ronde haalt bij elke wijziging meteen op)."""
         from . import sources as SRC
+        from modules import tle_sources as _TS
+        _TS.set_enabled(getattr(self.cfg, "sat_sources", None))
         c, m = self.cfg, self.map
         now = {k: SRC.minutes(c, k) for k in SRC.BY_KEY if SRC.BY_KEY[k].kind == "timed"}
         changed = {k for k, v in now.items() if force or self._applied.get(k) != v}
@@ -279,6 +303,8 @@ class Core(QObject):
             restart(self._src_timer("tle", self._auto_tle), "tle")          # zelf leeftijd controleren
         if "eibi" in changed:
             restart(self._src_timer("eibi", self._auto_eibi), "eibi")
+        if "launches" in changed:
+            restart(self._src_timer("launches", self._auto_launches), "launches")
         if "cty" in changed:
             from modules import cty as _cty
             _cty.MAX_AGE_S = int(now["cty"] * 60)
@@ -322,6 +348,8 @@ class Core(QObject):
             self._auto_tle(force=True)
         elif key == "eibi":
             self._auto_eibi(force=True)
+        elif key == "launches":
+            self._auto_launches(force=True)
         elif key == "cty":
             self._auto_cty(force=True)
         else:
@@ -356,7 +384,10 @@ class Core(QObject):
         from modules.layers import TleFetchThread, tle_cache_age_seconds
         mins = SRC.minutes(self.cfg, "tle")
         age = tle_cache_age_seconds()
-        if not force and (mins <= 0 or (age is not None and age < mins * 60)):
+        from modules.layers import load_tle_cache
+        from modules import tle_sources as TS
+        new_groups = mins > 0 and TS.extra_due(load_tle_cache() or {})   # Landsat e.d.: nog nooit opgehaald
+        if not force and not new_groups and (mins <= 0 or (age is not None and age < mins * 60)):
             return
         if getattr(self, "_tle_thread", None) is not None:
             return
@@ -403,6 +434,84 @@ class Core(QObject):
         t.finished.connect(lambda: setattr(self, "_eibi_thread", None))
         self._eibi_thread = t
         t.start()
+
+    # ── raketlanceringen (Launch Library 2) ─────────────────────────────────
+    def _auto_launches(self, force: bool = False):
+        """Lanceringen ophalen als de ingestelde tijd om is (0 = uit: nooit benaderen).
+        'Nu verversen' respecteert de minimale tussentijd van de gratis API."""
+        from . import sources as SRC
+        from modules import launches as LS
+        mins = SRC.minutes(self.cfg, "launches")
+        import os as _os
+        if self._launch_busy or mins <= 0 or _os.environ.get("HAMIOS_OFFLINE") == "1":   # tests: geen verbinding
+            return
+        if not force and not LS.is_due(self.launches, mins):
+            return
+        if LS.seconds_until_allowed(self.launches) > 0:
+            self.mark_source("launches", not self.launches.get("error"))
+            self._launch_retry()
+            return
+        self._launch_busy = True
+        old = dict(self.launches)
+
+        def run():
+            try:
+                cache, ok = LS.fetch(old)
+            except Exception:                       # noqa: BLE001 — nooit de app laten vallen
+                cache, ok = old, False
+            self._launches_fetched.emit(cache, ok)
+        threading.Thread(target=run, daemon=True, name="launches").start()
+
+    def _on_launches(self, cache: dict, ok: bool):
+        self._launch_busy = False
+        self.launches = cache or {}
+        self.mark_source("launches", ok)
+        if not ok:
+            self._launch_retry()
+        self.launches_updated.emit()
+        self._check_launches()
+
+    def _launch_retry(self):
+        """Na een weigering of tijdens de wachttijd: opnieuw proberen zodra het weer mag
+        (niet pas bij de volgende ronde van de timer)."""
+        from modules import launches as LS
+        wait = LS.seconds_until_allowed(self.launches)
+        if not self.launches.get("error") or not 0 < wait < 2 * 3600 or getattr(self, "_launch_retry_on", False):
+            return
+        self._launch_retry_on = True
+
+        def again():
+            self._launch_retry_on = False
+            self._auto_launches()
+        QTimer.singleShot(int(wait * 1000) + 2000, self, again)
+
+    def follow_launch(self, launch_id: str = "", provider: str = "", on: bool = True):
+        """Een lancering of een hele aanbieder volgen (meldingen) of niet meer."""
+        c = self.cfg
+        for attr, val in (("launch_follow", launch_id), ("launch_follow_prov", provider)):
+            if not val:
+                continue
+            cur = [x for x in (getattr(c, attr, None) or []) if x != val]
+            if on:
+                cur.append(val)
+            setattr(c, attr, cur)
+        save_config(c)
+        self.launches_updated.emit()
+
+    def _check_launches(self):
+        from modules import launches as LS
+        from .strings import t
+        c = self.cfg
+        for kind, x, mins in LS.due_alerts(self.launches, getattr(c, "launch_follow", []),
+                                          getattr(c, "launch_follow_prov", []), self._launch_sent):
+            name = f"{x.get('rocket', '')} · {x.get('mission', '')}"
+            if kind == "soon":
+                self.alerts.add("🚀", t("launch.alert_soon", name=name, n=mins,
+                                       prov=x.get("provider", "")), "#FFB74D", t("launch.source"))
+            else:
+                good = x.get("status") in LS.DONE_OK
+                self.alerts.add("🚀", t("launch.alert_ok" if good else "launch.alert_fail", name=name),
+                                "#7CFC9A" if good else "#FF5C5C", t("launch.source"))
 
     def _auto_cty(self, force: bool = False):
         from modules import cty as _cty

@@ -107,7 +107,6 @@ class HudPropTips(PropTipsWidget):
 class OverviewPopup(GlassPanel):
     closed = Signal()
     resized = Signal()                 # inhoud veranderd → venster past de hoogte aan
-    _HEAD = 12 + 30 + 8 + 14           # marges boven/onder + kopregel + tussenruimte
 
     def __init__(self, core, parent=None):
         super().__init__(parent)                  # zelfde glas als de andere panelen (semi-transparant)
@@ -133,8 +132,10 @@ class OverviewPopup(GlassPanel):
         self.hide()
 
     def preferred_height(self, width: int) -> int:
-        inner = width - 18 - 12
-        return self._HEAD + self.tips.content_height(inner) + 4
+        m = self.layout().contentsMargins()          # boven: incl. de strook voor de greep
+        inner = width - m.left() - m.right()
+        head = m.top() + 30 + self.layout().spacing() + m.bottom()
+        return head + self.tips.content_height(inner) + 4
 
     def hide_popup(self):
         self.hide()

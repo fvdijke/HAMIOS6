@@ -99,6 +99,10 @@ class AppConfig:
     layer_profile_active: str = "map"
     map_panels:         dict  = field(default_factory=dict)   # Kaart: welke panelen zichtbaar
     sats_panels:        dict  = field(default_factory=dict)   # Sats: welke panelen zichtbaar
+    panel_pos:          dict  = field(default_factory=dict)   # versleepte panelen: {"map.brief": [x, y]}
+    sat_sources:        dict  = field(default_factory=dict)   # satellietbronnen aan/uit {"celestrak": False}; leeg = alles aan
+    launch_follow:      list  = field(default_factory=list)   # gevolgde lanceringen (LL2-id's)
+    launch_follow_prov: list  = field(default_factory=lambda: ["SpaceX", "National Aeronautics and Space Administration"])   # gevolgde aanbieders
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view

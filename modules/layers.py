@@ -48,7 +48,7 @@ _TLE_CACHE = os.path.join(_HERE, "config", "hamios_tle.json")
 from . import tle_sources as _tle_src
 
 # Groepsnamen (categorie-knoppen); bronnen en rate-limits: zie tle_sources.py
-TLE_GROUPS = _tle_src.CELESTRAK_GROUPS
+TLE_GROUPS = {**_tle_src.CELESTRAK_GROUPS, **_tle_src.EXTRA_GROUPS}   # filterknoppen in Satellieten beheren
 
 
 # ── Achtergrondthreads veilig laten aflopen ──────────────────────────────────
@@ -788,6 +788,61 @@ class SatelliteLayer(QGraphicsItem):
         self._path_timer.timeout.connect(lambda: self._request("path"))
         self._path_timer.start(60_000)
 
+        # HAMIOS 6.0.11: vloeiend bewegen. De berekening levert de plek nu en over
+        # POS_STEP_S seconden; daartussen schuiven icoon en naam 4× per seconde mee
+        # (eigen laag zonder cache, alleen kleine stukjes bijwerken). Banen en
+        # footprints blijven in de gecachte laag (die verschuiven nauwelijks).
+        self._pos_next: dict[str, tuple] = {}
+        self._pos_t0 = time.monotonic()
+        self.highlight = ""                 # aangeklikte satelliet: ring om het icoon
+        self._icons = _SatIcons(self)
+        self._glide_timer = QTimer()
+        self._glide_timer.timeout.connect(self._glide)
+        self._glide_timer.start(GLIDE_MS)
+
+    def set_highlight(self, name: str):
+        """Aangeklikte satelliet markeren ("" = geen)."""
+        self.highlight = name or ""
+        self._glide()                       # meteen hertekenen (zelfde weg als het schuiven)
+        if not getattr(self, "external_icons", False):
+            self._icons.update()
+
+    def current_positions(self, now: float | None = None) -> dict[str, tuple]:
+        """Plek van elke satelliet op dit moment: tussen de laatste berekening en
+        die van POS_STEP_S later in (lengte over de datumgrens heen)."""
+        with self._lock:
+            pos, nxt, t0 = dict(self._positions), dict(self._pos_next), self._pos_t0
+        f = ((time.monotonic() if now is None else now) - t0) / POS_STEP_S
+        f = max(0.0, min(f, 1.5))           # te laat met rekenen: nog even doorschuiven
+        out = {}
+        for name, (lat, lon, alt) in pos.items():
+            b = nxt.get(name)
+            if b is None or f == 0.0:
+                out[name] = (lat, lon, alt)
+                continue
+            dlon = (b[1] - lon + 540.0) % 360.0 - 180.0
+            out[name] = (lat + (b[0] - lat) * f,
+                         (lon + dlon * f + 540.0) % 360.0 - 180.0,
+                         alt + (b[2] - alt) * f)
+        return out
+
+    def _glide(self):
+        """Iconen en namen een stukje verder; alleen hun eigen gebied bijwerken."""
+        if not self._positions or not _on_screen(self):
+            return
+        k = zoom_k(self)
+        rects = [self._icons.box(_xy(lat, lon), k) for lat, lon, _ in self.current_positions().values()]
+        todo = rects + self._icons.last_rects
+        self._icons.last_rects = rects
+        # HAMIOS 6: de kaart tekent de iconen boven een beeldbuffer (zoals de bliksemringen)
+        views = [v for v in self.scene().views() if getattr(v, "draws_rings", False)]
+        if views and getattr(self, "external_icons", False):
+            for v in views:
+                v.ring_update(todo)
+            return
+        for r in todo:
+            self._icons.update(r)
+
     def _request(self, kind: str):
         with self._lock:
             job = self._jobs[kind]
@@ -874,6 +929,34 @@ class SatelliteLayer(QGraphicsItem):
         self._path_width = max(0.3, float(width))
         self.update()
 
+    def find_sat_near(self, x: float, y: float, radius: float) -> str | None:
+        """Naam van de satelliet waarvan het icoon het dichtst bij (x, y) (scene) ligt."""
+        pos = self.current_positions()                 # waar het icoon nu staat
+        best, best_d = None, radius
+        for name, (lat, lon, _alt) in pos.items():
+            pt = _xy(lat, lon)
+            d = math.hypot(pt.x() - x, pt.y() - y)
+            if d <= best_d:
+                best, best_d = name, d
+        return best
+
+    def pass_of(self, name: str):
+        """Lopende of volgende overkomst boven de QTH (SatPass of None), in een cache
+        tot de LOS voorbij is (geen pass: 10 minuten)."""
+        import datetime as _dt
+        from .sat_passes import next_pass
+        now = _dt.datetime.now(_dt.timezone.utc)
+        with self._lock:
+            tle = self._tle.get(name)
+            qth = (self._qth_lat, self._qth_lon)
+        cache = self.__dict__.setdefault("_pass_cache", {})
+        hit = cache.get(name)
+        if hit is not None and hit[0] == qth and hit[1] > now:
+            return hit[2]
+        p = next_pass(tle[0], tle[1], qth[0], qth[1], now) if tle else None
+        cache[name] = (qth, p.los if p else now + _dt.timedelta(minutes=10), p)
+        return p
+
     def _calc_positions(self):
         if not self._calc_lock.acquire(blocking=False):
             return   # al bezig in een andere thread — sla over
@@ -881,14 +964,20 @@ class SatelliteLayer(QGraphicsItem):
             with self._lock:
                 sel = set(self._selected)
                 tle = dict(self._tle)
-            pos = {}
+            pos, nxt = {}, {}
+            t0 = time.monotonic()
             for name in sel:
                 if name in tle:
                     r = _sgp4_latlon(*tle[name])
                     if r:
                         pos[name] = r
+                        r2 = _sgp4_latlon(*tle[name], offset_min=POS_STEP_S / 60)
+                        if r2:
+                            nxt[name] = r2
             with self._lock:
                 self._positions = pos
+                self._pos_next = nxt
+                self._pos_t0 = t0
             self._sig.repaint.emit()
         finally:
             self._calc_lock.release()
@@ -946,30 +1035,70 @@ class SatelliteLayer(QGraphicsItem):
                 _draw_path(painter, past, QPen(color.darker(160), pw * 0.67, Qt.DashLine))
                 _draw_path(painter, fwd,  QPen(color, pw))
 
-            # Satelliet-icoon en label
-            if name in pos:
-                lat, lon, _ = pos[name]
-                pt = _xy(lat, lon)
-                painter.setRenderHint(QPainter.Antialiasing)
-                _draw_sat_icon(painter, pt, color, k)
-                # Label gecentreerd onder het icoon
-                short = name.split("(")[0].strip()[:16]
-                ft = FitText(painter, k)
-                lbl_font = QFont("Segoe UI", self._overlay_font_size)
-                lbl_font.setBold(True)
-                painter.setFont(lbl_font)
-                fm     = painter.fontMetrics()
-                tw     = fm.horizontalAdvance(short)
-                c      = ft.at(pt)
-                lbl_x  = c.x() - tw / 2           # horizontaal gecentreerd
-                lbl_y  = c.y() + 8 + self._overlay_font_size  # schaal met fontgrootte
-                # Schaduw
-                painter.setPen(QColor(0, 0, 0, 180))
-                painter.drawText(QPointF(lbl_x + 1, lbl_y + 1), short)
-                # Tekst
-                painter.setPen(color.lighter(150))
-                painter.drawText(QPointF(lbl_x, lbl_y), short)
-                ft.end()
+            # Icoon en naam: zie _SatIcons (vloeiend, eigen laag)
+
+    def paint_icons(self, painter: QPainter):
+        """Iconen en namen op hun plek van dit moment (door _SatIcons getekend)."""
+        with self._lock:
+            names = sorted(self._selected)
+        pos = self.current_positions()
+        painter.setRenderHint(QPainter.Antialiasing)
+        k = zoom_k(self, painter)
+        for i, name in enumerate(names):
+            if name not in pos:
+                continue
+            color = self.color_of(name, i)
+            lat, lon, _ = pos[name]
+            pt = _xy(lat, lon)
+            if name == self.highlight:                   # aangeklikt: oranje ring
+                painter.setPen(QPen(QColor(255, 154, 31), 2.2 * k))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawEllipse(pt, 26 * k, 26 * k)
+            _draw_sat_icon(painter, pt, color, k)
+            # Label gecentreerd onder het icoon
+            short = name.split("(")[0].strip()[:16]
+            ft = FitText(painter, k)
+            lbl_font = QFont("Segoe UI", self._overlay_font_size)
+            lbl_font.setBold(True)
+            painter.setFont(lbl_font)
+            fm     = painter.fontMetrics()
+            tw     = fm.horizontalAdvance(short)
+            c      = ft.at(pt)
+            lbl_x  = c.x() - tw / 2           # horizontaal gecentreerd
+            lbl_y  = c.y() + 8 + self._overlay_font_size  # schaal met fontgrootte
+            # Schaduw
+            painter.setPen(QColor(0, 0, 0, 180))
+            painter.drawText(QPointF(lbl_x + 1, lbl_y + 1), short)
+            # Tekst
+            painter.setPen(color.lighter(150))
+            painter.drawText(QPointF(lbl_x, lbl_y), short)
+            ft.end()
+
+
+GLIDE_MS   = 250       # iconen 4× per seconde een stukje verder
+POS_STEP_S = 10.0      # berekening: plek nu en over zoveel seconden (= _pos_timer)
+
+
+class _SatIcons(QGraphicsItem):
+    """Iconen en namen van de satellieten, zonder cache: per stap worden alleen de
+    kleine gebieden rond de iconen opnieuw getekend (de gecachte lagen eronder blijven)."""
+
+    def __init__(self, layer: "SatelliteLayer"):
+        super().__init__(layer)
+        self._layer = layer
+        self.last_rects: list = []
+        self.setCacheMode(QGraphicsItem.NoCache)
+
+    @staticmethod
+    def box(pt: QPointF, k: float) -> QRectF:
+        """Gebied van icoon + naam rond pt (ruim: naam tot 16 tekens, ook groot lettertype)."""
+        return QRectF(pt.x() - 170 * k, pt.y() - 30 * k, 340 * k, 110 * k)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(0, 0, MAP_W, MAP_H)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        self._layer.paint_icons(painter)
 
 
 def _qth_in_footprint(sat_lat: float, sat_lon: float,

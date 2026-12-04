@@ -557,7 +557,9 @@ class SidePanel(GlassPanel):
             from .path_grid import hudify_path_forecast
             w = PathForecastWidget(cfg=c)
             grid = hudify_path_forecast(w)                # vierkante vakjes
+            grid.current_band = lambda: getattr(c, "propmap_band", "20m")
             self._path_w = w
+            self._path_grid = grid
             w.installEventFilter(self)                      # nieuwe hoogte → paneel past zich aan
             m.path_target.connect(w.set_target)
             m.path_target.connect(lambda *_: self.select("path"))
@@ -644,7 +646,8 @@ class LayersPopup(GlassPanel):
     """Kaartstijl, kaartlagen en (per scherm) welke panelen zichtbaar zijn.
     panels: [(sleutel, label, get() -> bool, set(bool))]"""
 
-    def __init__(self, core, parent=None, panels: list | None = None, orbits: bool = False):
+    def __init__(self, core, parent=None, panels: list | None = None, orbits: bool = False,
+                 reset_positions=None):
         super().__init__(parent)                        # glas, net als de andere panelen
         self._core = core
         self._panels = panels or []
@@ -756,6 +759,20 @@ class LayersPopup(GlassPanel):
                 pg.addWidget(cb, i // 2, i % 2)
                 self.panel_checks[key] = cb
             v.addLayout(pg)
+        self.reset_pos = None
+        if self._panels and reset_positions is not None:   # versleepte panelen terugzetten
+            self.reset_pos = QPushButton(t("layers.reset_pos"))
+            self.reset_pos.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.reset_pos.setFont(S.ui_font(12, QFont.Weight.DemiBold))
+            self.reset_pos.setStyleSheet(
+                f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
+                f" border: 1px solid rgba(255,154,31,0.5); border-radius: 8px; padding: 4px 10px; }}"
+                f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}")
+            self.reset_pos.clicked.connect(reset_positions)
+            rrow = QHBoxLayout()
+            rrow.addWidget(self.reset_pos)
+            rrow.addStretch(1)
+            v.addLayout(rrow)
 
         self.style_group.buttonClicked.connect(self._style_clicked)
         self.follow.toggled.connect(self._follow_toggled)
@@ -869,7 +886,7 @@ class MapPage(QWidget):
             ("nextpass", t("panel.nextpass"), lambda: not self.nextpass.isHidden(),
              lambda on: self._show_card("nextpass", on)),
             ("side", t("dock.sidepanel"), lambda: self.btn_side.isChecked(), lambda on: self.btn_side.setChecked(on)),
-        ])
+        ], reset_positions=self._reset_positions)
         self.layers.hide()
 
         self.btn_layers = PanelButton("layers", t("dock.layers"))
@@ -882,6 +899,29 @@ class MapPage(QWidget):
         self.btn_side.setChecked(mp.get("side", True))
         self.side.setVisible(mp.get("side", True))
         self.btn_side.toggled.connect(lambda on: self._show_card("side", on))
+
+        # Panelen verslepen (greep of achtergrond) en verbergen (kruisje → aan via Lagen)
+        from .movable import make_movable
+        relayout = self.update_layout
+        make_movable(self.brief, "map.brief", core.cfg, lambda: self.btn_brief.setChecked(False), relayout)
+        make_movable(self.side, "map.side", core.cfg, lambda: self.btn_side.setChecked(False), relayout)
+        for key, card in (("space", self.space), ("lightning", self.lightning), ("nextpass", self.nextpass)):
+            make_movable(card, f"map.{key}", core.cfg, lambda k=key: self._show_card(k, False), relayout)
+
+        # Path: klik op een band = die band op de propagatiekaart
+        grid = getattr(self.side, "_path_grid", None)
+        if grid is not None:
+            grid.band_clicked.connect(self._path_band)
+            self.layers.band.currentTextChanged.connect(lambda _b: grid.update())
+
+    def _path_band(self, band: str):
+        self._core.set_propmap_band(band)
+        self.layers.sync()
+
+    def _reset_positions(self):
+        from .movable import reset_all
+        reset_all(self._core.cfg, "map.")
+        self.update_layout()
 
     def dock_buttons(self) -> dict:
         return {"layers": self.btn_layers, "brief": self.btn_brief, "side": self.btn_side}
@@ -962,6 +1002,8 @@ class MapPage(QWidget):
                 x, y = 0, y + ch + 12
             card.setGeometry(x, y, cw, ch)
             x += cw + 12
+        from .movable import apply_pos
+        apply_pos(self.brief, self.side, *cards)         # versleepte panelen: eigen plek
         self.layers.adjustSize()
         lw = self.layers.sizeHint().width()
         lh = self.layers.sizeHint().height()

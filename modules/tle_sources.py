@@ -4,6 +4,10 @@ Bronnen (in volgorde van voorkeur):
   SatNOGS DB  — één request, ~1500 actieve satellieten → ISS, Weather, CubeSat
   AMSAT       — één request, actieve amateursatellieten (bekende namen) → Amateur
   CelesTrak   — alleen noodreserve als SatNOGS én AMSAT niets opleveren
+  CelesTrak   — extra groepen (Stations, Earth obs., Science, Brightest, GNSS):
+                hooguit één keer per 24 uur, alle groepen in één ronde
+  TLE API     — reserve voor die extra groepen als CelesTrak faalt (CelesTrak blokkeert
+                soms een IP met een time-out): zoeken op naam, ook één keer per 24 uur
 
 Blokkadebescherming (CelesTrak blokkeert IP's die te vaak downloaden):
   - per bron een minimale interval tussen requests (ook bij handmatig vernieuwen)
@@ -44,7 +48,27 @@ CELESTRAK_GROUPS = {
     "CubeSat": "https://celestrak.org/NORAD/elements/gp.php?GROUP=cubesat&FORMAT=tle",
 }
 
-SOURCE_NAMES = {"satnogs": "SatNOGS", "amsat": "AMSAT", "celestrak": "CelesTrak"}
+# 6.0.11: extra groepen die niet in SatNOGS/AMSAT staan (geen amateur-downlink),
+# zoals Landsat. Klein gehouden; één ronde per 24 uur, gestopt bij de eerste fout.
+EXTRA_GROUPS = {
+    "Stations":   "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle",
+    "Earth obs.": "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=tle",
+    "Science":    "https://celestrak.org/NORAD/elements/gp.php?GROUP=science&FORMAT=tle",
+    "Brightest":  "https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=tle",
+    "GNSS":       "https://celestrak.org/NORAD/elements/gp.php?GROUP=gnss&FORMAT=tle",
+}
+
+# Reserve: zoeken op naam (geen groepen); Brightest heeft geen reserve
+TLEAPI_URL = "https://tle.ivanstanojevic.me/api/tle/?search={q}&page-size=100"
+TLEAPI_SEARCH = {
+    "Stations":   ["tianhe", "wentian", "mengtian"],
+    "Earth obs.": ["landsat", "sentinel", "terra", "aqua", "worldview", "pleiades"],
+    "Science":    ["hst", "glast", "nustar", "xmm"],      # Hubble = HST, Fermi = GLAST
+    "GNSS":       ["navstar", "galileo", "beidou", "glonass"],
+}
+
+SOURCE_NAMES = {"satnogs": "SatNOGS", "amsat": "AMSAT", "celestrak": "CelesTrak",
+                "celestrak_extra": "CelesTrak", "tleapi": "TLE API"}
 
 _H = 3600
 _POLICY = {
@@ -52,6 +76,8 @@ _POLICY = {
     "satnogs":   (6 * _H,         1 * _H,           24 * _H),
     "amsat":     (6 * _H,         1 * _H,           24 * _H),
     "celestrak": (24 * _H,        24 * _H,          7 * 24 * _H),
+    "celestrak_extra": (24 * _H,  24 * _H,          7 * 24 * _H),
+    "tleapi":    (24 * _H,        24 * _H,          7 * 24 * _H),
 }
 _HARD_BLOCK_WAIT = 24 * _H      # 403/429/time-out
 _MAX_WAIT        = 30 * 24 * _H # bovengrens (ook voor Retry-After)
@@ -62,6 +88,23 @@ _ISS_NORAD = 25544
 STALE_DAYS = 14
 _WEATHER_RE = re.compile(
     r"^(NOAA[ -]?\d+|METEOR[ -]?M|METOP|FENGYUN|FY-?\d|GOES|ELEKTRO|ARKTIKA)", re.I)
+
+# 6.0.11: per bron aan/uit (Instellingen → Resources). Een bron die uit staat wordt
+# helemaal niet benaderd. Core zet dit bij het starten en na elke wijziging.
+_ENABLED: dict[str, bool] = {}
+TOGGLE_KEYS = ("satnogs", "amsat", "celestrak", "tleapi")   # celestrak = noodreserve + extra groepen
+
+
+def set_enabled(flags: dict | None):
+    """{bron: bool}; ontbrekende bronnen staan aan."""
+    global _ENABLED
+    _ENABLED = {k: bool(v) for k, v in (flags or {}).items()}
+
+
+def is_enabled(source: str) -> bool:
+    key = "celestrak" if source.startswith("celestrak") else source
+    return _ENABLED.get(key, True)
+
 
 _refresh_lock = threading.Lock()
 _meta_lock    = threading.Lock()
@@ -288,6 +331,9 @@ def refresh(old_cache: dict, progress=None) -> tuple[dict, dict]:
     try:
 
         def _try(source: str, fn):
+            if not is_enabled(source):
+                report[source] = {"status": "off"}
+                return None
             wait = seconds_until_allowed(source)
             if wait > 0:
                 report[source] = {"status": "wait", "wait": wait}
@@ -337,6 +383,16 @@ def refresh(old_cache: dict, progress=None) -> tuple[dict, dict]:
         else:
             report.setdefault("celestrak", {"status": "unused"})
 
+        # Extra groepen (Landsat e.d.): eigen limiet, los van de bronnen hierboven
+        extra = _try("celestrak_extra", _fetch_extra)
+        if not extra and (not is_enabled("celestrak") or _fails("celestrak_extra") > 0):
+            extra = _try("tleapi", _fetch_tleapi)           # CelesTrak uit of faalt: TLE API
+        if extra:
+            primary = {g: r for src in (old_cache, new_groups) for g, r in src.items()
+                       if g not in EXTRA_GROUPS}
+            known = {norad_of(r[1]) for rows in primary.values() for r in rows if len(r) == 3}
+            new_groups.update(_extra_groups(extra, known))
+
         if not new_groups:
             return old_cache, report
 
@@ -347,9 +403,78 @@ def refresh(old_cache: dict, progress=None) -> tuple[dict, dict]:
         _refresh_lock.release()
 
 
+def _fetch_extra() -> dict:
+    """Alle extra groepen na elkaar; de eerste fout (b.v. een blokkade) stopt de ronde."""
+    got = {}
+    for group, url in EXTRA_GROUPS.items():
+        sats = parse_tle_text(_http_get(url, 15).decode("utf-8", errors="replace"))
+        if sats:
+            got[group] = [list(t) for t in sats]
+    return got
+
+
+def _fails(source: str) -> int:
+    with _meta_lock:
+        return int(_load_meta().get(source, {}).get("fails", 0) or 0)
+
+
+def _parse_tleapi(body: bytes) -> list[tuple[str, str, str]]:
+    data = json.loads(body.decode("utf-8", errors="replace"))
+    out = []
+    for row in (data.get("member") or []) if isinstance(data, dict) else []:
+        name = str(row.get("name", "")).strip()
+        l1, l2 = str(row.get("line1", "")).strip(), str(row.get("line2", "")).strip()
+        if name and _valid_tle(l1, l2) and _tle_age_days(l1) <= _MAX_TLE_AGE_DAYS:
+            out.append((name, l1, l2))
+    return out
+
+
+def _fetch_tleapi() -> dict:
+    """Extra groepen via de TLE API (zoeken op naam); eerste fout stopt de ronde."""
+    import urllib.parse
+    got = {}
+    for group, terms in TLEAPI_SEARCH.items():
+        seen, rows = set(), []
+        for q in terms:
+            for name, l1, l2 in _parse_tleapi(_http_get(TLEAPI_URL.format(q=urllib.parse.quote(q)), 15)):
+                nr = norad_of(l1)
+                if nr not in seen:
+                    seen.add(nr)
+                    rows.append([name, l1, l2])
+        if rows:
+            got[group] = rows
+    return got
+
+
+def _extra_groups(extra: dict, known_norads: set) -> dict:
+    """Extra groepen zonder satellieten die al in Amateur/ISS/Weather/CubeSat staan
+    (die houden hun eigen naam en selectie)."""
+    out = {}
+    for g, rows in extra.items():
+        keep = [r for r in rows if norad_of(r[1]) not in known_norads]
+        if keep:
+            out[g] = _unique_names(keep)
+    return out
+
+
+def extra_due(cache: dict) -> bool:
+    """Extra groepen ontbreken nog en een bron ervoor (aan) mag nu benaderd worden."""
+    if not missing_extra_groups(cache):
+        return False
+    return any(is_enabled(s) and seconds_until_allowed(s) <= 0
+               for s in ("celestrak_extra", "tleapi"))
+
+
+def missing_extra_groups(cache: dict) -> bool:
+    """True als een extra groep nog nooit is opgehaald (dan niet op de dagelijkse
+    ververstijd wachten; de limiet van de bron geldt wel)."""
+    return any(g not in (cache or {}) for g in EXTRA_GROUPS)
+
+
 def next_refresh_wait() -> float:
-    """Kortste wachttijd tot een primaire bron weer benaderd mag worden."""
-    return min(seconds_until_allowed("satnogs"), seconds_until_allowed("amsat"))
+    """Kortste wachttijd tot een primaire bron (die aan staat) weer benaderd mag worden."""
+    waits = [seconds_until_allowed(s) for s in ("satnogs", "amsat") if is_enabled(s)]
+    return min(waits) if waits else 0.0
 
 
 # ── Namen migreren (selecties behouden bij bronwissel) ────────────────────────

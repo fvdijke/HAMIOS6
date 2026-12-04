@@ -83,6 +83,10 @@ class StyledMapView(_mv.MapView):
         self._frame_key = None
         self._frame_time = 0.0
         self._frame_grabbing = False
+        # Satellieticonen tekent de kaart zelf, net als de ringen: boven de beeldbuffer,
+        # zodat ze 4× per seconde vloeiend kunnen schuiven zonder de kaart te hertekenen
+        self._sat_layer.external_icons = True
+        self._sat_layer._icons.setVisible(False)
 
     # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
     def fitInView(self, rect, mode=None):
@@ -207,11 +211,15 @@ class StyledMapView(_mv.MapView):
             vp.update(vr)
 
     def _paint_rings(self, painter):
+        """Boven de kaart (of de beeldbuffer): bliksemringen en satellieticonen."""
         lay = getattr(self, "_lightning", None)
-        if lay is None or not lay.isVisible() or not lay._rings.isVisible():
-            return
-        painter.setTransform(self.viewportTransform())
-        lay._rings.paint_rings(painter)
+        if lay is not None and lay.isVisible() and lay._rings.isVisible():
+            painter.setTransform(self.viewportTransform())
+            lay._rings.paint_rings(painter)
+        sl = getattr(self, "_sat_layer", None)
+        if sl is not None and sl.isVisible() and getattr(sl, "external_icons", False):
+            painter.setTransform(self.viewportTransform())
+            sl.paint_icons(painter)
 
     def paintEvent(self, ev):
         if self._compose_pending():

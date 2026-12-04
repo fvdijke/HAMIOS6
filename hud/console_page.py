@@ -605,6 +605,12 @@ class ConsoleLayers(GlassPanel):
         self._core.set_propmap_band(band)
         self.changed.emit()
 
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.band.blockSignals(True)                   # band kan elders gekozen zijn (Lagen, Path)
+        self.band.setCurrentText(getattr(self._core.cfg, "propmap_band", "20m"))
+        self.band.blockSignals(False)
+
 
 class BeamSectorView(QWidget):
     """Beam view zoals de mock-up: kompasroos met de richtingen die nu open zijn

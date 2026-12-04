@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QGraphicsEllipseItem, QGraphicsSimpleTextItem, QGraphicsItemGroup
 )
 from PySide6.QtCore import (
-    Qt, QRectF, QPointF, QTimer, Signal, QThread
+    Qt, QRectF, QPointF, QPoint, QTimer, Signal, QThread
 )
 from PySide6.QtGui import (
     QPixmap, QPainter, QColor, QPen, QBrush, QImage,
@@ -40,6 +40,17 @@ from . import layers as _layers
 
 # Kaartbestanden
 from ._appdir import APP_DIR as _HERE
+
+import atexit as _atexit
+_SHUTTING_DOWN = False
+
+
+def _mark_shutdown():
+    global _SHUTTING_DOWN
+    _SHUTTING_DOWN = True
+
+
+_atexit.register(_mark_shutdown)   # na PySide geregistreerd → loopt vóór diens opruimronde
 MAP_FILE      = os.path.join(_HERE, "worldmap_eq.jpg")
 _HIRES_FILE   = os.path.join(_HERE, "worldmap_eq_hires.jpg")
 
@@ -1083,6 +1094,7 @@ class MapView(QGraphicsView):
 
     gc_path_changed   = Signal(float, float)   # lat, lon van klikpunt
     path_target       = Signal(float, float, str)  # doel van een getoond pad (+ label)
+    sat_clicked       = Signal(str)                # satelliet aangeklikt ("" = lege plek)
     map_download_progress = Signal(str, int, int)  # (bestandsnaam, ontvangen, totaal)
     map_download_done     = Signal(str)             # bestandsnaam klaar
 
@@ -1219,6 +1231,7 @@ class MapView(QGraphicsView):
         self._call_popup = None
         self._call_entry = None
         self._mh_label   = None
+        self._sat_label  = None          # pop-up met AOS/LOS bij een satelliet
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
 
@@ -1436,7 +1449,7 @@ class MapView(QGraphicsView):
         self.viewport().update()
 
     def scrollContentsBy(self, dx: int, dy: int):
-        if dx or dy:
+        if (dx or dy) and not _SHUTTING_DOWN:          # bij afsluiten: geen interactiemodus meer
             self._begin_interaction()
         super().scrollContentsBy(dx, dy)
 
@@ -1510,6 +1523,20 @@ class MapView(QGraphicsView):
                 zoom = self.transform().m11()
                 radius_scene = max(12.0, 18.0 / zoom)
 
+                # ── Satelliet aangeklikt: markeren (kaart en Passes-lijst) ────
+                if self._sat_layer.isVisible():
+                    name = self._sat_layer.find_sat_near(scene_pt.x(), scene_pt.y(),
+                                                         max(6.0, 16.0 / (zoom or 1.0)))
+                    if name:
+                        self._sat_layer.set_highlight(
+                            "" if self._sat_layer.highlight == name else name)
+                        self.sat_clicked.emit(self._sat_layer.highlight)
+                        self._pan_start = None
+                        self._pan_moved = False
+                        self.setCursor(Qt.ArrowCursor)
+                        super().mouseReleaseEvent(event)
+                        return
+
                 # ── PSKReporter klik ──────────────────────────────────────────
                 if self._psk.isVisible():
                     report = self._psk.find_report_near(
@@ -1534,6 +1561,9 @@ class MapView(QGraphicsView):
                         super().mouseReleaseEvent(event)
                         return
                 # ── Geen spot → GC-marker ────────────────────────────────────
+                if self._sat_layer.highlight:               # lege plek: markering weg
+                    self._sat_layer.set_highlight("")
+                    self.sat_clicked.emit("")
                 lat, lon = scene_to_latlon(scene_pt.x(), scene_pt.y())
                 if -90 <= lat <= 90 and -180 <= lon <= 180:
                     self._draw_gc_marker(lat, lon)
@@ -1566,6 +1596,12 @@ class MapView(QGraphicsView):
         else:
             self._place_callsign_popup(vp_pos.toPoint())   # volgt de muis
 
+        # Satelliet: AOS/LOS van de (lopende of) volgende pass boven de QTH
+        sat = None
+        if self._sat_layer.isVisible():
+            sat = self._sat_layer.find_sat_near(scene_pt.x(), scene_pt.y(), max(6.0, 16.0 / zoom))
+        self._show_sat_label(sat, vp_pos.toPoint())
+
         # Maidenhead squares
         idx = None
         if self._maidenhead.isVisible():
@@ -1576,12 +1612,17 @@ class MapView(QGraphicsView):
 
     def _clear_hover(self):
         self._hide_callsign_popup()
+        self._show_sat_label(None, None)
         self._mh_hover.set_hover(None)
         self._show_mh_label(None, None)
 
     def leaveEvent(self, event):
         self._clear_hover()
         super().leaveEvent(event)
+
+    def hideEvent(self, event):
+        self._show_sat_label(None, None)      # zwevend venstertje niet laten staan
+        super().hideEvent(event)
 
     def _show_mh_label(self, idx, vp_pos):
         """Klein label met de 6-tekens locator onder de muis (boven de cursor)."""
@@ -1609,6 +1650,38 @@ class MapView(QGraphicsView):
         if py < 4:
             py = vp_pos.y() + 22
         lbl.move(max(4, px), max(4, py))
+        lbl.show()
+        lbl.raise_()
+
+    def _show_sat_label(self, name, vp_pos):
+        """Klein venster bij een satelliet: AOS en LOS in QTH-tijd."""
+        if name is None:
+            if self._sat_label is not None:
+                self._sat_label.hide()
+            return
+        from PySide6.QtWidgets import QLabel
+        lbl = self._sat_label
+        if lbl is None:
+            # Eigen zwevend venstertje (zoals een tooltip): ligt altijd boven de
+            # glaspanelen van HAMIOS 6, ook vlak naast een paneel
+            lbl = QLabel(self.viewport(), Qt.ToolTip | Qt.FramelessWindowHint)
+            lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            lbl.setAttribute(Qt.WA_ShowWithoutActivating, True)
+            lbl.setTextFormat(Qt.RichText)
+            lbl.setStyleSheet(
+                "QLabel { background:#1A1D22; border:1px solid #3A4A60;"
+                " border-radius:4px; padding:4px 8px; font-size:9pt; color:#E0E6EE; }")
+            self._sat_label = lbl
+        lbl.setText(sat_pass_html(name, self._sat_layer.pass_of(name),
+                                  self._sat_layer.color_of(name).name(),
+                                  self._sat_layer._qth_lat, self._sat_layer._qth_lon))
+        lbl.adjustSize()
+        vp = self.viewport()
+        px = min(vp_pos.x() + 16, vp.width() - lbl.width() - 4)
+        py = vp_pos.y() - lbl.height() - 12
+        if py < 4:
+            py = vp_pos.y() + 24
+        lbl.move(vp.mapToGlobal(QPoint(max(4, px), max(4, py))))
         lbl.show()
         lbl.raise_()
 
@@ -2164,6 +2237,38 @@ def _subsolar_point() -> tuple[float, float]:
 # Horizon incl. refractie (zon-middelpunt −0,83°): zelfde grens als propagation.is_day
 _SIN_HORIZON = math.sin(math.radians(-0.833))
 _GRAY_HALF   = 0.155            # grayline: zonnehoogte ±~9° rond de horizon
+NIGHT_ALPHA  = 225              # dekking van de diepe nacht (0–255)
+NIGHT_RAMP   = 3.2              # hoe snel het na de terminator donker wordt
+
+
+def sat_pass_html(name: str, p, color: str, qth_lat: float, qth_lon: float,
+                  now: datetime.datetime | None = None) -> str:
+    """Tekst voor de satelliet-pop-up: naam, AOS en LOS in QTH-tijd, hoogste stand."""
+    from .i18n import tr
+    short = name.split("(")[0].strip() or name
+    head = f"<b style='color:{color};'>{short}</b>"
+    if p is None:
+        return f"{head}<br><span style='color:#90A0B8;'>{tr('sat.hover_none')}</span>"
+    tz = None
+    try:
+        import zoneinfo
+        from .header import tz_name_cached
+        zn = tz_name_cached(float(qth_lat), float(qth_lon))
+        tz = zoneinfo.ZoneInfo(zn) if zn else None
+    except Exception:
+        tz = None
+    if tz is None:
+        tz = datetime.datetime.now().astimezone().tzinfo
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    aos, los = p.aos.astimezone(tz), p.los.astimezone(tz)
+    qt = tr("sat.hover_qth")
+    dim = "color:#90A0B8;"
+    now_txt = f" <span style='color:#66BB6A;'>{tr('sat.hover_now')}</span>" if p.aos <= now else ""
+    mins = max(1, round((p.los - p.aos).total_seconds() / 60))
+    return (f"{head}<table cellspacing='0' cellpadding='1'>"
+            f"<tr><td><b>AOS</b>&nbsp;</td><td>{aos:%H:%M}&nbsp;</td><td style='{dim}'>{qt}{now_txt}</td></tr>"
+            f"<tr><td><b>LOS</b>&nbsp;</td><td>{los:%H:%M}&nbsp;</td><td style='{dim}'>{qt}</td></tr>"
+            f"</table><span style='{dim}'>{tr('sat.hover_max', el=f'{p.max_el:.0f}', min=mins)}</span>")
 
 
 def render_night_gray(sun_lat: float, sun_lon: float,
@@ -2184,8 +2289,10 @@ def render_night_gray(sun_lat: float, sun_lon: float,
     night = np.zeros((h, w, 4), np.uint8)
     gray = np.zeros((h, w, 4), np.uint8)
     dark = d < 0
-    night[dark] = (0, 10, 50, 0)
-    night[..., 3][dark] = (200 * np.minimum(1.0, -d[dark] * 2.5)).astype(np.uint8)
+    # 6.0.11: iets meer contrast tussen dag en nacht (was 200 en ×2,5): donkerder en
+    # sneller donker na de terminator; de grijze lijn erboven blijft gelijk
+    night[dark] = (0, 8, 44, 0)
+    night[..., 3][dark] = (NIGHT_ALPHA * np.minimum(1.0, -d[dark] * NIGHT_RAMP)).astype(np.uint8)
     ad = np.abs(d)
     band = ad < _GRAY_HALF
     gray[band] = (200, 170, 50, 0)

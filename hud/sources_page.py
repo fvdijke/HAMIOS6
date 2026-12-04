@@ -90,6 +90,10 @@ class SourcesPanel(QWidget):
                 self.buttons[s.key] = b
                 grid.addWidget(b, row, 3)
 
+            if s.key == "tle":                          # per satellietbron aan/uit
+                row += 1
+                grid.addWidget(self._sat_sources(), row, 0, 1, 4)
+
             line = QWidget()
             line.setFixedHeight(1)
             line.setStyleSheet("background: rgba(255,255,255,0.06);")
@@ -108,6 +112,28 @@ class SourcesPanel(QWidget):
         on(self, core.source_status_changed, self._show_status)
         for k in self.status:
             self._show_status(k)
+
+    def _sat_sources(self) -> QWidget:
+        from PySide6.QtWidgets import QCheckBox
+        from modules import tle_sources as TS
+        from .checks import CHECK_QSS
+        box = QWidget()
+        box.setStyleSheet(f"QWidget {{ background: transparent; }}"
+                          f"QCheckBox {{ color: {S.TEXT_2}; spacing: 8px; }}" + CHECK_QSS)
+        v = QVBoxLayout(box)
+        v.setContentsMargins(14, 2, 0, 6)
+        v.setSpacing(2)
+        v.addWidget(_lbl(t("src.satsrc"), S.ui_font(11, QFont.Weight.DemiBold), S.MUTED, wrap=True))
+        self.sat_checks: dict = {}
+        on_now = getattr(self._core.cfg, "sat_sources", None) or {}
+        for key in TS.TOGGLE_KEYS:
+            cb = QCheckBox(t(f"src.sat.{key}"))
+            cb.setFont(S.ui_font(12))
+            cb.setChecked(bool(on_now.get(key, True)))
+            cb.toggled.connect(lambda val, k=key: self._core.set_sat_source(k, val))
+            v.addWidget(cb)
+            self.sat_checks[key] = cb
+        return box
 
     def _changed(self, key: str, val: int):
         SRC.set_value(self._core.cfg, key, val)
@@ -128,6 +154,11 @@ class SourcesPanel(QWidget):
 
     def sync(self):
         """Waarden opnieuw uit de instellingen (b.v. na Sluiten zonder opslaan)."""
+        on_now = getattr(self._core.cfg, "sat_sources", None) or {}
+        for k, cb in getattr(self, "sat_checks", {}).items():
+            cb.blockSignals(True)
+            cb.setChecked(bool(on_now.get(k, True)))
+            cb.blockSignals(False)
         for k, sp in self.spins.items():
             sp.blockSignals(True)
             sp.setValue(int(SRC.value(self._core.cfg, k)))
