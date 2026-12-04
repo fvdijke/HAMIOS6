@@ -101,3 +101,5 @@ def apply_app_font(app) -> None:
     f = QFont(_pick("ui", _UI))
     f.setPointSizeF(9.5)
     app.setFont(f)
+    from .osinfo import fix_mac_check_layout
+    fix_mac_check_layout(app)               # macOS: vinkjes niet over elkaar; elders niets

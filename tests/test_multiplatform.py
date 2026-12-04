@@ -119,5 +119,31 @@ class BootSplashTests(unittest.TestCase):
                     self.assertTrue(H._boot_splash_running())           # Windows-EXE met plaatje
 
 
+class MacCheckLayoutTests(unittest.TestCase):
+
+    def test_only_on_macos(self):
+        self.assertFalse(osinfo.fix_mac_check_layout(_app, "win32"))
+        self.assertFalse(osinfo.fix_mac_check_layout(_app, "linux"))
+
+    @unittest.skipUnless(sys.platform == "darwin", "alleen macOS")
+    def test_checkboxes_in_grid_do_not_overlap(self):
+        from PySide6.QtWidgets import QCheckBox, QGridLayout, QWidget
+        from hud.checks import CHECK_QSS
+        self.assertTrue(osinfo.fix_mac_check_layout(_app))
+        w = QWidget()
+        w.setStyleSheet(CHECK_QSS)
+        g = QGridLayout(w)
+        g.setVerticalSpacing(2)
+        cbs = [QCheckBox(f"laag {i}") for i in range(4)]
+        for i, cb in enumerate(cbs):
+            g.addWidget(cb, i, 0)
+        w.adjustSize()
+        w.show()
+        _app.processEvents()
+        pitch = cbs[1].y() - cbs[0].y()
+        self.assertGreaterEqual(pitch, cbs[0].height())     # geen overlap
+        w.close()
+
+
 if __name__ == "__main__":
     unittest.main()
