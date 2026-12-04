@@ -219,7 +219,7 @@ class StyledMapView(_mv.MapView):
         sl = getattr(self, "_sat_layer", None)
         if sl is not None and sl.isVisible() and getattr(sl, "external_icons", False):
             painter.setTransform(self.viewportTransform())
-            sl.paint_icons(painter)
+            sl.paint_icons(painter, cached=True)       # footprints uit een eigen beeld (goedkoop)
 
     def paintEvent(self, ev):
         if self._compose_pending():

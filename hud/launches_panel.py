@@ -16,8 +16,9 @@ import datetime as dt
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QHBoxLayout, QHeaderView,
-                               QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QHeaderView,
+                               QLabel, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from modules import launches as LS
 
@@ -52,7 +53,7 @@ class LaunchesWidget(QWidget):
         self.selected_id = ""
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(6)
+        v.setSpacing(8)
 
         top = QHBoxLayout()
         top.setSpacing(6)
@@ -89,6 +90,9 @@ class LaunchesWidget(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setWordWrap(False)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.table.setStyleSheet(                # geen blauwe streepjes per cel bij de gekozen rij
+            "QTableView::item { border: none; padding-left: 4px; }"
+            f"QTableView::item:selected {{ background: rgba(255,154,31,0.18); color: {S.TEXT}; border: none; }}")
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         self.table.setColumnWidth(0, 26)
@@ -98,15 +102,31 @@ class LaunchesWidget(QWidget):
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.table.cellClicked.connect(self._clicked)
         self.table.itemSelectionChanged.connect(self._selection)
-        v.addWidget(self.table, 1)
+        v.addWidget(self.table, 3)
         self._min_rows(6)
+
+        line = QFrame()                          # streep tussen de lijst en de details
+        line.setFixedHeight(1)
+        line.setStyleSheet("background: rgba(255,255,255,0.14); border: none;")
+        v.addSpacing(2)
+        v.addWidget(line)
+        v.addSpacing(2)
 
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
         self.detail.setTextFormat(Qt.TextFormat.RichText)
-        self.detail.setFont(S.ui_font(11))
+        self.detail.setFont(S.ui_font(12))
+        self.detail.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.detail.setStyleSheet(f"color: {S.TEXT_2}; background: transparent;")
-        v.addWidget(self.detail)
+        self.detail_area = QScrollArea()         # lange beschrijving: scrollen, of het paneel groter maken
+        self.detail_area.setWidget(self.detail)
+        self.detail_area.setWidgetResizable(True)
+        self.detail_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.detail_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.detail_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        self.detail_area.viewport().setAutoFillBackground(False)
+        self.detail_area.setMinimumHeight(130)
+        v.addWidget(self.detail_area, 2)
         btns = QHBoxLayout()
         btns.setSpacing(6)
         self.btn_follow = QPushButton("")
@@ -116,6 +136,12 @@ class LaunchesWidget(QWidget):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             btns.addWidget(b)
         btns.addStretch(1)
+        from PySide6.QtWidgets import QCheckBox
+        self.on_map = QCheckBox(t("launch.on_map"))
+        self.on_map.setToolTip(t("launch.on_map_tip"))
+        self.on_map.setChecked(bool(getattr(core.cfg, "launch_map", True)))
+        self.on_map.toggled.connect(self._set_on_map)
+        btns.addWidget(self.on_map)
         self.btn_follow.clicked.connect(self._follow_launch)
         self.btn_prov.clicked.connect(self._follow_prov)
         v.addLayout(btns)
@@ -222,6 +248,19 @@ class LaunchesWidget(QWidget):
                 return x
         return None
 
+    def _layer(self):
+        return getattr(self._core, "launch_layer", None)
+
+    def _set_on_map(self, on: bool):
+        self._core.cfg.launch_map = bool(on)
+        try:
+            from modules.config import save_config
+            save_config(self._core.cfg)
+        except Exception:                       # noqa: BLE001 — niet bewaren is geen ramp
+            pass
+        if self._layer() is not None:
+            self._layer().set_on(on)
+
     def _follow_launch(self):
         x = self.current()
         if x:
@@ -234,6 +273,9 @@ class LaunchesWidget(QWidget):
 
     def _show_detail(self):
         x = self.current()
+        lay = self._layer()
+        if lay is not None and lay.selected_id != (x or {}).get("id", ""):
+            lay.set_selected((x or {}).get("id", ""))      # gekozen lancering ook op de kaart
         for b in (self.btn_follow, self.btn_prov):
             b.setVisible(x is not None)
         if x is None:
@@ -251,15 +293,24 @@ class LaunchesWidget(QWidget):
         place = ", ".join(p for p in (x.get("pad"), x.get("location")) if p)
         if place:
             bits.append(f"{t('launch.pad')}: {_esc(place)}")
-        orbit = " · ".join(p for p in (x.get("mtype"), x.get("orbit")) if p)
-        if orbit:
-            bits.append(f"{t('launch.mission')}: {_esc(orbit)}")
         if x.get("webcast"):
             bits.append(f"<span style='color:#FF5C5C'>● {t('launch.webcast')}</span>")
         if x.get("fail"):
             bits.append(f"<span style='color:#FF5C5C'>{_esc(x['fail'])}</span>")
-        self.detail.setText("<br>".join(bits))
-        self.detail.setToolTip(_wrap(x.get("desc", "")))          # missiebeschrijving: bij de muis
+        # Payload: LL2 vult de payloadlijst zelden; de missie is in de praktijk de payload
+        pay = [f"<span style='color:{S.MUTED}'>{t('launch.payload').upper()}</span>",
+               f"<b style='color:{S.TEXT}'>{_esc(x.get('mission', ''))}</b>"]
+        kind = " · ".join(p for p in (x.get("mtype"), x.get("orbit_name") or x.get("orbit")) if p)
+        if kind:
+            pay.append(_esc(kind))
+        if x.get("customers"):
+            pay.append(f"{t('launch.customer')}: {_esc(x['customers'])}")
+        html = "<br>".join(bits) + "<p style='margin-top:10px'>" + "<br>".join(pay) + "</p>"
+        if x.get("desc"):
+            html += "<p style='margin-top:6px'>" + _desc_html(x["desc"]) + "</p>"
+        self.detail.setText(html)
+        self.detail.setToolTip("")
+        self.detail_area.verticalScrollBar().setValue(0)
         on_l, on_p = x["id"] in ids, x.get("provider") in provs
         self.btn_follow.setChecked(on_l)
         self.btn_follow.setText(t("launch.unfollow") if on_l else t("launch.follow"))
@@ -299,6 +350,13 @@ class LaunchesWidget(QWidget):
             net = LS.parse_iso(x["net"])
             if it is not None and net and -3600 < (net - now).total_seconds() < 86400:
                 it.setText(when_text(net, now))
+
+
+def _desc_html(s: str) -> str:
+    """Beschrijving als HTML: alinea's blijven alinea's."""
+    nl = chr(10)
+    txt = _esc(s).replace(chr(13), "")
+    return txt.replace(nl + nl, "<br><br>").replace(nl, "<br>")
 
 
 def _wrap(s: str, width: int = 70) -> str:

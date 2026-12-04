@@ -31,16 +31,22 @@ from .sound import play_beep
 class _SatSignaller(QObject):
     zone_changed = Signal(str, bool)   # (naam, in_zone)
     repaint      = Signal()            # vanuit rekenthread → update() in GUI-thread
+    moved        = Signal()            # nieuwe posities: alleen iconen en footprints (6.0.12)
 
-    def __init__(self, on_repaint=None):
+    def __init__(self, on_repaint=None, on_moved=None):
         super().__init__()
         self._on_repaint = on_repaint
+        self._on_moved = on_moved
         # Slot is een methode van dit QObject (GUI-thread) → queued vanuit threads
         self.repaint.connect(self._do_repaint)
+        self.moved.connect(self._do_moved)
 
     def _do_repaint(self):
         if self._on_repaint:
             self._on_repaint()
+
+    def _do_moved(self):
+        (self._on_moved or self._on_repaint or (lambda: None))()
 
 from ._appdir import APP_DIR as _HERE
 _TLE_CACHE = os.path.join(_HERE, "config", "hamios_tle.json")
@@ -770,7 +776,7 @@ class SatelliteLayer(QGraphicsItem):
         self._positions: dict[str, tuple] = {}
         self._paths:     dict[str, tuple] = {}
         self._ping_enabled: bool = True
-        self._sig = _SatSignaller(self.update)
+        self._sig = _SatSignaller(self.update, on_moved=lambda: self._glide())
         self._lock      = threading.Lock()
         self._calc_lock = threading.Lock()
 
@@ -790,8 +796,8 @@ class SatelliteLayer(QGraphicsItem):
 
         # HAMIOS 6.0.11: vloeiend bewegen. De berekening levert de plek nu en over
         # POS_STEP_S seconden; daartussen schuiven icoon en naam 4× per seconde mee
-        # (eigen laag zonder cache, alleen kleine stukjes bijwerken). Banen en
-        # footprints blijven in de gecachte laag (die verschuiven nauwelijks).
+        # (eigen laag zonder cache, alleen kleine stukjes bijwerken). Banen blijven
+        # in de gecachte laag; footprints schuiven sinds 6.0.12 mee met de iconen.
         self._pos_next: dict[str, tuple] = {}
         self._pos_t0 = time.monotonic()
         self.highlight = ""                 # aangeklikte satelliet: ring om het icoon
@@ -832,6 +838,7 @@ class SatelliteLayer(QGraphicsItem):
             return
         k = zoom_k(self)
         rects = [self._icons.box(_xy(lat, lon), k) for lat, lon, _ in self.current_positions().values()]
+        rects += self._fp_step()
         todo = rects + self._icons.last_rects
         self._icons.last_rects = rects
         # HAMIOS 6: de kaart tekent de iconen boven een beeldbuffer (zoals de bliksemringen)
@@ -886,7 +893,9 @@ class SatelliteLayer(QGraphicsItem):
     def set_fp_selected(self, names: set[str]):
         with self._lock:
             self._fp_sel = set(names)
+        self._fp_now = None
         self.update()
+        self._glide()                           # footprints tekenen mee met de iconen
 
     def set_colors(self, colors: dict):
         """Vaste kleur per satelliet (naam → "#rrggbb")."""
@@ -897,7 +906,14 @@ class SatelliteLayer(QGraphicsItem):
                 cols[n] = c
         with self._lock:
             self._colors = cols
+        self._fp_restyle()
         self.update()
+
+    def _fp_restyle(self):
+        """Footprints opnieuw tekenen (kleur of QTH gewijzigd): het bewaarde beeld vervalt."""
+        self._fp_version = getattr(self, "_fp_version", 0) + 1
+        self._fp_drawn = {}
+        self._fp_now = None
 
     def color_of(self, name: str, index: int = 0) -> QColor:
         """De kleur van een satelliet; zonder vaste kleur (oude config) op volgorde."""
@@ -907,6 +923,7 @@ class SatelliteLayer(QGraphicsItem):
         with self._lock:
             self._qth_lat = lat
             self._qth_lon = lon
+        self._fp_restyle()                      # groen = QTH in de footprint
         self.update()
 
     @property
@@ -978,7 +995,9 @@ class SatelliteLayer(QGraphicsItem):
                 self._positions = pos
                 self._pos_next = nxt
                 self._pos_t0 = t0
-            self._sig.repaint.emit()
+            # alleen iconen en footprints (eigen laag); de gecachte laag met de banen
+            # hoeft niet opnieuw (dat kostte elke 10 s een volledige kaart)
+            self._sig.moved.emit()
         finally:
             self._calc_lock.release()
 
@@ -1006,10 +1025,8 @@ class SatelliteLayer(QGraphicsItem):
 
     def paint(self, painter: QPainter, option, widget=None):
         with self._lock:
-            pos   = dict(self._positions)
             paths = dict(self._paths)
             names = sorted(self._selected)
-            fp_sel = set(self._fp_sel)
 
         painter.setRenderHint(QPainter.Antialiasing)
         k = zoom_k(self, painter)
@@ -1017,16 +1034,7 @@ class SatelliteLayer(QGraphicsItem):
         for i, name in enumerate(names):
             color = self.color_of(name, i)
 
-            # Footprint
-            if name in fp_sel and name in pos:
-                lat, lon, alt = pos[name]
-                if alt > 0:
-                    rho_deg = math.degrees(
-                        math.acos(min(1.0, self._R_EARTH / (self._R_EARTH + alt))))
-                    with self._lock:
-                        qth_lat = self._qth_lat
-                        qth_lon = self._qth_lon
-                    _draw_footprint(painter, lat, lon, rho_deg, qth_lat, qth_lon, k, color)
+            # Footprint: zie paint_icons (schuift vloeiend mee, 6.0.12)
 
             # Orbitpaden
             if name in paths:
@@ -1037,13 +1045,137 @@ class SatelliteLayer(QGraphicsItem):
 
             # Icoon en naam: zie _SatIcons (vloeiend, eigen laag)
 
-    def paint_icons(self, painter: QPainter):
-        """Iconen en namen op hun plek van dit moment (door _SatIcons getekend)."""
+    def footprints_now(self) -> list[tuple]:
+        """Footprints op hun plek van dit moment: (naam, lat, lon, rho, geom, dx, dy).
+        De vorm komt van de laatste berekening en schuift mee (verandert in 10 s
+        nauwelijks); bij een poolkap wordt hij opnieuw bepaald."""
         with self._lock:
             names = sorted(self._selected)
-        pos = self.current_positions()
+            fp_sel = set(self._fp_sel)
+            base = dict(self._positions)
+        now = self.current_positions()
+        out = []
+        for name in names:
+            if name not in fp_sel or name not in now or name not in base:
+                continue
+            lat, lon, alt = now[name]
+            if alt <= 0:
+                continue
+            rho = math.degrees(math.acos(min(1.0, self._R_EARTH / (self._R_EARTH + alt))))
+            blat, blon, _balt = base[name]
+            kind, geom = _footprint_geom(round(blat, 2), round(blon, 2), round(rho, 2))
+            if kind == "pole":
+                kind, geom = _footprint_geom(round(lat, 2), round(lon, 2), round(rho, 2))
+                dx = dy = 0.0
+            else:
+                dl = (lon - blon + 540) % 360 - 180
+                dx, dy = dl / 360 * MAP_W, -(lat - blat) / 180 * MAP_H
+            out.append((name, lat, lon, rho, (kind, geom), dx, dy))
+        return out
+
+    FP_MIN_PX = 0.5                              # footprint pas opnieuw bij zoveel schermpixels
+
+    def _fp_step(self) -> list[QRectF]:
+        """Footprints opnieuw zodra er één minstens FP_MIN_PX is opgeschoven (dan allemaal
+        tegelijk: zo hoeft het beeld met footprints maar af en toe opnieuw). Op de hele
+        kaart is dat ~elke 2 s; per stap van 250 ms schuift een footprint maar ~0,07 px.
+        Geeft de bij te werken gebieden."""
+        views = self.scene().views() if self.scene() is not None else []
+        scale = views[0].transform().m11() if views else 1.0
+        drawn = getattr(self, "_fp_drawn", None) or {}
+        with self._lock:                             # eerst goedkoop: alleen de posities vergelijken
+            want = set(self._fp_sel) & set(self._selected)
+        now = self.current_positions()
+        want = {n for n in want if n in now and now[n][2] > 0}
+        changed = want != set(drawn)
+        if not changed:
+            for name in want:
+                lat, lon, _alt = now[name]
+                old = drawn[name]
+                dl = (lon - old[2] + 540) % 360 - 180
+                if math.hypot(dl / 360 * MAP_W, (lat - old[1]) / 180 * MAP_H) * scale >= self.FP_MIN_PX:
+                    changed = True
+                    break
+        if not changed:
+            self._fp_now = list(drawn.values())
+            return []
+        new = {f[0]: f for f in self.footprints_now()}
+        todo: list[QRectF] = []
+        for f in list(drawn.values()) + list(new.values()):
+            todo += self.footprint_box(f[4], f[5], f[6])
+        self._fp_drawn = new
+        self._fp_now = list(new.values())
+        self._fp_version = getattr(self, "_fp_version", 0) + 1
+        return todo
+
+    @staticmethod
+    def footprint_box(geom_kind, dx: float, dy: float) -> list[QRectF]:
+        """Gebied(en) van een footprint op de kaart (voor het bijwerken)."""
+        kind, geom = geom_kind
+        whole = QRectF(0, 0, MAP_W, MAP_H)
+        if kind == "pole":
+            return [geom.boundingRect().adjusted(-4, -4, 4, 4).intersected(whole)]
+        out = []
+        for poly in geom:
+            r = poly.boundingRect().translated(dx, dy).adjusted(-4, -4, 4, 4).intersected(whole)
+            if not r.isEmpty():
+                out.append(r)
+        return out
+
+    def _paint_fp_cached(self, painter: QPainter, fps, qth, order):
+        """Footprints uit een eigen beeld van schermformaat; dat beeld wordt alleen
+        opnieuw gemaakt na een verschuiving (_fp_step) of bij pannen/zoomen."""
+        from PySide6.QtGui import QPixmap
+        dev = painter.device()
+        T = painter.worldTransform()
+        dpr = dev.devicePixelRatioF() if hasattr(dev, "devicePixelRatioF") else 1.0
+        key = (getattr(self, "_fp_version", 0), T.m11(), T.m22(), T.dx(), T.dy(), dev.width(), dev.height(), dpr)
+        if getattr(self, "_fp_key", None) != key:
+            pix = QPixmap(int(dev.width() * dpr), int(dev.height() * dpr))
+            pix.setDevicePixelRatio(dpr)
+            pix.fill(Qt.transparent)
+            q = QPainter(pix)
+            q.setRenderHint(QPainter.Antialiasing)
+            q.setTransform(T)
+            self._draw_fps(q, fps, qth, order, zoom_k(self, q))
+            q.end()
+            self._fp_pix, self._fp_key = pix, key
+        painter.save()
+        painter.resetTransform()
+        painter.drawPixmap(0, 0, self._fp_pix)
+        painter.restore()
+
+    def _draw_fps(self, painter: QPainter, fps, qth, order, k: float):
+        whole = QRectF(0, 0, MAP_W, MAP_H)
+        for name, lat, lon, rho, geom, dx, dy in fps:
+            if geom[0] != "pole":                    # alleen de kopie(ën) die op de kaart vallen
+                geom = ("normal", [g for g in geom[1]
+                                   if g.boundingRect().translated(dx, dy).intersects(whole)])
+            painter.save()
+            painter.translate(dx, dy)
+            _draw_footprint(painter, lat, lon, rho, qth[0], qth[1], k,
+                            self.color_of(name, order.get(name, 0)), geom=geom)
+            painter.restore()
+
+    def paint_icons(self, painter: QPainter, cached: bool = False):
+        """Footprints, iconen en namen op hun plek van dit moment (door _SatIcons of
+        de beeldbuffer van de kaart getekend)."""
+        with self._lock:
+            names = sorted(self._selected)
+            qth_lat, qth_lon = self._qth_lat, self._qth_lon
         painter.setRenderHint(QPainter.Antialiasing)
         k = zoom_k(self, painter)
+        order = {n: i for i, n in enumerate(names)}
+        fps = getattr(self, "_fp_now", None)
+        if fps is None:
+            self._fp_step()
+            fps = self._fp_now
+        if fps:
+            if cached:
+                self._paint_fp_cached(painter, fps, (qth_lat, qth_lon), order)
+            else:
+                self._draw_fps(painter, fps, (qth_lat, qth_lon), order, k)
+        pos = self.current_positions()
         for i, name in enumerate(names):
             if name not in pos:
                 continue
@@ -1188,7 +1320,7 @@ def _render_sat_icon(painter: QPainter, pt: QPointF, color: QColor):
 
 def _draw_footprint(painter: QPainter, sat_lat: float, sat_lon: float,
                     rho_deg: float, qth_lat: float, qth_lon: float, k: float = 1.0,
-                    color: QColor | None = None):
+                    color: QColor | None = None, geom=None):
     """Teken satelliet-footprint — algoritme conform v4.0.2.
 
     Stap 1: polaire kap (kleine rechthoek bij de pool-tip) EERST.
@@ -1209,7 +1341,9 @@ def _draw_footprint(painter: QPainter, sat_lat: float, sat_lon: float,
         c_line = QColor(255, 200, 0, 180)
 
     # Geometrie hangt alleen van de satellietpositie af: gecachet per 0,05°
-    kind, geom = _footprint_geom(round(sat_lat, 2), round(sat_lon, 2), round(rho_deg, 2))
+    if geom is None:
+        geom = _footprint_geom(round(sat_lat, 2), round(sat_lon, 2), round(rho_deg, 2))
+    kind, geom = geom
     painter.setBrush(QBrush(c_fill))
     if kind == "pole":
         painter.setPen(QPen(c_line, 1.0 * k))

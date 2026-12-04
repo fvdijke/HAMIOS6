@@ -31,6 +31,8 @@ MIN_INTERVAL_S = 10 * 60          # nooit vaker (gratis: 15 verzoeken per uur)
 BACKOFF_S = 60 * 60               # na een weigering zonder opgegeven wachttijd
 PREVIOUS_EVERY_S = 2 * 3600       # recente lanceringen (uitslagen) minder vaak
 ALERT_MINUTES = (60, 10)          # melding zoveel minuten voor T-0
+LIFTOFF_WINDOW_MIN = 15           # T-0-melding nog tot zoveel minuten na het geplande tijdstip
+LIFTOFF_STATUS = ("Go", "In Flight", "Success")   # alleen dan is T-0 betrouwbaar
 
 # status-afkortingen van LL2
 DONE_OK = {"Success"}
@@ -79,8 +81,11 @@ def compact(r: dict) -> dict:
         "lat": _float(_get(r, "pad", "latitude", default=None)),
         "lon": _float(_get(r, "pad", "longitude", default=None)),
         "orbit": _get(r, "mission", "orbit", "abbrev"),
+        "orbit_name": _get(r, "mission", "orbit", "name"),
+        "customers": ", ".join(a.get("name", "") for a in (_get(r, "mission", "agencies", default=[]) or [])
+                               if isinstance(a, dict) and a.get("name"))[:160],
         "mtype": _get(r, "mission", "type"),
-        "desc": (_get(r, "mission", "description") or "")[:600],
+        "desc": (_get(r, "mission", "description") or "")[:2000],
         "webcast": bool(r.get("webcast_live")),
         "fail": r.get("failreason") or "",
     }
@@ -246,15 +251,20 @@ def countdown(net: dt.datetime, now: dt.datetime | None = None) -> str:
 
 
 def due_alerts(cache: dict, ids, provs, sent: set, now: dt.datetime | None = None) -> list[tuple[str, dict, int]]:
-    """Meldingen die nu aan de beurt zijn: ('soon', lancering, minuten) en
-    ('result', lancering, 0). 'sent' houdt bij wat al gemeld is (wordt bijgewerkt)."""
+    """Meldingen die nu aan de beurt zijn: ('soon', lancering, minuten), ('liftoff',
+    lancering, 0) op T-0 en ('result', lancering, 0). 'sent' houdt bij wat al gemeld
+    is (wordt bijgewerkt)."""
     now = now or dt.datetime.now(dt.timezone.utc)
     out = []
     for x in upcoming(cache):
-        if not is_followed(x, ids, provs) or x.get("status") not in ("Go", "TBC", "Hold", "TBD"):
+        if not is_followed(x, ids, provs) or x.get("status") not in ("Go", "TBC", "Hold", "TBD", "In Flight"):
             continue
         left = (parse_iso(x["net"]) - now).total_seconds() / 60
-        if left < -5:
+        if left <= 0:                                # T-0: lancering (volgens planning) nu
+            key = f"{x['id']}@0"
+            if left > -LIFTOFF_WINDOW_MIN and key not in sent and x.get("status") in LIFTOFF_STATUS:
+                sent.update({key} | {f"{x['id']}@{m}" for m in ALERT_MINUTES})
+                out.append(("liftoff", x, 0))
             continue
         for m in ALERT_MINUTES:                      # alleen de dichtstbijzijnde drempel
             key = f"{x['id']}@{m}"

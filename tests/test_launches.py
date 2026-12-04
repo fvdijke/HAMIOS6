@@ -267,5 +267,106 @@ class LaunchPanelTests(unittest.TestCase):
         self.assertIn("15", w.detail.text())                         # limiet bereikt + tijdstip
 
 
+
+class LaunchMapTests(unittest.TestCase):
+    """6.0.12: T-0-melding, lanceerplaats en geschatte baan op de kaart."""
+
+    def test_azimuth_from_orbit(self):
+        from modules import launch_track as LT
+        self.assertAlmostEqual(LT.azimuth(28.5, 51.64), 44.9, delta=0.3)          # Florida → ISS: noordoost
+        self.assertAlmostEqual(LT.azimuth(34.7, 97.6), 189.3, delta=0.5)         # Vandenberg → SSO: zuid
+        self.assertEqual(LT.azimuth(28.5, None), 90.0)                           # onbekend: oost
+        self.assertEqual(LT.azimuth(45.0, 20.0), 90.0)                           # inclinatie < breedte: oost
+        self.assertAlmostEqual(LT.azimuth(28.5, 51.64, southward=True), 135.1, delta=0.3)
+        g = LT.for_launch({"lat": 34.63, "lon": -120.61, "pad": "SLC-4E",
+                           "location": "Vandenberg SFB, CA, USA", "orbit": "LEO", "mission": "Starlink"})
+        self.assertEqual(g["az"], 180.0)                                         # Vandenberg zonder baan: zuid
+        self.assertIsNone(LT.for_launch({"lat": None, "lon": None}))
+
+    def test_track_moves_downrange(self):
+        from modules import launch_track as LT
+        lat, lon, az = 28.56, -80.58, 44.9
+        la0, lo0 = LT.position(lat, lon, az, 0)
+        self.assertAlmostEqual(la0, lat, places=6)
+        self.assertAlmostEqual(lo0, lon, places=6)
+        la, lo = LT.position(lat, lon, az, LT.ASCENT_S)
+        self.assertGreater(la, lat + 8)                                          # ~1900 km noordoost
+        self.assertGreater(lo, lon + 8)
+        self.assertAlmostEqual(LT.downrange_km(LT.ASCENT_S), LT.ASCENT_KM)
+        self.assertLess(LT.downrange_km(60), 30)                                 # eerst langzaam
+        pts = LT.track(lat, lon, az)
+        self.assertEqual(len(pts), LT.TRACK_S // 20 + 1)
+        self.assertTrue(all(-90 <= a <= 90 and -180 <= b < 180 for a, b in pts))
+
+    def _cache(self, offset_min, status="Go"):
+        from modules import launches as LS
+        x = dict(LS.parse(UP)[0], status=status,
+                 net=(NOW + dt.timedelta(minutes=offset_min)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return {"upcoming": [x], "previous": []}
+
+    def test_liftoff_alert_once(self):
+        from modules import launches as LS
+        cache, sent = self._cache(-1), set()
+        got = LS.due_alerts(cache, [], ["SpaceX"], sent, NOW)
+        self.assertEqual([(k, x["id"]) for k, x, _m in got], [("liftoff", "a")])
+        self.assertEqual(LS.due_alerts(cache, [], ["SpaceX"], sent, NOW + dt.timedelta(minutes=2)), [])
+        self.assertEqual(LS.due_alerts(self._cache(-1, "TBC"), [], ["SpaceX"], set(), NOW), [])   # tijd onzeker
+        self.assertEqual(LS.due_alerts(self._cache(-30), [], ["SpaceX"], set(), NOW), [])         # te laat
+        self.assertEqual(LS.due_alerts(cache, [], [], set(), NOW), [])                            # niet gevolgd
+
+    def _layer(self, cache, follow=("SpaceX",)):
+        from PySide6.QtCore import QObject, Signal
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        from hud.launch_layer import LaunchLayer
+
+        class Cfg:
+            launch_follow = []
+            launch_follow_prov = list(follow)
+            launch_map = True
+
+        class FakeCore(QObject):
+            launches_updated = Signal()
+
+            def __init__(self):
+                super().__init__()
+                self.cfg, self.launches = Cfg(), cache
+        core = FakeCore()
+        lay = LaunchLayer(core)
+        lay._timer.stop()
+        return lay
+
+    def test_layer_shows_followed_around_t0(self):
+        lay = self._layer(self._cache(30))
+        it = lay.collect(NOW)
+        self.assertEqual(len(it), 1)
+        self.assertFalse(it[0]["flying"])
+        self.assertFalse(it[0]["pulse"])
+        it = lay.collect(NOW + dt.timedelta(minutes=25))                       # T-5: ring
+        self.assertTrue(it[0]["pulse"])
+        it = lay.collect(NOW + dt.timedelta(minutes=40))                       # T+10: vliegt (schatting)
+        self.assertTrue(it[0]["flying"])
+        self.assertEqual(lay.collect(NOW - dt.timedelta(hours=2)), [])         # nog ver weg
+        self.assertEqual(lay.collect(NOW + dt.timedelta(hours=2)), [])         # al lang voorbij
+        lay.set_on(False)
+        self.assertEqual(lay.collect(NOW + dt.timedelta(minutes=25)), [])
+
+    def test_layer_shows_chosen_launch(self):
+        lay = self._layer(self._cache(60 * 24 * 5), follow=())
+        self.assertEqual(lay.collect(NOW), [])
+        lay.set_selected("a")
+        it = lay.collect(NOW)
+        self.assertEqual(len(it), 1)
+        self.assertTrue(it[0]["chosen"])
+        from PySide6.QtGui import QImage, QPainter
+        img = QImage(400, 200, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0)
+        p = QPainter(img)
+        p.scale(400 / 4096, 200 / 2048)
+        lay.items = it
+        lay.paint(p, None)                                                     # tekenen gaat zonder fouten
+        p.end()
+
+
 if __name__ == "__main__":
     unittest.main()

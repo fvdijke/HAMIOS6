@@ -136,6 +136,9 @@ class Core(QObject):
         self.map.detail_started.connect(self._on_detail_started)
         self.map.detail_done.connect(self._on_detail_done)
         self.map.style_changed.connect(self.map_style_changed)
+        from .launch_layer import LaunchLayer
+        self.launch_layer = LaunchLayer(self)            # lanceringen op de kaart (6.0.12)
+        self.map.scene().addItem(self.launch_layer)
 
         # ── NOAA + model ───────────────────────────────────────────────────────
         self.data_mgr = NoaaDataManager(self)
@@ -505,7 +508,14 @@ class Core(QObject):
         for kind, x, mins in LS.due_alerts(self.launches, getattr(c, "launch_follow", []),
                                           getattr(c, "launch_follow_prov", []), self._launch_sent):
             name = f"{x.get('rocket', '')} · {x.get('mission', '')}"
-            if kind == "soon":
+            if kind == "liftoff":                      # T-0: ook op de kaart (pulserende ring)
+                self.alerts.add("🚀", t("launch.alert_liftoff", name=name, prov=x.get("provider", "")),
+                                "#FF7A3C", t("launch.source"))
+                if getattr(c, "sat_zone_ping", True):
+                    from modules.sound import play_sat_enter
+                    threading.Thread(target=play_sat_enter, daemon=True).start()
+                self.launch_layer.refresh()
+            elif kind == "soon":
                 self.alerts.add("🚀", t("launch.alert_soon", name=name, n=mins,
                                        prov=x.get("provider", "")), "#FFB74D", t("launch.source"))
             else:

@@ -109,6 +109,132 @@ class PanelTests(unittest.TestCase):
         self.assertEqual((x, y), (0, 0))
         page._reset_positions()
 
+    def _resize(self, panel, at, dx: int, dy: int):
+        """Rand of hoek op plek 'at' (in het paneel) verslepen."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        ref = panel.parentWidget()
+        p0 = panel.mapTo(ref, at)
+        QTest.mousePress(panel, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
+        for i in range(1, 6):
+            QTest.mouseMove(panel, panel.mapFrom(ref, p0 + QPoint(dx * i // 5, dy * i // 5)))
+        QTest.mouseRelease(panel, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           panel.mapFrom(ref, p0 + QPoint(dx, dy)))
+        self.app.processEvents()
+
+    def test_edges_and_corners(self):
+        from PySide6.QtCore import QPoint
+        m = self.win.views["map"].space._mover
+        w, h = m.panel.width(), m.panel.height()
+        self.assertEqual(m.edge_at(QPoint(w - 2, h - 2)), "br")
+        self.assertEqual(m.edge_at(QPoint(1, h // 2)), "l")
+        self.assertEqual(m.edge_at(QPoint(w // 2, h - 2)), "b")
+        self.assertEqual(m.edge_at(QPoint(w // 2, h // 2)), "")           # midden: verslepen
+        g = m.chrome.geometry().center()
+        self.assertEqual(m.edge_at(QPoint(g.x(), 1)), "t")                 # boven de knopjes: rand
+        self.assertEqual(m.chrome.y(), 4)
+        self.assertEqual(m.edge_at(QPoint(g.x(), 5)), "")                  # op een knopje (in de randzone): niet
+
+    def test_resize_from_corner_persists_and_resets(self):
+        from PySide6.QtCore import QPoint
+        page = self.win.views["map"]
+        card = page.space
+        before = card.geometry()
+        self._resize(card, QPoint(card.width() - 2, card.height() - 2), 120, 80)
+        x, y, w, h = self.cfg.panel_pos["map.space"]
+        self.assertEqual((x, y), (before.x(), before.y()))                 # linksboven blijft staan
+        self.assertAlmostEqual(w, before.width() + 120, delta=2)
+        self.assertAlmostEqual(h, before.height() + 80, delta=2)
+        page.update_layout()                                               # nieuwe indeling houdt het formaat
+        self.assertEqual(card.geometry().getRect(), (x, y, w, h))
+        self.assertTrue(page.mask().contains(QPoint(x + w - 5, y + h - 5)))   # masker volgt
+        self._drag(card, 40, 0)                                            # daarna verslepen: formaat blijft
+        self.assertEqual(self.cfg.panel_pos["map.space"][2:], [w, h])
+        page._reset_positions()
+        self.assertEqual(card.geometry(), before)
+
+    def test_resize_left_edge_and_minimum(self):
+        from PySide6.QtCore import QPoint
+        page = self.win.views["map"]
+        card = page.nextpass
+        right = card.geometry().right()
+        self._resize(card, QPoint(1, card.height() // 2), 3000, 0)           # veel te smal willen
+        mw, _mh = card._mover.min_size()
+        self.assertEqual(card.width(), mw)                                 # niet kleiner dan de inhoud
+        self.assertEqual(card.geometry().right(), right)                   # rechterkant bleef staan
+        page._reset_positions()
+
+    def test_sats_launches_panel_resizes(self):
+        from PySide6.QtCore import QPoint
+        self.win.dock.select("sats")
+        self.app.processEvents()
+        page = self.win.views["sats"]
+        pnl = page.launches
+        before = pnl.geometry()
+        self._resize(pnl, QPoint(1, 1), -100, -60)                         # linksboven groter
+        self.assertGreater(pnl.width(), before.width() + 50)
+        self.assertGreater(pnl.height(), before.height() + 30)
+        self.assertEqual(len(self.cfg.panel_pos["sats.launches"]), 4)
+        page._reset_positions()
+        self.assertEqual(pnl.geometry(), before)
+        self.win.dock.select("map")
+        self.app.processEvents()
+
+    def test_pass_click_rings_satellite(self):
+        from PySide6.QtWidgets import QTableWidgetItem
+        self.win.dock.select("sats")
+        self.app.processEvents()
+        page = self.win.views["sats"]
+        tbl = page.row_frame._table
+        old = list(getattr(self.cfg, "sat_selected", []) or [])
+        self.cfg.sat_selected = ["ISS (ZARYA)", "AO-91"]
+        try:
+            tbl.blockSignals(True)
+            tbl.setRowCount(3)
+            for r, n in enumerate(["ISS", "AO-91", "ISS"]):
+                tbl.setItem(r, 0, QTableWidgetItem(n))
+            tbl.blockSignals(False)
+            lay = self.core.map._sat_layer
+            page._pass_clicked(2, 1)                                      # pass van de ISS aangeklikt
+            self.assertEqual(lay.highlight, "ISS (ZARYA)")                # ring op de kaart
+            self.assertEqual(page.row_frame.rows(), [0, 2])               # kader om alle ISS-passen
+            page._pass_clicked(1, 0)                                      # andere satelliet
+            self.assertEqual(lay.highlight, "AO-91")
+            self.assertEqual(page.row_frame.rows(), [1])
+            page._pass_clicked(1, 3)                                      # nog eens: uit
+            self.assertEqual(lay.highlight, "")
+            self.assertEqual(page.row_frame.rows(), [])
+            dw = page.doppler_w                                           # Doppler volgt de keuze
+            l1 = "1 25544U 98067A   26326.17166235  .00010101  00000-0  18757-3 0  9994"
+            l2 = "2 25544  51.6321 238.2738 0007393  52.3454 307.8204 15.49546258596247"
+            names = ("AO-91", "ISS (ZARYA)", "SO-50")
+            old_src = dw._source
+            dw._source = lambda: ({n: (l1, l2) for n in names}, 52.0, 5.0)
+            dw._tx[25544] = []                                            # zenders 'bekend': geen download
+            dw._sats_sig = tuple(sorted(names))
+            combo = dw._sat
+            combo.blockSignals(True)
+            combo.clear()
+            for n in ("AO-91", "ISS (ZARYA)", "SO-50"):
+                combo.addItem(n.split("(")[0].strip(), n)
+            combo.setCurrentIndex(0)
+            combo.blockSignals(False)
+            page._pass_clicked(0, 0)                                      # ISS in Passes
+            self.assertEqual(combo.currentData(), "ISS (ZARYA)")
+            self.core.map.sat_clicked.emit("SO-50")                       # op de kaart
+            self.assertEqual(combo.currentData(), "SO-50")
+            page.doppler_w._follow.setChecked(True)                       # Follow aan: niet wisselen
+            try:
+                self.assertFalse(page.select_doppler("AO-91"))
+                self.assertEqual(combo.currentData(), "SO-50")
+            finally:
+                page.doppler_w._follow.setChecked(False)
+                dw._source = old_src
+        finally:
+            self.cfg.sat_selected = old
+            self.win.dock.select("map")
+            self.app.processEvents()
+
     def test_close_hides_and_layers_brings_back(self):
         page = self.win.views["map"]
         btn = page.lightning._mover.chrome.close_btn

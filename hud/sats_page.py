@@ -62,10 +62,10 @@ class RowFrame(QWidget):
                 out.append(r)
         return out
 
-    def set_name(self, name: str):
+    def set_name(self, name: str, scroll: bool = True):
         self.name = short_sat(name)
         rows = self.rows()
-        if rows:
+        if rows and scroll:                      # van de kaart: naar de eerste pass; uit de tabel: blijven staan
             self._table.scrollToItem(self._table.item(rows[0], 0))
         self.raise_()
         self.update()
@@ -165,6 +165,8 @@ class SatsPage(QWidget):
         tbl = getattr(self.passes_w, "_table", None)
         self.row_frame = RowFrame(tbl) if tbl is not None else None
         core.map.sat_clicked.connect(self._sat_clicked)
+        if tbl is not None:                      # en andersom: pass aanklikken → ring op de kaart
+            tbl.cellClicked.connect(self._pass_clicked)
 
         core.sats_changed.connect(self._refresh)
         self._refresh()
@@ -230,6 +232,53 @@ class SatsPage(QWidget):
     def _sat_clicked(self, name: str):
         if self.row_frame is not None:
             self.row_frame.set_name(name)
+        self.select_doppler(name)
+
+    def select_doppler(self, name: str) -> bool:
+        """Doppler-paneel op deze satelliet zetten (aangeklikt op de kaart of in Passes).
+        Niet als Follow aan staat: dan zou de radio ongemerkt naar een andere
+        satelliet afstemmen. Geeft True als er gewisseld is."""
+        combo = getattr(self.doppler_w, "_sat", None)
+        if combo is None or not name:
+            return False
+        fol = getattr(self.doppler_w, "_follow", None)
+        if fol is not None and fol.isChecked():
+            return False
+        i = combo.findData(name)
+        if i < 0:                                # andere schrijfwijze: op de korte naam
+            short = short_sat(name)
+            i = next((j for j in range(combo.count()) if short_sat(combo.itemData(j) or "") == short), -1)
+        if i < 0 or i == combo.currentIndex():
+            return i >= 0
+        combo.setCurrentIndex(i)                 # haalt zo nodig de zenders op (_on_sat)
+        tick = getattr(self.doppler_w, "_tick", None)
+        if tick is not None:
+            tick()                               # meteen de nieuwe frequenties tonen
+        return True
+
+    def full_sat_name(self, short: str) -> str:
+        """Volledige naam (zoals op de kaart) bij de korte naam uit de Passes-lijst."""
+        lay = self._core.map._sat_layer
+        names = list(getattr(lay, "_selected", None) or []) + list(getattr(self._core.cfg, "sat_selected", []) or [])
+        for n in names:
+            if short_sat(n) == short:
+                return n
+        return short
+
+    def _pass_clicked(self, row: int, _col: int):
+        tbl = self.row_frame._table if self.row_frame is not None else None
+        it = tbl.item(row, 0) if tbl is not None else None
+        if it is None:
+            return
+        short = it.text().strip()
+        lay = self._core.map._sat_layer
+        if self.row_frame.name == short:         # nog eens: uit (zoals op de kaart)
+            name = ""
+        else:
+            name = self.full_sat_name(short)
+        lay.set_highlight(name)
+        self.row_frame.set_name(name, scroll=False)
+        self.select_doppler(name)
 
     def _reset_positions(self):
         from .movable import reset_all
@@ -262,7 +311,7 @@ class SatsPage(QWidget):
         dw = min(400, int(w * 0.28))
         ph = max(180, min(h, fit_height(self.passes)))
         dh = max(180, min(h, fit_height(self.doppler)))
-        lw = min(480, int(w * 0.32))
+        lw = min(560, int(w * 0.36))
         gap = 10
         ly = dh + gap if not self.doppler.isHidden() else 0          # onder Doppler (rechts)
         need = max(200, self.launches.minimumSizeHint().height())     # nooit kleiner dan de inhoud

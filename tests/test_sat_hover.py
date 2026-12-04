@@ -116,6 +116,45 @@ class SatGlideTests(unittest.TestCase):
         self.assertGreater(abs(a[0] - b[0]) + abs(a[1] - b[1]), 0.1)   # ISS gaat ~0,6° per 10 s
 
 
+    def test_footprint_glides_with_icon(self):
+        from modules import layers as L
+        lay = self._layer()
+        lay._selected = {"S"}
+        lay._fp_sel = {"S"}
+        lay._positions = {"S": (10.0, 20.0, 500.0)}
+        lay._pos_next = {"S": (10.0, 22.0, 500.0)}
+        import time
+        lay._pos_t0 = time.monotonic() - L.POS_STEP_S / 2        # halverwege
+        (name, lat, lon, rho, geom, dx, dy), = lay.footprints_now()
+        self.assertAlmostEqual(lon, 21.0, places=1)               # op de tussenplek
+        self.assertAlmostEqual(dx, 1.0 / 360 * L.MAP_W, delta=2)  # de vorm schuift mee
+        self.assertEqual(geom[0], "normal")
+        self.assertGreater(rho, 15)
+
+    def test_footprint_redraw_only_after_half_pixel(self):
+        from modules import layers as L
+        lay = self._layer()
+        lay._selected = {"S"}
+        lay._fp_sel = {"S"}
+        lay._positions = {"S": (10.0, 20.0, 500.0)}
+        lay._pos_next = {"S": (10.0, 20.0, 500.0)}
+        self.assertTrue(lay._fp_step())                           # eerste keer: tekenen
+        v = lay._fp_version
+        self.assertEqual(lay._fp_step(), [])                      # niets bewogen: niets
+        lay._positions = {"S": (10.0, 20.001, 500.0)}             # minder dan een halve pixel
+        lay._pos_next = dict(lay._positions)
+        self.assertEqual(lay._fp_step(), [])
+        lay._positions = {"S": (10.0, 21.0, 500.0)}               # wel genoeg
+        lay._pos_next = dict(lay._positions)
+        self.assertTrue(lay._fp_step())
+        self.assertEqual(lay._fp_version, v + 1)
+        lay.set_qth(52.0, 5.0)                                    # QTH anders: opnieuw (kleur)
+        self.assertTrue(lay._fp_step())
+        lay._fp_sel = set()
+        self.assertTrue(lay._fp_step())                           # weg: oude plek wissen
+        self.assertEqual(lay._fp_now, [])
+
+
 class SatClickFrameTests(unittest.TestCase):
     """6.0.11: satelliet aanklikken → kader om zijn rijen in Passes."""
 

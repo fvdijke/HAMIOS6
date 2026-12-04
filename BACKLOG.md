@@ -98,6 +98,17 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 53 | **Sats: paneel Lanceringen** (6.0.11) | ✅ Komende en recente raketlanceringen van Launch Library 2 (The Space Devs, gratis, 15 verzoeken per uur per IP). Filter per aanbieder, volgen per lancering of per aanbieder (standaard SpaceX en NASA), aftelling, meldingen op T-60 en T-10 en bij de uitslag. Vraagt eerst de limiet op (telt niet mee), volgt Retry-After, recente lanceringen elke 2 uur. Bron "Rocket launches" in Resources (0 = uit). `modules/launches.py`, `hud/launches_panel.py`. Tests: `tests/test_launches.py`. |
 | 54 | **Foutmelding bij afsluiten (kaart)** (6.0.11) | ✅ Bij het opruimen schoof Qt de kaart nog en startte dat de interactiemodus; nu overgeslagen tijdens het afsluiten (`modules/mapview.py`). |
 
+## Gedaan in v6.0.12 (04-12-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 56 | **Alle panelen groter/kleiner maken** (6.0.12) | ✅ Elke rand en hoek van een verplaatsbaar paneel is te verslepen (cursor laat de richting zien, greepje rechtsonder). Nooit kleiner dan de inhoud nodig heeft, binnen de pagina. Formaat in `cfg.panel_pos` als `[x, y, w, h]`; dubbelklik op de greep of *Panelen terug op hun plek en formaat* zet ook het formaat terug (`hud/movable.py`). Tests: `tests/test_panels_move.py`. |
+| 57 | **Lanceringspaneel ruimer, met payload** (6.0.12) | ✅ Breder, streep tussen lijst en details, details scrollbaar met de volledige missiebeschrijving, blok *Payload* (missie, type, baan, klant). De payloadlijst van Launch Library 2 is ook in `mode=detailed` vrijwel altijd leeg; de missie is in de praktijk de payload. Geen blauwe streepjes meer bij de gekozen rij. |
+| 58 | **Lancering op T-0: melding en kaart** (6.0.12) | ✅ Melding op T-0 (alleen bij status Go) naast T-60, T-10 en de uitslag. Op de kaart: raketje op de lanceerplaats (gevolgde lanceringen vanaf T-60, en de in het paneel gekozen lancering), pulserende ring van T-10 tot T+15. Na T-0 alleen het raketje op een **geschatte** baan met de info (`modules/launch_track.py`: azimut uit inclinatie van de baansoort en breedte van het platform, klim ~1900 km in 9 min, daarna 92-minutenbaan; geen vrije live-telemetrie). Vinkje *Op de kaart* in het paneel (`cfg.launch_map`). `hud/launch_layer.py`. Tests: `tests/test_launches.py`. |
+| 59 | **Pass aanklikken = ring op de kaart** (6.0.12) | ✅ Omgekeerde van 52: een pass in *Passes* aanklikken geeft een ring om die satelliet op de kaart en een kader om al zijn passen; nog eens klikken = uit. |
+| 60 | **Doppler volgt de gekozen satelliet** (6.0.12) | ✅ Satelliet aanklikken op de kaart of in *Passes* zet het Doppler-paneel op die satelliet, behalve als *Follow* aan staat (anders zou de radio ongemerkt verstemmen). |
+| 61 | **Footprints schuiven vloeiend** (6.0.12) | ✅ Footprints bewegen mee met de iconen. Getekend in één eigen beeld van schermformaat, alleen opnieuw als er één ≥ 0,5 px is opgeschoven (hele kaart: ~elke 2 s) of bij pannen/zoomen; ~5 ms per stap met 20 footprints. Een nieuwe positieberekening tekent niet langer elke 10 s de hele kaart opnieuw. |
+
 ### Nog open
 
 | # | Punt | Aantekening |
