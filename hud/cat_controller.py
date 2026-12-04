@@ -32,6 +32,7 @@ class CatController(QObject):
     _meters_thread = Signal(object)
     _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
     _connect_done = Signal(bool, str)
+    _start_signal = Signal()            # opnieuw verbinden nadat de oude poort dicht is
 
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
@@ -46,6 +47,8 @@ class CatController(QObject):
         self.meters: dict = {}
         self._meters_thread.connect(self._on_meters)
         self._connect_done.connect(self._on_connected)
+        self._start_signal.connect(self.start)
+        self._closing = None
 
     # ── eigenschappen ─────────────────────────────────────────────────────────
     @property
@@ -90,17 +93,46 @@ class CatController(QObject):
 
         threading.Thread(target=work, daemon=True, name="cat-connect").start()
 
-    def stop(self):
-        try:
-            self._cat.disconnect()
-        except Exception:
-            pass
+    def stop(self, wait: bool = False):
+        """Verbinding sluiten in een achtergrond-thread: een COM-poort die niet
+        reageert (USB-driver, radio uit) mag de HUD nooit laten hangen."""
+        self._cat._freq_callback = None            # late meldingen van de oude verbinding negeren
+        self._cat._meter_callback = None
+        cat = self._cat
+
+        def work():
+            try:
+                cat.disconnect()
+            except Exception:
+                pass
+
+        th = threading.Thread(target=work, daemon=True, name="cat-disconnect")
+        th.start()
+        self._closing = th
+        if wait:
+            th.join(timeout=3.0)
         self._set_state("off")
 
     def apply_config(self, cfg):
         """Na wijzigen van de instellingen: opnieuw verbinden indien nodig."""
         self._cfg = cfg
+        old = self._cat
         self.stop()
+        if getattr(cfg, "cat_enabled", False):
+            # nieuwe interface: de oude sluit op de achtergrond, ook als dat even duurt
+            self._cat = _cat_mod.CatInterface(cfg)
+            _cat_mod.set_instance(self._cat)
+            closing = getattr(self, "_closing", None)
+
+            def later():
+                if closing is not None:
+                    closing.join(timeout=5.0)     # zelfde poort: eerst de oude dicht
+                self._start_signal.emit()
+
+            if closing is not None and old is not self._cat:
+                threading.Thread(target=later, daemon=True, name="cat-reconnect").start()
+                self._set_state("connecting")
+                return
         self.start()
 
     # ── afstemmen ─────────────────────────────────────────────────────────────

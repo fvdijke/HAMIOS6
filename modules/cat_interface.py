@@ -131,6 +131,7 @@ class CatInterface:
                     parity   = parity,
                     stopbits = stopbits,
                     timeout  = 0.5,
+                    write_timeout = 1.0,   # HAMIOS 6: schrijven/flush nooit eindeloos (radio uit, USB-driver)
                     rtscts   = bool(getattr(cfg, "cat_rtscts", False)),
                     dsrdtr   = bool(getattr(cfg, "cat_dsrdtr", False)),
                 )
@@ -184,9 +185,15 @@ class CatInterface:
 
     def disconnect(self):
         self._stop_polling()
-        with self._lock:
+        # HAMIOS 6: niet eindeloos op de poll-thread wachten; hangt die in de driver,
+        # dan sluiten we de poort toch (dat breekt zijn lees-/schrijfactie af)
+        got = self._lock.acquire(timeout=3.0)
+        try:
             if self._net is not None:
-                self._net.close()
+                try:
+                    self._net.close()
+                except Exception:
+                    pass
                 self._net = None
             if self._serial:
                 try:
@@ -194,6 +201,9 @@ class CatInterface:
                 except Exception:
                     pass
                 self._serial = None
+        finally:
+            if got:
+                self._lock.release()
         self._log("INFO", tr("cat.log.disconnected"))
         cb = self._freq_callback
         if cb:
