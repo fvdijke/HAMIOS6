@@ -7,7 +7,8 @@ landvlakken van Natural Earth (1:10 miljoen, publiek domein, ook kleine
 eilanden) als vectoren:
 
   - scherp bij elke zoom; omtrek in schermpixels (niet dikker bij inzoomen);
-  - in de vlakke stijlen gevuld met de landkleur, op foto-stijlen alleen omtrek;
+  - in de vlakke stijlen gevuld met de landkleur; op foto-stijlen en bij
+    "Alleen kustlijnen" alleen de omtrek;
   - een eiland kleiner dan een paar schermpixels wordt altijd een stipje
     (DXpedition-eilanden blijven vindbaar);
   - drie detailniveaus (vereenvoudigd vooraf): uitgezoomd weinig punten;
@@ -52,7 +53,7 @@ STYLE_COLORS = {
     "satellite": (None, QColor(255, 255, 255, 170)),
     "night":    (None, QColor(170, 190, 220, 160)),
     "relief":   (None, QColor(255, 255, 255, 170)),
-    "vector":   (QColor(40, 66, 84), QColor(140, 190, 215, 230)),
+    "vector":   (None, QColor(150, 200, 225, 245)),   # alleen kustlijnen: geen vulling, alleen de lijn
 }
 
 

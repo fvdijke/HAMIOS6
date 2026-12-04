@@ -32,7 +32,7 @@ from modules.version import USER_AGENT
 
 STYLES = ["classic", "dark", "light", "contrast", "satellite", "night", "relief", "vector"]
 BUILT_IN = {"classic", "dark", "light", "contrast", "satellite", "vector"}
-# 'vector' = alleen kustlijnen: effen zee, land en eilanden uit de vector-kustlijnen (hud/coast.py)
+# 'vector' = alleen kustlijnen: effen achtergrond, alleen de omtrek van land en eilanden (hud/coast.py), geen vulling
 VECTOR_SEA = (16, 30, 46)
 DOWNLOADS = {
     "night":  "https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/"

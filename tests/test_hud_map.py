@@ -105,6 +105,14 @@ class HudMapTests(unittest.TestCase):
         self.assertTrue(cb.isEnabled())
         self.assertTrue(cb.isChecked())
 
+    def test_coastlines_only_has_no_fill(self):
+        from hud.coast import CoastLayer
+        c = CoastLayer()
+        c.set_style("vector")
+        self.assertIsNone(c._brush)                             # alleen de lijn, geen landvulling
+        c.set_style("classic")
+        self.assertIsNotNone(c._brush)                          # vlakke stijl: wel gevuld
+
     def test_layer_toggle_updates_cfg_and_map(self):
         self.page.btn_layers.setChecked(True)
         self.assertFalse(self.page.layers.isHidden())
