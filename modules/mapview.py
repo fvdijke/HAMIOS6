@@ -2282,9 +2282,13 @@ def _subsolar_point() -> tuple[float, float]:
 
 # Horizon incl. refractie (zon-middelpunt −0,83°): zelfde grens als propagation.is_day
 _SIN_HORIZON = math.sin(math.radians(-0.833))
-_GRAY_HALF   = 0.155            # grayline: zonnehoogte ±~9° rond de horizon
+# 6.0.16: smallere, realistischere overgang (was ±9° grijze lijn en donker pas bij ~−19°)
+#   grijze lijn = burgerlijke schemering, ±6° rond de zichtbare horizon (zoals sun_times)
+#   diepe nacht vanaf nautische schemering, zon 12° onder de horizon (D-laag dan weg)
+_GRAY_HALF   = math.sin(math.radians(6))                                # ≈ 0,105
 NIGHT_ALPHA  = 225              # dekking van de diepe nacht (0–255)
-NIGHT_RAMP   = 3.2              # hoe snel het na de terminator donker wordt
+NIGHT_FULL_EL = -12.0           # zonnehoogte (°) waarop de nacht volledig donker is
+NIGHT_RAMP   = 1 / (_SIN_HORIZON - math.sin(math.radians(NIGHT_FULL_EL)))   # ≈ 5,2
 
 
 def sat_pass_html(name: str, p, color: str, qth_lat: float, qth_lon: float,

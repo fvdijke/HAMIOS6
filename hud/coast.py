@@ -226,12 +226,16 @@ class CoastLoader(QThread):
             self.failed.emit(str(e))
 
 
+Z_DEFAULT = 0.7          # boven basiskaart (0) en detailtegels (0.5), onder nacht/weer (0.75)
+Z_ABOVE_NIGHT = 0.76     # 'alleen kustlijnen': boven nacht, grijze lijn en weer, onder de rest
+
+
 class CoastLayer(QGraphicsItem):
     """Vector-kustlijnen en eilanden boven de basiskaart (en de detailtegels)."""
 
     def __init__(self):
         super().__init__()
-        self.setZValue(0.7)                       # boven basiskaart (0) en detail (0.5), onder weer (0.8)
+        self.setZValue(Z_DEFAULT)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)
         self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
@@ -255,6 +259,10 @@ class CoastLayer(QGraphicsItem):
 
     def set_style(self, style: str):
         self._style = style
+        # 'Alleen kustlijnen': de lijnen zíjn de kaart, dus boven nacht, grijze lijn en weer
+        # (samen één beeld op 0.75); anders vielen ze in de nacht bijna weg. Zonder vulling
+        # dekken ze daar niets af. Foto-stijlen: onder die lagen, zoals altijd.
+        self.setZValue(Z_ABOVE_NIGHT if style == "vector" else Z_DEFAULT)
         fill, line = STYLE_COLORS.get(style, STYLE_COLORS["classic"])
         self._brush = QBrush(fill) if fill is not None else None
         self._pen = QPen(line, 1.0)
