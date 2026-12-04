@@ -88,20 +88,46 @@ class StyledMapView(_mv.MapView):
         self._sat_layer.external_icons = True
         self._sat_layer._icons.setVisible(False)
 
-    # ── kaart vult altijd het hele venster (geen lege band boven/onder) ────────
+    # ── kaart: altijd de volle 360° in de breedte ─────────────────────────────
+    # 6.0.17: de kaart past in de breedte, zodat je altijd de hele wereld ziet en
+    # footprints, banen en raketsporen bij de datumgrens kloppen. Tot 6.0.16 vulde de
+    # kaart het hele venster en viel er bij een venster dat niet 2:1 is links en rechts
+    # een stuk weg (b.v. ~25° bij 1,86:1, ~72° op een 16:10-scherm). Wat boven en onder
+    # overblijft, vult drawBackground met de uitgerekte boven- en onderrand van de kaart.
     def fitInView(self, rect, mode=None):
-        """v5 past de kaart in (2:1, lege band op een breed scherm); de HUD vult het
-        venster: de kaart is achtergrond van elk scherm. Aan de randen valt een
-        klein stukje weg."""
         from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QTransform
         if QRectF(rect) == QRectF(0, 0, _mv.MAP_W, _mv.MAP_H):
-            mode = Qt.AspectRatioMode.KeepAspectRatioByExpanding
+            s = self._fit_scale()
+            self.setTransform(QTransform.fromScale(s, s))
+            self.centerOn(_mv.MAP_W / 2, _mv.MAP_H / 2)
+            return
         super().fitInView(rect, mode if mode is not None else Qt.AspectRatioMode.KeepAspectRatio)
 
     def _fit_scale(self) -> float:
         vw = self.viewport().width() or 1
-        vh = self.viewport().height() or 1
-        return max(vw / _mv.MAP_W, vh / _mv.MAP_H)
+        return vw / _mv.MAP_W
+
+    def drawBackground(self, painter, rect):
+        """Stroken boven en onder de kaart: de bovenste en onderste pixelrij van de kaart
+        (foto + nacht, grijze lijn, weer) uitgerekt, zodat de kaart er naadloos in
+        doorloopt, ook in het nachtgedeelte."""
+        super().drawBackground(painter, rect)
+        if rect.top() >= 0 and rect.bottom() <= _mv.MAP_H:
+            return
+        layers = [self._base_map.pixmap()]
+        baked = getattr(self, "_baked", None)
+        if baked is not None and baked.isVisible():
+            layers.append(baked.pixmap())
+        W, H = _mv.MAP_W, _mv.MAP_H
+        for pm in layers:
+            if pm is None or pm.isNull():
+                continue
+            pw, ph = pm.width(), pm.height()
+            if rect.top() < 0:
+                painter.drawPixmap(QRectF(0, rect.top(), W, -rect.top()), pm, QRectF(0, 0, pw, 1))
+            if rect.bottom() > H:
+                painter.drawPixmap(QRectF(0, H, W, rect.bottom() - H), pm, QRectF(0, ph - 1, pw, 1))
 
     # ── vlot pannen en zoomen: momentopname verschuiven ───────────────────────
     # Alle lagen tekenen kost met veel lagen ~100 ms per beeld (10 beelden/s).

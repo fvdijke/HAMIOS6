@@ -97,11 +97,17 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(self.win.isVisible())
         sheets[0].cancel()
 
-    def test_map_fills_window(self):
+    def test_map_shows_full_360(self):
+        """6.0.17: de kaart past in de breedte (volle 360°), niet meer 'vullen en afsnijden'."""
         m = self.core.map
-        vw, vh = m.viewport().width(), m.viewport().height()
+        vw = m.viewport().width()
+        from PySide6.QtCore import QRectF
         from modules import mapview as mv
-        self.assertAlmostEqual(m._fit_scale(), max(vw / mv.MAP_W, vh / mv.MAP_H))
+        self.assertAlmostEqual(m._fit_scale(), vw / mv.MAP_W)
+        m.fitInView(QRectF(0, 0, mv.MAP_W, mv.MAP_H))
+        seen = m.mapToScene(m.viewport().rect()).boundingRect()
+        self.assertLessEqual(seen.left(), 1)                    # −180° in beeld
+        self.assertGreaterEqual(seen.right(), mv.MAP_W - 1)     # +180° in beeld
 
     def test_console_layers_and_propmap_need(self):
         self.win.dock.select("console")
