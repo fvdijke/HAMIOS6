@@ -46,9 +46,11 @@ jobs:
       - name: Schone export en bouwen
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/src"
-          git archive HEAD | tar -x -C "$RUNNER_TEMP/src"
-          cd "$RUNNER_TEMP/src"
+          # Unix-pad: tar leest 'D:\...' anders als een netwerkadres
+          SRC="$(cygpath -u "$RUNNER_TEMP")/src"
+          mkdir -p "$SRC"
+          git archive HEAD | tar -x -C "$SRC"
+          cd "$SRC"
           python -m PyInstaller --noconfirm --clean HAMIOS6.spec
           ls -la dist
           mkdir -p "$GITHUB_WORKSPACE/out"
