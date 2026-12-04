@@ -77,6 +77,12 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 |---|------|-------------|
 | 43 | **Vaste kleur per satelliet** (6.0.9) | ✅ Icoon, naam, baan en footprint in één kleur per satelliet, zodat footprints uit elkaar te houden zijn. 8 kleuren zonder groen (groen = QTH ligt in de footprint, zoals voorheen). Een nieuwe satelliet krijgt de minst gebruikte kleur en houdt die (`cfg.sat_colors`, `modules/sat_colors.py`); zelf kiezen in Satellieten beheren, kolom Kleur. Vroeger hing de kleur af van de plek in de lijst en was elke footprint geel. Tests: `tests/test_sat_colors.py`. |
 
+## Gedaan in v6.0.10 (04-12-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 44 | **macOS: vinkjes en keuzerondjes overlapten in rasters** (6.0.10) | ✅ De macOS-stijl gaf QCheckBox/QRadioButton een kleinere lay-outrechthoek dan de widget (native Mac-marges eraf), terwijl HAMIOS eigen 16 px-indicatoren tekent: rijen kwamen 12 px uit elkaar (Kaartlagen, kaartstijl, panels). Een proxy-stijl, alleen op macOS, laat de lay-out de echte widgetrechthoek gebruiken: nu 18 px. Windows en Linux ongewijzigd (`hud/osinfo.py`, `hud/style.py`, `4b4314b`). Tests: `tests/test_multiplatform.py`. |
+
 ### Nog open
 
 | # | Punt | Aantekening |
