@@ -115,7 +115,7 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 60 | **Doppler volgt de gekozen satelliet** (6.0.12) | ✅ Satelliet aanklikken op de kaart of in *Passes* zet het Doppler-paneel op die satelliet, behalve als *Follow* aan staat (anders zou de radio ongemerkt verstemmen). |
 | 61 | **Footprints schuiven vloeiend** (6.0.12) | ✅ Footprints bewegen mee met de iconen. Getekend in één eigen beeld van schermformaat, alleen opnieuw als er één ≥ 0,5 px is opgeschoven (hele kaart: ~elke 2 s) of bij pannen/zoomen; ~5 ms per stap met 20 footprints. Een nieuwe positieberekening tekent niet langer elke 10 s de hele kaart opnieuw. |
 
-## Gedaan in v6.0.13 (04-12-2026, nog niet uitgebracht)
+## Gedaan in v6.0.13 (04-12-2026)
 
 | # | Punt | Aantekening |
 |---|------|-------------|
