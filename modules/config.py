@@ -14,6 +14,8 @@ class AppConfig:
     callsign:       str   = ""
     qth_lat:        float = 52.0
     qth_lon:        float = 5.0
+    time_utc:       bool  = False    # 6.0.14: alle tijden in UTC i.p.v. QTH-tijd
+    time_dst:       bool  = True     # 6.0.14: QTH-tijd met zomertijd (uit = altijd standaardtijd)
     qth_locator:    str   = "JO22"
     mode:           str   = "SSB"
     power:          str   = "100W"

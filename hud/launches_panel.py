@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFram
                                QWidget)
 
 from modules import launches as LS
+from modules import qtime as QT
 
 from . import style as S
 from .strings import t
@@ -40,7 +41,7 @@ def when_text(net: dt.datetime, now: dt.datetime | None = None) -> str:
     secs = (net - now).total_seconds()
     if -3600 < secs < 86400:
         return LS.countdown(net, now)
-    loc = net.astimezone()
+    loc = QT.local(net)                          # QTH-tijd of UTC (instellingen)
     return f"{loc:%a %d %b %H:%M}" if secs > 0 else f"{loc:%d %b %H:%M}"
 
 
@@ -284,11 +285,11 @@ class LaunchesWidget(QWidget):
             return
         ids, provs = self._cfg_lists()
         net = LS.parse_iso(x["net"])
-        loc = net.astimezone() if net else None
+        loc = QT.local(net) if net else None
         bits = [f"<b style='color:{S.TEXT}'>{_esc(x.get('name', ''))}</b>",
                 f"{_esc(x.get('provider', ''))} · {_esc(x.get('status_name', ''))}"]
         if loc:
-            bits.append(f"T-0 {loc:%a %d %b %Y %H:%M}" +
+            bits.append(f"T-0 {loc:%a %d %b %Y %H:%M} {QT.zone_label(net)}" +
                         (f" · {t('launch.prec')} {x['precision']}" if x.get("precision") not in ("", "MIN", "SEC") else ""))
         place = ", ".join(p for p in (x.get("pad"), x.get("location")) if p)
         if place:
@@ -326,7 +327,7 @@ class LaunchesWidget(QWidget):
         cache = self._core.launches or {}
         wait = LS.seconds_until_allowed(cache) if cache.get("error") else 0
         if wait > 0:
-            at = dt.datetime.now() + dt.timedelta(seconds=wait)
+            at = QT.local(dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=wait))
             if cache["error"] == "limit":
                 return t("launch.limit", at=f"{at:%H:%M}")
             return t("launch.error", e=cache["error"], at=f"{at:%H:%M}")

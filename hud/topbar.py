@@ -165,6 +165,9 @@ class TopBar(GlassPanel):
         try:
             import zoneinfo
             self._local_tz = zoneinfo.ZoneInfo(name)
+            if self._tz_qth:
+                from modules import qtime as QT
+                QT.remember(self._tz_qth[0], self._tz_qth[1], self._local_tz)   # alle tijden meteen goed
         except Exception:
             self._local_tz = None
         self._tick()
@@ -177,15 +180,18 @@ class TopBar(GlassPanel):
         now = datetime.now(timezone.utc)
         self.clock.setText(now.strftime("%H:%M") + " UTC")
         if self._local_tz is not None:
-            loc = now.astimezone(self._local_tz)
-            zone = loc.strftime("%Z") or loc.strftime("UTC%z")
+            from modules import qtime as QT
+            loc = QT.qth_time(now)
+            zone = QT.zone_label(now, qth=True)
             self.local_clock.setText(f"{loc.strftime('%H:%M')} {zone}")
             self.local_clock.setVisible(loc.utcoffset() != now.utcoffset())
         else:
             self.local_clock.hide()
         tip = [now.strftime("UTC  %Y-%m-%d  %H:%M:%S")]
         if self._local_tz is not None:
-            tip.insert(0, t("top.local") + "  " + now.astimezone(self._local_tz).strftime("%Y-%m-%d  %H:%M:%S %Z"))
+            from modules import qtime as QT
+            tip.insert(0, t("top.local") + "  " + QT.qth_time(now).strftime("%Y-%m-%d  %H:%M:%S ")
+                       + QT.zone_label(now, qth=True))
         if self._next_refresh > 0:
             m, sec = divmod(int(max(0, self._next_refresh - time.monotonic())), 60)
             tip.append(t("top.refresh_in", t=f"{m}:{sec:02d}"))

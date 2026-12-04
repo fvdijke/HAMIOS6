@@ -8,11 +8,14 @@ in hud/sources.py en worden door Core toegepast.
 
 from __future__ import annotations
 
+import datetime as _dt
 import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
+
+from modules import qtime as QT
 
 from . import sources as SRC
 from . import style as S
@@ -180,7 +183,8 @@ class SourcesPanel(QWidget):
             lb.setStyleSheet(f"color: {S.MUTED}; background: transparent;")
             return
         ts, ok = st
-        lb.setText(f"{time.strftime('%H:%M', time.localtime(ts))}  {'✓' if ok else '✗'}")
+        when = _dt.datetime.fromtimestamp(ts, _dt.timezone.utc)
+        lb.setText(f"{QT.hm(when)}  {'✓' if ok else '✗'}")
         lb.setStyleSheet(f"color: {S.GREEN if ok else S.RED}; background: transparent;")
         lb.setToolTip(t("src.ok_tip" if ok else "src.fail_tip",
-                        when=time.strftime('%d-%m %H:%M:%S', time.localtime(ts))))
+                        when=QT.fmt(when, '%d-%m %H:%M:%S') + ' ' + QT.zone_label(when)))

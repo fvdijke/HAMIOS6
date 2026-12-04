@@ -44,6 +44,7 @@ from .theme import (
 )
 from .theme import surface_bg as _surface_bg
 from . import history as _hist_csv
+from . import qtime as _QT
 from .i18n import tr, language_changed
 from .propagation import (ENGINE as _PROP, is_day as _prop_is_day,
                           representative_time as _prop_rep_time)
@@ -805,7 +806,8 @@ class BandSchedWidget(QWidget):
         modelberekening per uur: kans per band + MUF/LUF."""
         snr = _station_snr(self._cfg)
         qth_lat, qth_lon = _qth(self._cfg)
-        start = _dt.datetime.now().replace(minute=0, second=0, microsecond=0)
+        from . import qtime as QT
+        start = QT.now().replace(minute=0, second=0, microsecond=0)   # uren in QTH-tijd of UTC
         self._hours = [start + _dt.timedelta(hours=h) for h in range(24)]
         conds = [_PROP.conditions(qth_lat, qth_lon, t.astimezone(_dt.timezone.utc), snr)
                  for t in self._hours]
@@ -1887,7 +1889,7 @@ class DXSpotsTable(QWidget):
 
     def _retranslate(self, _=None):
         self._table.setHorizontalHeaderLabels(
-            [tr("dx.col.utc"), tr("dx.col.band"), tr("dx.col.mhz"),
+            [_QT.zone_label(), tr("dx.col.band"), tr("dx.col.mhz"),
              tr("dx.col.dx"), tr("dx.col.spotter"), tr("dx.col.comment")])
         self._own_cb.setText(tr("dx.filter.continent"))
         self._heatmap_btn.setText(tr("dx.heatmap"))
@@ -1945,7 +1947,7 @@ class DXSpotsTable(QWidget):
         # Tabel
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
-            [tr("dx.col.utc"), tr("dx.col.band"), tr("dx.col.mhz"),
+            [_QT.zone_label(), tr("dx.col.band"), tr("dx.col.mhz"),
              tr("dx.col.dx"), tr("dx.col.spotter"), tr("dx.col.comment")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -2030,7 +2032,8 @@ class DXSpotsTable(QWidget):
     def _update_status(self):
         n     = len(self._filtered)
         total = len(self._all_spots)
-        ts    = _dt.datetime.now().strftime("%H:%M")
+        from . import qtime as QT
+        ts    = QT.hm(_dt.datetime.now(_dt.timezone.utc))
         filt  = tr("dx.own_cont_short") if self._own_cb.isChecked() else ""
         self._status_lbl.setText(
             f"{n}/{total} spots{filt}  {ts}" if total else tr("dx.no_spots", ts=ts))
@@ -2055,7 +2058,7 @@ class DXSpotsTable(QWidget):
             freq    = spot.get("freq_khz", 0.0)
             call    = spot.get("dx",       "")
             spotter = spot.get("spotter",  "")
-            tstr    = spot.get("time",     "—")
+            tstr    = _QT.from_utc_hhmm(spot.get("time", "—"))   # spots in UTC → weergavetijd
             band    = spot.get("band",     _freq_to_band(freq))
             comment = spot.get("comment",  "")
             clr     = QColor(_band_color_name(freq))
@@ -2208,7 +2211,8 @@ class WSPRTableWidget(QWidget):
 
     def _on_wspr_error(self, msg: str):
         """Storing: laatste echte data blijft staan, status meldt 'offline'."""
-        since = (f" — {tr('wspr.last_update')}: {self._last_ok.strftime('%H:%M')}"
+        from . import qtime as QT
+        since = (f" — {tr('wspr.last_update')}: {QT.hm(self._last_ok)}"
                  if self._last_ok else "")
         self._status_lbl.setText(f"⚠ {tr('wspr.offline')}{since}")
         self._status_lbl.setToolTip(msg)
@@ -2231,7 +2235,7 @@ class WSPRTableWidget(QWidget):
         self._status_lbl.setText(
             f"{len(self._records)} {tr('wspr.records')}  ·  → {n_out}  ← "
             f"{len(self._records) - n_out}  "
-            f"({tr('wspr.last_update')}: {_dt.datetime.now().strftime('%H:%M')})"
+            f"({tr('wspr.last_update')}: {_QT.hm(_dt.datetime.now(_dt.timezone.utc))})"
         )
 
         self._table.setUpdatesEnabled(False)       # één keer tekenen na het vullen
@@ -2280,7 +2284,9 @@ class WSPRTableWidget(QWidget):
             if time_str:
                 try:
                     ts = _dt.datetime.fromisoformat(time_str.replace("Z", "+00:00"))
-                    time_str = ts.strftime("%H:%M:%S")
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=_dt.timezone.utc)          # WSPR-tijden zijn UTC
+                    time_str = _QT.fmt(ts, "%H:%M:%S")
                     time_sort_val = ts.timestamp()
                 except (ValueError, AttributeError):
                     time_sort_val = 0

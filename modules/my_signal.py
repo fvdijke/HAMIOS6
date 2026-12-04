@@ -192,7 +192,8 @@ class MySignalWidget(QWidget):
             self._status.setText(tr("mysig.error"))
             return                       # vorige meldingen blijven staan
         self._reports = reports
-        now = _dt.datetime.now().strftime("%H:%M")
+        from . import qtime as QT
+        now = QT.hm(_dt.datetime.now(_dt.timezone.utc))
         if not reports:
             self._status.setText(tr("mysig.none", call=call, t=now))
         else:
@@ -212,7 +213,7 @@ class MySignalWidget(QWidget):
         with bulk_fill(self._tbl):
             self._tbl.setRowCount(len(shown))
             for i, r in enumerate(shown):
-                t = _dt.datetime.fromtimestamp(r["t"]).strftime("%H:%M") if r["t"] else "—"
+                t = QT.hm(_dt.datetime.fromtimestamp(r["t"], _dt.timezone.utc)) if r["t"] else "—"
                 self._tbl.setItem(i, 0, _item(t, TEXT_DIM))
                 self._tbl.setItem(i, 1, _item(r["band"]))
                 self._tbl.setItem(i, 2, _item(r["rx"], TEXT_H1))

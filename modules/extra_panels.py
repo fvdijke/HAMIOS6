@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLabel,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from . import qtime as QT
 from .i18n import tr
 from .propagation import (BANDS, ENGINE, IONO_MAX_AGE_S, _dist_km, model_fof2,
                           model_m3000)
@@ -357,7 +358,7 @@ class SatPassesWidget(QWidget):
                 base = TEXT_DIM if low and not live else TEXT_BODY
                 name = p.name.split("(")[0].strip()[:18]
                 _set_text(t, r, 0, name, _GREEN if live else (TEXT_DIM if low else TEXT_H1), bold=live)
-                _set_text(t, r, 1, p.aos.astimezone().strftime("%H:%M"), base)
+                _set_text(t, r, 1, QT.hm(p.aos), base)
                 if live:
                     left = int((p.los - now).total_seconds())
                     when = tr("pass.live", t=f"{left // 60}:{left % 60:02d}")
@@ -390,8 +391,7 @@ class SatPassesWidget(QWidget):
             txt = f"✦ {fmt_mag(v.mag)}"
             col = _BRIGHT if v.mag <= 0 else TEXT_H1 if v.mag <= 3 else TEXT_BODY
         _set_text(t, r, 6, txt, col, align=Qt.AlignRight)
-        tip = tr("pass.vis_tip", a=v.start.astimezone().strftime("%H:%M"),
-                 b=v.end.astimezone().strftime("%H:%M"))
+        tip = tr("pass.vis_tip", a=QT.hm(v.start), b=QT.hm(v.end))
         if v.mag is None:
             tip += "\n" + tr("sat.vis_mag_unknown")
         t.item(r, 6).setToolTip(tip)

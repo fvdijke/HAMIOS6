@@ -42,7 +42,9 @@ def forecast(qth, target, snr_db: float = 0.0, start: _dt.datetime | None = None
     """([lokale uurstart], {band: [pct per uur]}) voor het pad qth → target."""
     from .propagation import ENGINE
     eng = engine or ENGINE
-    start = start or _dt.datetime.now().replace(minute=0, second=0, microsecond=0)
+    if start is None:
+        from . import qtime as QT
+        start = QT.now().replace(minute=0, second=0, microsecond=0)   # uren in QTH-tijd of UTC
     hours = [start + _dt.timedelta(hours=h) for h in range(HOURS)]
     grid = {b: [] for b in BANDS}
     for t in hours:

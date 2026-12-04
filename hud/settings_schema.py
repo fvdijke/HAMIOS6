@@ -100,6 +100,10 @@ def build() -> list[Tab]:
                 F("qth_lat", "float", "6:set6.lat", lo=-90, hi=90, step=0.01, decimals=4, suffix=" °N"),
                 F("qth_lon", "float", "6:set6.lon", lo=-180, hi=180, step=0.01, decimals=4, suffix=" °E"),
             ]),
+            Section("6:set6.time", [
+                F("time_utc", "check", "6:set6.time_utc", tip="6:set6.time_utc_tip"),
+                F("time_dst", "check", "6:set6.time_dst", tip="6:set6.time_dst_tip"),
+            ]),
             Section("sec.setup", [
                 F("mode", "choice", "set.station.mode", options=_same(MODES)),
                 F("power", "choice", "set.station.power", options=_same(POWERS)),

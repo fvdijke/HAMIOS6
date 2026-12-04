@@ -123,6 +123,12 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 63 | **Doppler-paneel standaard breed genoeg** (6.0.13) | ✅ Standaard 640 px (max. 40 % van de breedte, was 400 px): de omschrijving van de zenders past (ISS: ~630 px). Doppler laat onder zich ruimte voor *Lanceringen* (de tabel scrolt dan); Lanceringen toont daarvoor minstens 4 rijen en 90 px details (was 6 en 130), groter slepen kan altijd. |
 | 64 | **"Alleen kustlijnen" echt alleen lijnen** (6.0.13) | ✅ Kaartstijl *Alleen kustlijnen* vult het land niet meer: effen achtergrond met alleen de omtrek van land en eilanden (iets helderder lijn), kleine eilanden als stipje (`hud/coast.py`). Test in `tests/test_hud_map.py`. |
 
+## Gedaan in v6.0.14 (04-12-2026, nog niet uitgebracht)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 65 | **Alle tijden in QTH-tijd, of in UTC** (6.0.14) | ✅ Eén plek voor tijden op het scherm: `modules/qtime.py`. Standaard QTH-tijd (tijdzone van de QTH, niet van de pc); *Instellingen → Station → Tijd*: vinkje *Alle tijden in UTC tonen* (`cfg.time_utc`, uit) en *Zomertijd (DST)* (`cfg.time_dst`, aan; uit = hele jaar standaardtijd). Omgezet: Passes (Op, Zicht), satelliet-hover, kaart (volgende pass, zon, D-RAP, briefingtijd, DX-pop-up), Lanceringen, Bronnen, Banden (radar, tijd-as, volgende verandering), DX-spots en Watchlist (UTC-tijden omgerekend, kolomkop = zone), WSPR, Mijn signaal, Pad-voorspelling, 24-uurs heatmap, adviseur, EiBi-schema (kolom en details). De klok in de bovenbalk toont altijd QTH-tijd (met de DST-keuze) én UTC. Bewust in UTC gelaten: logregels in de notities (Luisteren) en interne berekeningen. Tests: `tests/test_qtime.py`. |
+
 ### Nog open
 
 | # | Punt | Aantekening |

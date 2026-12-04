@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
                                QButtonGroup, QRadioButton, QFrame, QSizePolicy)
 
 from modules import advisor as _adv
+from modules import qtime as QT
 from modules.config import save_config
 from modules.i18n import tr
 
@@ -175,7 +176,7 @@ class NextPassCard(_Card):
         when = t("card.nextpass.now") if mins <= 0 else (
             t("card.nextpass.in_min", n=mins) if mins < 90 else t("card.nextpass.in_h", h=mins // 60, m=mins % 60))
         from modules.sat_passes import compass
-        self.main.setText(f"{p.name.split('(')[0].strip()} · {p.aos:%H:%M} UTC")
+        self.main.setText(f"{p.name.split('(')[0].strip()} · {QT.hm(p.aos)} {QT.zone_label(p.aos)}")
         self.sub.setText(f"{when} · max {p.max_el:.0f}° · {compass(p.az_aos)} → {compass(p.az_los)}")
 
 
@@ -374,7 +375,7 @@ class BriefingCard(GlassPanel):
             self.verdict.setText(tr("adv.verdict_none", level=lvl))
         src = tr("adv.src.model") if adv.source == "model" else adv.source
         self.sub.setText(tr("adv.sub", muf=adv.muf, src=src, n=adv.obs_total))
-        self.time.setText(f"{datetime.now(timezone.utc):%H:%M} UTC")
+        self.time.setText(f"{QT.hm(datetime.now(timezone.utc))} {QT.zone_label()}")
         evs = [e for e in adv.events if e.level in ("red", "amber", "green")][: self.MAX_EVENTS]
         for lb, e in zip(self.events, evs + [None] * self.MAX_EVENTS):
             if e is None:
@@ -437,7 +438,7 @@ class BriefingCard(GlassPanel):
             self.sunline.setText("")
             return
         def hm(d):
-            return d.astimezone().strftime("%H:%M") if d else "—"
+            return QT.hm(d)
         m = S.MUTED
         if st.get("polar"):
             self.sunline.setText(f"<span style='color:{m}'>{t('brief.sun')}</span>&nbsp;&nbsp;"

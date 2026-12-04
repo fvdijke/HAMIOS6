@@ -19,6 +19,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QTableView, QVBoxLayout, QWidget
 
+from modules import qtime as _QT
 from modules.config import save_config
 
 from . import style as S
@@ -120,7 +121,7 @@ def detail_for(r: Rec) -> dict:
     return {
         "big": f"{r.khz:g} kHz", "name": r.name,
         "info": " · ".join(x for x in (r.itu_full, r.lang_full) if x),
-        "facts": [(t("listen.fact.utc"), r.time_raw.replace("-", "–"), None),
+        "facts": [(_QT.zone_label(), _QT.from_utc_range(r.time_raw), None),
                   (t("listen.fact.days"), r.days or t("listen.daily"), None),
                   (t("listen.fact.target"), r.target_full or "—", None),
                   (t("listen.fact.status"), txt, col)],
@@ -155,6 +156,8 @@ class EibiModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             k = COLS[section]
+            if k == "utc":
+                return _QT.zone_label().upper()          # QTH-tijd of UTC (instellingen)
             return "" if k == "tune" else t(f"listen.col.{k}").upper()
         return None
 
@@ -164,7 +167,7 @@ class EibiModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return {
                 "khz": f"{r.khz:g}", "station": r.name, "lang": r.lang_full, "target": r.target_full,
-                "utc": r.time_raw.replace("-", "–"),
+                "utc": _QT.from_utc_range(r.time_raw),
                 "days": r.days or t("listen.daily"), "today": "", "tune": "",
             }[k]
         if role == Qt.ItemDataRole.ToolTipRole:

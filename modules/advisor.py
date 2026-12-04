@@ -440,6 +440,7 @@ def fmt_hhmm(t: _dt.datetime | None) -> str:
     """Lokale tijd HH:MM (afgerond op 10 min) voor weergave."""
     if t is None:
         return ""
-    loc = t.astimezone()
+    from . import qtime as QT
+    loc = QT.local(t)
     m = int(math.floor(loc.minute / 10) * 10)
     return f"{loc.hour:02d}:{m:02d}"

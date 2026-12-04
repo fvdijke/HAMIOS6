@@ -1836,7 +1836,8 @@ class MapView(QGraphicsView):
         if comment:
             vlay.addWidget(QLabel(f"<i>{comment}</i>"))
         if time_s:
-            vlay.addWidget(QLabel(f"UTC:  {time_s}"))
+            from . import qtime as QT
+            vlay.addWidget(QLabel(f"{QT.zone_label()}:  {QT.from_utc_hhmm(time_s)}"))
 
         popup.adjustSize()
 
@@ -2086,7 +2087,8 @@ class MapView(QGraphicsView):
             text = tr("map.drap.wait")
         else:
             peak, valid = info
-            t = valid.strftime("%H:%M") if valid else "--:--"
+            from . import qtime as QT
+            t = QT.hm(valid if valid.tzinfo else valid.replace(tzinfo=datetime.timezone.utc)) if valid else "--:--"
             key = "map.drap.none" if peak < 2.0 else "map.drap.some"
             text = tr(key, t=t, mhz=f"{peak:.1f}")
         lbl.setText(text)
@@ -2251,19 +2253,11 @@ def sat_pass_html(name: str, p, color: str, qth_lat: float, qth_lon: float,
     head = f"<b style='color:{color};'>{short}</b>"
     if p is None:
         return f"{head}<br><span style='color:#90A0B8;'>{tr('sat.hover_none')}</span>"
-    tz = None
-    try:
-        import zoneinfo
-        from .header import tz_name_cached
-        zn = tz_name_cached(float(qth_lat), float(qth_lon))
-        tz = zoneinfo.ZoneInfo(zn) if zn else None
-    except Exception:
-        tz = None
-    if tz is None:
-        tz = datetime.datetime.now().astimezone().tzinfo
+    from . import qtime as QT
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    aos, los = p.aos.astimezone(tz), p.los.astimezone(tz)
-    qt = tr("sat.hover_qth")
+    aos, los = QT.local(p.aos), QT.local(p.los)      # QTH-tijd of UTC (instellingen)
+    tz = aos.tzinfo
+    qt = "UTC" if QT.is_utc() else f"{tr('sat.hover_qth')} ({QT.zone_label(p.aos)})"
     dim = "color:#90A0B8;"
     now_txt = f" <span style='color:#66BB6A;'>{tr('sat.hover_now')}</span>" if p.aos <= now else ""
     mins = max(1, round((p.los - p.aos).total_seconds() / 60))
@@ -2443,7 +2437,8 @@ def sun_tooltip(qth_lat: float, qth_lon: float) -> str:
     s_lat, s_lon = _subsolar_point()
     az, el = _body_azel(s_lat, s_lon, qth_lat, qth_lon)
     t = sun_times(qth_lat, qth_lon)
-    hm = lambda dt: dt.astimezone().strftime("%H:%M")
+    from . import qtime as QT
+    hm = QT.hm
     lines = [tr("sun.tip.pos", arrow="▲" if el >= 0 else "▼", el=f"{abs(el):.0f}",
                 pos=tr("moon.above" if el >= 0 else "moon.below"),
                 az=f"{az:.0f}", dir=compass(az))]

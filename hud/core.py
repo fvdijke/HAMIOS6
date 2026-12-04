@@ -24,6 +24,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Qt
 
 from modules import advisor as _adv
 from modules import history as _history
+from modules import qtime as _qtime
 from modules.charts import NoaaDataManager
 from modules.config import save_config
 from modules.i18n import tr
@@ -106,6 +107,7 @@ class Core(QObject):
         self._update_checked.connect(lambda ok: self.mark_source("update", ok))
         self._update_seen = ""
         self.cfg = cfg
+        _qtime.configure_from(cfg)                # tijden op het scherm: QTH-tijd of UTC
         self.cat = cat
         self.solar: dict = {}
         self.advice = None
@@ -555,6 +557,7 @@ class Core(QObject):
     # ── config op de kaart (= v5 _apply_config) ──────────────────────────────
     def apply_config(self):
         c, m = self.cfg, self.map
+        _qtime.configure_from(c)
         self.set_qth(c.qth_lat, c.qth_lon)
         m.set_overlay_font_size(c.overlay_font_size)
         if hasattr(m, "set_hover_info"):
@@ -698,6 +701,7 @@ class Core(QObject):
 
     # ── QTH ──────────────────────────────────────────────────────────────────
     def set_qth(self, lat: float, lon: float):
+        _qtime.configure(lat, lon)
         self.map.set_qth(lat, lon)
         self.map._sat_layer.set_qth(lat, lon)
         self.wspr.set_qth(lat, lon)

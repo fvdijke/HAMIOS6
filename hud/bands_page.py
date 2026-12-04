@@ -37,16 +37,9 @@ def _ang(hour: float) -> float:
 
 
 def qth_tz(cfg):
-    """(tzinfo, naam) van de QTH — zelfde bron als de klok in de bovenbalk; anders de pc-tijd."""
-    try:
-        import zoneinfo
-        from modules.header import tz_name_cached
-        name = tz_name_cached(float(cfg.qth_lat), float(cfg.qth_lon))
-        if name:
-            return zoneinfo.ZoneInfo(name)
-    except Exception:
-        pass
-    return _dt.datetime.now().astimezone().tzinfo
+    """Tijdzone van de weergave (modules/qtime): QTH-tijd (met/zonder zomertijd) of UTC."""
+    from modules import qtime as QT
+    return QT.local(_dt.datetime.now(_dt.timezone.utc)).tzinfo
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -665,7 +658,8 @@ class BandsPage(QWidget):
         tz = qth_tz(self._core.cfg)
         self.radar.tz = tz
         self.radar.off = round(now.astimezone(tz).utcoffset().total_seconds() / 3600)
-        self.radar_title.setText(t("radar.title_tz", tz=now.astimezone(tz).strftime("%Z") or "QTH").upper())
+        from modules import qtime as QT
+        self.radar_title.setText(t("radar.title_tz", tz=QT.zone_label(now)).upper())
         self.radar.set_data(self._grid, now, cond.muf, cond.luf, top, qth)
         self.radar_sub.setText(t("radar.sub_qth", qth=qth, pos=self._qth_pos()))
         for b, row in self.rows.items():
@@ -742,7 +736,9 @@ class BandsPage(QWidget):
         nc = BM.next_change(self._grid, now)
         if nc:
             h, band, what = nc
-            self.card_next.set(f"{h:02d}:00 UTC", t(f"bands.next.{what}", band=band), S.CYAN_LIGHT)
+            from modules import qtime as QT
+            self.card_next.set(f"{QT.from_utc_hhmm(f'{h:02d}:00', now)} {QT.zone_label(now)}",
+                               t(f"bands.next.{what}", band=band), S.CYAN_LIGHT)
         else:
             self.card_next.set("—", t("bands.next.none"), S.TEXT)
 

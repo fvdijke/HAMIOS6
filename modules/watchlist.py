@@ -224,7 +224,8 @@ class WatchlistWidget(QWidget):
             self._tbl.setItem(i, 3, _item(h["entity"] or h["entry"], TEXT_BODY))
             self._tbl.setItem(i, 4, _item("—" if pct is None else f"{pct}%", col,
                                           align=Qt.AlignRight))
-            self._tbl.setItem(i, 5, _item(h["time"], TEXT_DIM))
+            from . import qtime as QT
+            self._tbl.setItem(i, 5, _item(QT.from_utc_hhmm(h["time"]), TEXT_DIM))
 
     def _on_click(self, row, _col):
         if 0 <= row < len(self._hits) and self._hits[row]["pos"]:
