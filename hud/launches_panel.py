@@ -103,7 +103,7 @@ class LaunchesWidget(QWidget):
         self.table.cellClicked.connect(self._clicked)
         self.table.itemSelectionChanged.connect(self._selection)
         v.addWidget(self.table, 3)
-        self._min_rows(6)
+        self._min_rows(4)
 
         line = QFrame()                          # streep tussen de lijst en de details
         line.setFixedHeight(1)
@@ -125,7 +125,7 @@ class LaunchesWidget(QWidget):
         self.detail_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.detail_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.detail_area.viewport().setAutoFillBackground(False)
-        self.detail_area.setMinimumHeight(130)
+        self.detail_area.setMinimumHeight(90)
         v.addWidget(self.detail_area, 2)
         btns = QHBoxLayout()
         btns.setSpacing(6)

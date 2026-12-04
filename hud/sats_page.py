@@ -308,13 +308,15 @@ class SatsPage(QWidget):
         from .embed import fit_height
         w, h = self.width(), self.height()
         pw = min(560, int(w * 0.38))
-        dw = min(400, int(w * 0.28))
+        dw = min(640, int(w * 0.40))       # ruim genoeg voor de omschrijving van de zenders (ISS: ~630 px)
         ph = max(180, min(h, fit_height(self.passes)))
         dh = max(180, min(h, fit_height(self.doppler)))
         lw = min(560, int(w * 0.36))
         gap = 10
-        ly = dh + gap if not self.doppler.isHidden() else 0          # onder Doppler (rechts)
         need = max(200, self.launches.minimumSizeHint().height())     # nooit kleiner dan de inhoud
+        if not self.launches.isHidden():                               # Doppler laat ruimte voor Lanceringen
+            dh = max(180, min(dh, h - need - gap))                     # (de tabel scrolt dan)
+        ly = dh + gap if not self.doppler.isHidden() else 0          # onder Doppler (rechts)
         lh = min(h, max(need, min(h - ly, fit_height(self.launches))))
         if ly + lh > h:                                               # past niet: dan maar over Doppler heen
             ly = max(0, h - lh)

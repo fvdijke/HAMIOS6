@@ -71,6 +71,12 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 41 | **Website: Ubuntu-pakketten** (6.0.8) | ✅ Bij de Linux-uitleg (EN/NL): `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (M22). |
 | 42 | **`release_windows.ps1` in Windows PowerShell 5.1** (6.0.8) | ✅ Brak af op een `—` en op stderr van `gh`. Script nu ASCII-only (`9928056`). |
 
+### Ook opgelost (30-11-2026)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 35 | **Testrun brak één keer af** | ✅ Opgelost (30-11): crash in achtergrondthreads (QThread) die verdwenen terwijl ze nog liepen; Qt brak dan het proces af (Windows: access violation, macOS: segfault/abort). Twee varianten: (1) een thread met een widget als Qt-ouder werd met die widget mee verwijderd (azimutale kaart, Doppler, passages, mijn signaal, propagatiekaart, EiBi- en TLE-download); (2) een thread zonder ouder werd alleen door zijn eigenaar in Python vastgehouden (DX, PSK, grafieken, kaart inkleuren, Core: TLE/EiBi/weer, scherpe-kaartdownloads, kaartstijl/kustlijnen/detailtegels). In de tests gebeurde dat steeds bij het opruimen van testvensters; lokaal elke keer na te bootsen. Opgelost (30-11-2026) in twee stappen: eerst DX/PSK (`dac7f8c`), daarna op alle 21 plekken (`54c8bc8`), nadat de CI op `main` nog in de azimutale kaart crashte. `modules/qthreads.keep_thread_alive()` maakt de thread los van zijn ouder en houdt hem vast tot hij klaar is; een te laat antwoord voor een opgeruimde laag wordt genegeerd; in de tests (`HAMIOS_OFFLINE`) gaan DX en PSK niet meer naar buiten. Vaste test: `tests/test_threads.py` (beide varianten). CI groen op alle vijf de platformen. In de app kon het in theorie ook bij het sluiten van een venster of paneel tijdens het ophalen; nu afgedekt. |
+
 ## Gedaan in v6.0.9 (01-12-2026)
 
 | # | Punt | Aantekening |
@@ -109,14 +115,19 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 | 60 | **Doppler volgt de gekozen satelliet** (6.0.12) | ✅ Satelliet aanklikken op de kaart of in *Passes* zet het Doppler-paneel op die satelliet, behalve als *Follow* aan staat (anders zou de radio ongemerkt verstemmen). |
 | 61 | **Footprints schuiven vloeiend** (6.0.12) | ✅ Footprints bewegen mee met de iconen. Getekend in één eigen beeld van schermformaat, alleen opnieuw als er één ≥ 0,5 px is opgeschoven (hele kaart: ~elke 2 s) of bij pannen/zoomen; ~5 ms per stap met 20 footprints. Een nieuwe positieberekening tekent niet langer elke 10 s de hele kaart opnieuw. |
 
+## Gedaan in v6.0.13 (04-12-2026, nog niet uitgebracht)
+
+| # | Punt | Aantekening |
+|---|------|-------------|
+| 62 | **Helderheid/zichtbaarheid van satellieten** (6.0.13) | ✅ `modules/sat_visibility.py`: te zien als de satelliet ≥ 10° hoog staat, in de zon (cilindrische aardschaduw), de zon bij de QTH ≥ 6° onder de horizon en magnitude ≤ 6. Magnitude uit de standaardmagnitude (1000 km, half verlicht), afstand en fasehoek: `m = m_std + 5·log10(d/1000) − 2,5·log10(sin φ + (π − φ)·cos φ)`. Standaardmagnitudes: vaste lijst (ISS −1,8, CSS, HST, weer- en aardobservatiesatellieten, Starlink); onbekend (o.a. de meeste amateursatellieten) = alleen "te zien", zonder helderheid. *Passes*: nieuwe kolom *Zicht* met ✦ en de helderste magnitude, tooltip met van–tot. Hover op de kaart: nu te zien met helderheid, of waarom niet (te laag, te licht, aardschaduw, te zwak), of wanneer de volgende pass te zien is. ~1 ms per pass. Tests: `tests/test_sat_visibility.py`. |
+| 63 | **Doppler-paneel standaard breed genoeg** (6.0.13) | ✅ Standaard 640 px (max. 40 % van de breedte, was 400 px): de omschrijving van de zenders past (ISS: ~630 px). Doppler laat onder zich ruimte voor *Lanceringen* (de tabel scrolt dan); Lanceringen toont daarvoor minstens 4 rijen en 90 px details (was 6 en 130), groter slepen kan altijd. |
+
 ### Nog open
 
 | # | Punt | Aantekening |
 |---|------|-------------|
 | 4 | **Console → Selected doet niets** | Sinds 24-11 niet meer te reproduceren; nog niet bevestigd in een nieuwe bèta. Elke klik staat in `config/hamios6.log`. |
 | 55 | **SSTV-schema (o.a. ISS)** (idee 04-12-2026) | Schema van SSTV-uitzendingen vanuit de ruimte (ARISS-SSTV vanaf het ISS, eventueel andere satellieten) in een eigen paneel, vermoedelijk in *Sats* (verplaatsbaar, in Lagen, net als *Lanceringen*). Per uitzending: periode (begin/eind), satelliet, frequentie en mode (ISS meestal 145,800 MHz FM, PD120), en de eerstvolgende passes van die satelliet over de QTH in die periode, met een melding vooraf. Als bron toevoegen aan *Instellingen → Resources* (verversingstijd, aan/uit, nooit benaderen als hij uit staat). Nog uitzoeken: welke bron de uitzendingen machineleesbaar geeft. ARISS kondigt ze aan op zijn website en blog, maar een API is niet bekend; anders een kleine eigen lijst op hamios.space die HAMIOS ophaalt. |
-| 62 | **Helderheid/zichtbaarheid van satellieten** (idee 04-12-2026) | Net als bij sterren en planeten: voor een satelliet boven de horizon tonen of hij met het oog te zien is en hoe helder (magnitude). Zichtbaar als de satelliet in de zon staat en het bij de QTH donker genoeg is (zon ≥ 6° onder de horizon). Magnitude schatten uit de standaardmagnitude (op 1000 km, halfverlicht; b.v. ISS ≈ −1,8), afstand en fasehoek: `m = m_std + 5·log10(d/1000) − 2,5·log10(F(φ))`. Bron voor standaardmagnitudes nog uitzoeken (vaste lijst voor bekende objecten, anders onbekend). Tonen in de hover/het pass-overzicht (b.v. "zichtbaar, mag −2,1") en eventueel een markering voor zichtbare passes in *Passes*. |
-| 35 | **Testrun brak één keer af** | ✅ Opgelost (30-11): crash in achtergrondthreads (QThread) die verdwenen terwijl ze nog liepen; Qt brak dan het proces af (Windows: access violation, macOS: segfault/abort). Twee varianten: (1) een thread met een widget als Qt-ouder werd met die widget mee verwijderd (azimutale kaart, Doppler, passages, mijn signaal, propagatiekaart, EiBi- en TLE-download); (2) een thread zonder ouder werd alleen door zijn eigenaar in Python vastgehouden (DX, PSK, grafieken, kaart inkleuren, Core: TLE/EiBi/weer, scherpe-kaartdownloads, kaartstijl/kustlijnen/detailtegels). In de tests gebeurde dat steeds bij het opruimen van testvensters; lokaal elke keer na te bootsen. Opgelost (30-11-2026) in twee stappen: eerst DX/PSK (`dac7f8c`), daarna op alle 21 plekken (`54c8bc8`), nadat de CI op `main` nog in de azimutale kaart crashte. `modules/qthreads.keep_thread_alive()` maakt de thread los van zijn ouder en houdt hem vast tot hij klaar is; een te laat antwoord voor een opgeruimde laag wordt genegeerd; in de tests (`HAMIOS_OFFLINE`) gaan DX en PSK niet meer naar buiten. Vaste test: `tests/test_threads.py` (beide varianten). CI groen op alle vijf de platformen. In de app kon het in theorie ook bij het sluiten van een venster of paneel tijdens het ophalen; nu afgedekt. |
 
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 

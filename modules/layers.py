@@ -971,8 +971,27 @@ class SatelliteLayer(QGraphicsItem):
         if hit is not None and hit[0] == qth and hit[1] > now:
             return hit[2]
         p = next_pass(tle[0], tle[1], qth[0], qth[1], now) if tle else None
+        if p is not None:
+            from .sat_visibility import annotate
+            p.name = name
+            annotate([p], {name: tle}, qth[0], qth[1])
         cache[name] = (qth, p.los if p else now + _dt.timedelta(minutes=10), p)
         return p
+
+    def seen_now(self, name: str):
+        """Hoe de satelliet er nu voor staat vanaf de QTH (sat_visibility.Seen), of None."""
+        import datetime as _dt
+        from .sat_visibility import seen_at, std_mag
+        with self._lock:
+            tle = self._tle.get(name)
+            qth = (self._qth_lat, self._qth_lon)
+        if not tle:
+            return None
+        try:
+            return seen_at(tle[0], tle[1], qth[0], qth[1], _dt.datetime.now(_dt.timezone.utc),
+                           std_mag(name, tle[0]))
+        except (ValueError, ZeroDivisionError):
+            return None
 
     def _calc_positions(self):
         if not self._calc_lock.acquire(blocking=False):

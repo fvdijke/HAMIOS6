@@ -1674,7 +1674,8 @@ class MapView(QGraphicsView):
             self._sat_label = lbl
         lbl.setText(sat_pass_html(name, self._sat_layer.pass_of(name),
                                   self._sat_layer.color_of(name).name(),
-                                  self._sat_layer._qth_lat, self._sat_layer._qth_lon))
+                                  self._sat_layer._qth_lat, self._sat_layer._qth_lon,
+                                  seen=self._sat_layer.seen_now(name)))
         lbl.adjustSize()
         vp = self.viewport()
         px = min(vp_pos.x() + 16, vp.width() - lbl.width() - 4)
@@ -2242,8 +2243,9 @@ NIGHT_RAMP   = 3.2              # hoe snel het na de terminator donker wordt
 
 
 def sat_pass_html(name: str, p, color: str, qth_lat: float, qth_lon: float,
-                  now: datetime.datetime | None = None) -> str:
-    """Tekst voor de satelliet-pop-up: naam, AOS en LOS in QTH-tijd, hoogste stand."""
+                  now: datetime.datetime | None = None, seen=None) -> str:
+    """Tekst voor de satelliet-pop-up: naam, AOS en LOS in QTH-tijd, hoogste stand,
+    en of hij met het oog te zien is (seen: sat_visibility.Seen van nu, of None)."""
     from .i18n import tr
     short = name.split("(")[0].strip() or name
     head = f"<b style='color:{color};'>{short}</b>"
@@ -2268,7 +2270,31 @@ def sat_pass_html(name: str, p, color: str, qth_lat: float, qth_lon: float,
     return (f"{head}<table cellspacing='0' cellpadding='1'>"
             f"<tr><td><b>AOS</b>&nbsp;</td><td>{aos:%H:%M}&nbsp;</td><td style='{dim}'>{qt}{now_txt}</td></tr>"
             f"<tr><td><b>LOS</b>&nbsp;</td><td>{los:%H:%M}&nbsp;</td><td style='{dim}'>{qt}</td></tr>"
-            f"</table><span style='{dim}'>{tr('sat.hover_max', el=f'{p.max_el:.0f}', min=mins)}</span>")
+            f"</table><span style='{dim}'>{tr('sat.hover_max', el=f'{p.max_el:.0f}', min=mins)}</span>"
+            + _sat_vis_html(p, seen if p.aos <= now else None, tz))
+
+
+def _sat_vis_html(p, seen, tz) -> str:
+    """Regel over het zien met het oog: nu (boven de horizon) of tijdens de volgende pass."""
+    from .i18n import tr
+    from .sat_visibility import fmt_mag
+    eye, dim = "color:#FFE9A0;", "color:#90A0B8;"
+    if seen is not None and seen.el > 0:
+        if seen.visible:
+            txt = tr("sat.vis_now") + (f" · {tr('sat.vis_mag', m=fmt_mag(seen.mag))}"
+                                       if seen.mag is not None else f" · {tr('sat.vis_mag_unknown')}")
+            return f"<br><span style='{eye}'>✦ {txt}</span>"
+        return f"<br><span style='{dim}'>{tr('sat.vis_not_now.' + seen.reason)}</span>"
+    v = getattr(p, "vis", None)
+    if v is None:
+        return ""
+    if not v:
+        return f"<br><span style='{dim}'>{tr('sat.vis_pass_no')}</span>"
+    a, b = v.start.astimezone(tz), v.end.astimezone(tz)
+    txt = tr("sat.vis_pass", a=f"{a:%H:%M}", b=f"{b:%H:%M}")
+    if v.mag is not None:
+        txt += f" · {tr('sat.vis_mag', m=fmt_mag(v.mag))}"
+    return f"<br><span style='{eye}'>✦ {txt}</span>"
 
 
 def render_night_gray(sun_lat: float, sun_lon: float,

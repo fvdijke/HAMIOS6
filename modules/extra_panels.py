@@ -20,6 +20,7 @@ from .propagation import (BANDS, ENGINE, IONO_MAX_AGE_S, _dist_km, model_fof2,
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, TEXT_BODY, TEXT_DIM, TEXT_H1
 
 _GREEN, _AMBER, _RED = "#66BB6A", "#FFA726", "#EF5350"
+_BRIGHT = "#FFE9A0"          # heldere satelliet (magnitude ≤ 0)
 _HF = [(b, f) for b, f in BANDS if b != "6m"]
 
 
@@ -240,6 +241,8 @@ class _PassThread(QThread):
         tles, lat, lon = self._args
         try:
             passes = predict_passes(tles, lat, lon, now, hours=24)
+            from .sat_visibility import annotate
+            annotate(passes, tles, lat, lon)       # met het oog te zien? (~1 ms per pass)
         except Exception:
             passes = []
         self.done.emit(passes, now)
@@ -272,7 +275,8 @@ class SatPassesWidget(QWidget):
         self._status.setStyleSheet(f"color: {TEXT_DIM}; font-size: 8pt;")
         lay.addWidget(self._status)
         self._table = _table([tr("pass.col.sat"), tr("pass.col.aos"), tr("pass.col.when"),
-                              tr("pass.col.dur"), tr("pass.col.max"), tr("pass.col.dir")],
+                              tr("pass.col.dur"), tr("pass.col.max"), tr("pass.col.dir"),
+                              tr("pass.col.vis")],
                              stretch=5)
         self._table.setToolTip(tr("pass.table_tip"))
         lay.addWidget(self._table, 1)
@@ -369,6 +373,28 @@ class SatPassesWidget(QWidget):
                 el_col = _GREEN if p.max_el >= 45 else _AMBER if p.max_el >= 20 else TEXT_DIM
                 _set_text(t, r, 4, f"{p.max_el:.0f}°", el_col, align=Qt.AlignRight)
                 _set_text(t, r, 5, f"{compass(p.az_aos)} → {compass(p.az_los)}", base)
+                self._set_vis(t, r, p)
+
+    @staticmethod
+    def _set_vis(t, r, p):
+        """Kolom Zicht: helderste magnitude als de pass met het oog te zien is."""
+        from .sat_visibility import fmt_mag
+        v = getattr(p, "vis", None)
+        if not v:
+            _set_text(t, r, 6, "", TEXT_DIM, align=Qt.AlignRight)
+            t.item(r, 6).setToolTip(tr("pass.vis_no") if v is False else "")
+            return
+        if v.mag is None:
+            txt, col = "✦", TEXT_BODY
+        else:
+            txt = f"✦ {fmt_mag(v.mag)}"
+            col = _BRIGHT if v.mag <= 0 else TEXT_H1 if v.mag <= 3 else TEXT_BODY
+        _set_text(t, r, 6, txt, col, align=Qt.AlignRight)
+        tip = tr("pass.vis_tip", a=v.start.astimezone().strftime("%H:%M"),
+                 b=v.end.astimezone().strftime("%H:%M"))
+        if v.mag is None:
+            tip += "\n" + tr("sat.vis_mag_unknown")
+        t.item(r, 6).setToolTip(tip)
 
     def showEvent(self, event):
         super().showEvent(event)

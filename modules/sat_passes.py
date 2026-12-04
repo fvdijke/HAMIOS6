@@ -138,6 +138,7 @@ class SatPass:
     max_el: float
     az_aos: float
     az_los: float
+    vis: object = None           # sat_visibility: PassVis (te zien), False (niet), None (niet berekend)
 
     @property
     def duration_s(self) -> float:
