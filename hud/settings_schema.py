@@ -28,6 +28,13 @@ from dataclasses import dataclass, field
 from .osinfo import serial_example
 
 
+# Kleuren voor de graticule (waarde = #rrggbb, label = HAMIOS 6-tekst)
+GRAT_COLORS = [("#5078AA", "6:col.blue"), ("#FFFFFF", "6:col.white"), ("#D0D5DB", "6:col.lightgrey"),
+               ("#9AA7B4", "6:col.grey"), ("#5F6B78", "6:col.darkgrey"), ("#000000", "6:col.black"),
+               ("#4DD0E1", "6:col.cyan"), ("#66BB6A", "6:col.green"), ("#FFD54F", "6:col.yellow"),
+               ("#FF9A1F", "6:col.orange"), ("#EF5350", "6:col.red")]
+
+
 @dataclass
 class Field:
     attr: str
@@ -132,7 +139,17 @@ def build() -> list[Tab]:
                   tip="6:set6.glass_tip"),
             ]),
             Section("sec.grat", [
-                F("grat_step", "choice", "set.map.grat_step", options=[(10, "10°"), (20, "20°"), (30, "30°")]),
+                F("show_grat", "check", "6:set6.grat_show"),
+                F("grat_step", "choice", "6:set6.grat_main", enabled_if="show_grat",
+                  options=[(10, "10°"), (15, "15°"), (20, "20°"), (30, "30°"), (45, "45°")]),
+                F("grat_sub", "choice", "6:set6.grat_sub", enabled_if="show_grat", tip="6:set6.grat_sub_tip",
+                  options=[(0, "6:set6.grat_sub_off"), (1, "1°"), (2, "2°"), (5, "5°"), (10, "10°"), (15, "15°")]),
+                F("grat_color", "choice", "6:set6.grat_color", enabled_if="show_grat", options=GRAT_COLORS),
+                F("grat_width", "float", "6:set6.grat_width", enabled_if="show_grat",
+                  lo=0.5, hi=5.0, step=0.1, decimals=1, suffix=" px"),
+                F("grat_sub_width", "float", "6:set6.grat_sub_width", enabled_if="show_grat",
+                  lo=0.3, hi=4.0, step=0.1, decimals=1, suffix=" px"),
+                F("grat_opacity", "slider", "6:set6.grat_opacity", enabled_if="show_grat", lo=10, hi=100, suffix=" %"),
                 F("sun_icon_px", "int", "set.map.sun_size", lo=12, hi=48, suffix=" px"),
                 F("moon_icon_px", "int", "set.map.moon_size", lo=10, hi=48, suffix=" px"),
                 F("sat_path_width", "float", "set.map.path_width", lo=0.3, hi=6.0, step=0.1, decimals=1,

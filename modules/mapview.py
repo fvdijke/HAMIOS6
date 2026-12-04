@@ -96,6 +96,7 @@ def scene_to_latlon(x: float, y: float,
 # ── Gemeenschappelijke kleuren voor graticule en Maidenhead ──────────────────
 _GRAT_LINE = QColor(80, 120, 170, 180)    # lijnkleur (vast)
 _GRAT_DASH = QColor(80, 120, 170, 140)    # lijnkleur (gestippeld Maidenhead)
+_GRAT_SUB  = QColor(80, 120, 170, 85)     # HAMIOS 6: sublijnen (dunner, lichter)
 _GRAT_LBL  = QColor(255, 255, 255)        # labelkleur (beide) — wit, maximaal contrast
 
 
@@ -107,13 +108,38 @@ class GraticuleItem(QGraphicsItem):
         self.setZValue(3.9)
         self._font_size = 8
         self._step = 30
+        self._sub = 0                                # HAMIOS 6: sublijnen (0 = uit)
+        self._line, self._sub_col = QColor(_GRAT_LINE), QColor(_GRAT_SUB)
+        self._width, self._sub_width = 1.0, 0.6
+
+    def set_style(self, color: str = "", width: float = 1.0, sub_width: float = 0.6,
+                  opacity: int = 70):
+        """HAMIOS 6: kleur (#rrggbb), dikte hoofd-/sublijnen (px) en dekking (%).
+        Sublijnen: zelfde kleur, ongeveer half zo dekkend."""
+        c = QColor(color) if color else QColor(_GRAT_LINE)
+        if not c.isValid():
+            c = QColor(_GRAT_LINE)
+        a = max(0.05, min(1.0, opacity / 100.0))
+        self._line = QColor(c.red(), c.green(), c.blue(), int(255 * a))
+        self._sub_col = QColor(c.red(), c.green(), c.blue(), int(255 * a * 0.47))
+        self._width = max(0.3, min(6.0, float(width or 1.0)))
+        # hoofdlijnen altijd zichtbaar dikker dan de sublijnen (max. 75 % van de hoofddikte)
+        self._sub_width = max(0.2, min(float(sub_width or 0.6), self._width * 0.75))
+        self.update()
 
     def set_font_size(self, size: int):
         self._font_size = max(6, size)
         self.update()
 
     def set_step(self, step: int):
-        self._step = max(10, min(30, step))
+        """Hoofdlijnen (met graadlabels) om de step graden."""
+        self._step = max(5, min(90, int(step or 30)))
+        self.update()
+
+    def set_sub(self, sub: int):
+        """Sublijnen om de sub graden (dun, zonder labels); 0 = uit."""
+        sub = int(sub or 0)
+        self._sub = max(0, min(45, sub))             # groter dan de hoofdstap: niet getekend
         self.update()
 
     def boundingRect(self) -> QRectF:
@@ -121,9 +147,20 @@ class GraticuleItem(QGraphicsItem):
 
     def paint(self, painter: QPainter, option, widget=None):
         k = _layers.zoom_k(self, painter)            # alleen de kaart zoomt, letters niet
-        pen = QPen(_GRAT_LINE, 1.0 * k)
+        pen = QPen(self._line, self._width * k)
         painter.setRenderHint(QPainter.Antialiasing, False)
         s = self._step
+        sub = self._sub
+        if 0 < sub < s:                              # sublijnen: dunner en lichter, niet op een hoofdlijn
+            painter.setPen(QPen(self._sub_col, self._sub_width * k))
+            for lat in range(-90 + sub, 90, sub):
+                if (lat + 90) % s:
+                    y = (90 - lat) / 180 * MAP_H
+                    painter.drawLine(QPointF(0, y), QPointF(MAP_W, y))
+            for lon in range(-180 + sub, 181, sub):
+                if (lon + 180) % s:
+                    x = (lon + 180) / 360 * MAP_W
+                    painter.drawLine(QPointF(x, 0), QPointF(x, MAP_H))
         painter.setPen(pen)
         for lat in range(-90 + s, 90, s):
             y = (90 - lat) / 180 * MAP_H
@@ -2173,6 +2210,12 @@ class MapView(QGraphicsView):
 
     def set_grat_step(self, step: int):
         self._graticule.set_step(step)
+
+    def set_grat_sub(self, sub: int):
+        self._graticule.set_sub(sub)
+
+    def set_grat_style(self, color: str, width: float, sub_width: float, opacity: int):
+        self._graticule.set_style(color, width, sub_width, opacity)
 
     def set_sun_size(self, px: int):
         self._sun_marker.set_size(px)

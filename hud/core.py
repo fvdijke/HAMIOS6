@@ -568,6 +568,10 @@ class Core(QObject):
             m.set_coast_visible(getattr(c, "show_coast", True))
         m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
         m.set_grat_step(getattr(c, "grat_step", 30))
+        if hasattr(m, "set_grat_sub"):
+            m.set_grat_sub(getattr(c, "grat_sub", 0))
+            m.set_grat_style(getattr(c, "grat_color", "#5078AA"), getattr(c, "grat_width", 1.0),
+                             getattr(c, "grat_sub_width", 0.6), getattr(c, "grat_opacity", 70))
         m.set_sun_size(getattr(c, "sun_icon_px", 24))
         m.set_moon_size(getattr(c, "moon_icon_px", 20))
         m.set_sat_font_size(getattr(c, "sat_font_size", 9))
@@ -601,7 +605,7 @@ class Core(QObject):
         m.set_aurora_visible(c.show_aurora)
         m.set_sun_visible(c.show_sun)
         m.set_moon_visible(c.show_moon)
-        m.set_graticule_visible(True)
+        m.set_graticule_visible(bool(getattr(c, "show_grat", True)))
         m.set_locator_visible(getattr(c, "show_locator", False))
         m._psk.setVisible(getattr(c, "show_psk", False))
         m.set_callsign_overlay_visible(getattr(c, "show_callsign_overlay", False))

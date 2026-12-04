@@ -72,7 +72,13 @@ class AppConfig:
     dx_map_font_size:  int   = 9      # DX spots callsigns op kaart
     dx_font_size:      int   = 9      # DX spots tabel
     language:               str   = "en"  # "en" or "nl"
-    grat_step:              int   = 30   # graticule stap in graden (10/20/30)
+    grat_step:              int   = 30   # graticule: hoofdlijnen om de … graden (met labels)
+    grat_sub:               int   = 0    # HAMIOS 6: sublijnen om de … graden (0 = uit)
+    show_grat:              bool  = True # HAMIOS 6: graticule aan/uit
+    grat_color:             str   = "#5078AA"  # HAMIOS 6: lijnkleur graticule
+    grat_width:             float = 1.0  # HAMIOS 6: dikte hoofdlijnen (px)
+    grat_sub_width:         float = 0.6  # HAMIOS 6: dikte sublijnen (px)
+    grat_opacity:           int   = 70   # HAMIOS 6: dekking (%), sublijnen ongeveer de helft
     maidenhead_font_size:   int   = 9    # Maidenhead locatorraster label-lettergrootte
     sun_icon_size:          int   = 24   # (oud, kaartschaal — niet meer gebruikt)
     moon_icon_size:         int   = 20   # (oud, kaartschaal — niet meer gebruikt)

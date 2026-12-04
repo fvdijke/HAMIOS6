@@ -22,6 +22,14 @@ class LogicTests(unittest.TestCase):
         self.assertEqual(w["10m"], [])
         self.assertEqual(w["40m"], [(0, 3), (21, 24)])
 
+    def test_openings_in_qth_time(self):
+        from hud.bands_page import openings_today, shift_grid
+        grid = {"20m": [0] * 7 + [80] * 10 + [0] * 7, "40m": [60] * 3 + [0] * 18 + [70] * 3}
+        w = openings_today(shift_grid(grid, 1), ["20m", "40m"])      # UTC+1
+        self.assertEqual(w["20m"], [(8, 18)])
+        self.assertEqual(w["40m"], [(0, 4), (22, 24)])
+        self.assertEqual(shift_grid(grid, 0), grid)
+
     def test_start_view_default_is_map(self):
         from modules.config import AppConfig
         c = AppConfig()

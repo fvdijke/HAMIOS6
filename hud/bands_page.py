@@ -373,7 +373,8 @@ class _InfoBlock(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(14, 12, 14, 12)
         v.setSpacing(6)
-        v.addWidget(caps_label(title))
+        self.title = caps_label(title)
+        v.addWidget(self.title)
         self.body = label("", S.mono_font(12), S.TEXT_2)
         self.body.setTextFormat(Qt.TextFormat.RichText)
         self.body.setWordWrap(True)
@@ -384,8 +385,18 @@ class _InfoBlock(QWidget):
         self.body.setText(html)
 
 
+def shift_grid(grid: dict, off: int) -> dict:
+    """Uurwaarden (index = UTC-uur) naar een andere tijdzone: index = UTC-uur + off."""
+    out = {}
+    for b, vals in grid.items():
+        vals = list(vals)
+        n = len(vals)
+        out[b] = [vals[(h - off) % n] for h in range(n)] if n == 24 else vals
+    return out
+
+
 def openings_today(grid: dict, bands: list) -> dict:
-    """band → [(van_uur, tot_uur)] UTC waarin de band open is (≥ 50 %), vandaag."""
+    """band → [(van_uur, tot_uur)] (in de tijd van de grid-index) waarin de band open is (≥ 50 %), vandaag."""
     out = {}
     for b in bands:
         vals = grid.get(b, [])
@@ -674,7 +685,11 @@ class BandsPage(QWidget):
     def _info(self, now):
         """Openingen vandaag (uit het model) en spots per continent (laatste uur)."""
         m, c2 = S.MUTED, S.TEXT_2
-        wins = openings_today(self._grid, BM.RADAR_BANDS)
+        from modules import qtime as QT
+        loc = QT.local(now)                       # QTH-tijd, of UTC als dat is aangevinkt
+        off = round(loc.utcoffset().total_seconds() / 3600)
+        self.info_open.title.setText(t("bands.info.openings_tz", tz=QT.zone_label(now)).upper())
+        wins = openings_today(shift_grid(self._grid, off), BM.RADAR_BANDS)
         cells = []
         for b in BM.RADAR_BANDS:
             ws = wins.get(b) or []
@@ -682,7 +697,7 @@ class BandsPage(QWidget):
                 txt = t("bands.info.all_day")
             else:
                 txt = "  ".join(f"{a:02d}–{e:02d}" for a, e in ws[:2]) + (" …" if len(ws) > 2 else "")
-            open_now = any(a <= now.hour < e for a, e in ws)
+            open_now = any(a <= loc.hour < e for a, e in ws)
             bc = S.LEVEL_COLORS[3] if open_now else (S.TEXT if ws else m)
             cells.append(f"<td style='padding:1px 10px 1px 0; color:{bc}'><b>{b}</b></td>"
                          f"<td style='padding:1px 18px 1px 0; color:{c2 if ws else m}'>{txt or t('bands.info.closed')}</td>")
