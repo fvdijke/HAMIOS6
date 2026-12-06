@@ -73,7 +73,7 @@ class AppConfig:
     sat_font_size:     int   = 9      # satelliet-labels op kaart
     dx_map_font_size:  int   = 9      # DX spots callsigns op kaart
     dx_font_size:      int   = 9      # DX spots tabel
-    language:               str   = "en"  # "en" or "nl"
+    language:               str   = "en"  # "en", "nl", "de" of "fr"
     grat_step:              int   = 30   # graticule: hoofdlijnen om de … graden (met labels)
     grat_sub:               int   = 0    # HAMIOS 6: sublijnen om de … graden (0 = uit)
     show_grat:              bool  = True # HAMIOS 6: graticule aan/uit

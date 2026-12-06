@@ -1,4 +1,5 @@
-"""'Alleen kustlijnen': de lijnen liggen boven nacht, grijze lijn en weer (één beeld op 0.75)."""
+"""Kustlijnen en eilandstipjes liggen in elke stijl boven nacht, grijze lijn en weer
+(één beeld op 0.75); een landvulling blijft eronder."""
 
 import os
 import sys
@@ -15,22 +16,28 @@ BAKED_Z = 0.75      # modules/mapview.py: _baked (weer, nacht, grijze lijn, prop
 
 class CoastOrderTests(unittest.TestCase):
 
-    def test_vector_style_above_night(self):
+    def test_lines_above_night_in_every_style(self):
         from hud.coast import CoastLayer
         c = CoastLayer()
-        c.set_style("vector")
-        self.assertGreater(c.zValue(), BAKED_Z)
-        self.assertLess(c.zValue(), 1)                 # onder alle andere lagen (≥ 1)
-
-    def test_photo_styles_below_night(self):
-        from hud.coast import CoastLayer
-        c = CoastLayer()
-        for style in ("classic", "satellite", "relief", "dark"):
+        for style in ("vector", "classic", "satellite", "relief", "dark", "light", "contrast"):
             c.set_style(style)
-            self.assertLess(c.zValue(), BAKED_Z, style)
-        c.set_style("vector")
-        c.set_style("classic")                         # terug van 'alleen kustlijnen'
-        self.assertLess(c.zValue(), BAKED_Z)
+            self.assertGreater(c.lines.zValue(), BAKED_Z, style)    # lijnen boven nacht
+            self.assertLess(c.lines.zValue(), 1, style)             # onder alle andere lagen (≥ 1)
+            self.assertLess(c.zValue(), BAKED_Z, style)             # landvulling onder nacht
+
+    def test_lines_follow_scene_and_visibility(self):
+        from PySide6.QtWidgets import QGraphicsScene
+        from hud.coast import CoastLayer
+        sc = QGraphicsScene()
+        c = CoastLayer()
+        sc.addItem(c)
+        self.assertIs(c.lines.scene(), sc)
+        c.setVisible(False)
+        self.assertFalse(c.lines.isVisible())
+        c.setVisible(True)
+        self.assertTrue(c.lines.isVisible())
+        sc.removeItem(c)
+        self.assertIsNone(c.lines.scene())
 
     def test_baked_layer_is_at_075(self):
         import inspect

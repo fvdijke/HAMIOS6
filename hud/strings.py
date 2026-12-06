@@ -649,7 +649,22 @@ _T: dict[str, dict[str, str]] = {
 }
 
 
+def _load_extra(lang: str):
+    """HUD-teksten in het Duits en Frans: hud/strings_de.py en strings_fr.py."""
+    if lang in ("de", "fr") and lang not in _T:
+        # vaste imports (geen importlib met een berekende naam): PyInstaller neemt ze dan mee
+        try:
+            if lang == "de":
+                from . import strings_de as mod
+            else:
+                from . import strings_fr as mod
+            _T[lang] = dict(mod.T)
+        except ImportError:
+            _T[lang] = {}
+
+
 def t(key: str, **kw) -> str:
+    _load_extra(get_language())
     lang = get_language() if get_language() in _T else "en"
     s = _T[lang].get(key) or _T["en"].get(key) or key
     return s.format(**kw) if kw else s

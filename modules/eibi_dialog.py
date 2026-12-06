@@ -121,7 +121,7 @@ def _fmt_int(n: int) -> str:
     """Getal met duizendtalscheiding in de notatie van de interfacetaal (9.443 / 9,443)."""
     from .i18n import get_language
     txt = f"{n:,}"
-    return txt.replace(",", ".") if get_language() == "nl" else txt
+    return txt.replace(",", ".") if get_language() in ("nl", "de", "fr") else txt
 
 
 # ── Dialoog ───────────────────────────────────────────────────────────────────

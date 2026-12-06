@@ -156,7 +156,7 @@ COUNTRY_EN = {
 def localize(stations: list) -> list:
     """Kopie van de stationslijst in de interfacetaal (het bestand blijft ongewijzigd)."""
     from .i18n import get_language
-    if get_language() != "en":
+    if get_language() == "nl":                 # het bestand is Nederlands; andere talen: Engels
         return stations
     out = []
     for s in stations:

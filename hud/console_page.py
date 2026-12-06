@@ -405,7 +405,7 @@ class WorkRow(QFrame):
         self.call = label("", S.mono_font(13, QFont.Weight.DemiBold), S.CYAN_LIGHT)
         self.call.setFixedWidth(84)
         self.band = label("", S.mono_font(12), S.TEXT_2)
-        self.band.setFixedWidth(40)
+        self.band.setFixedWidth(46)
         self.info = label("", S.ui_font(12), S.MUTED)
         self.brg = label("", S.mono_font(12), S.TEXT_2)
         self.brg.setFixedWidth(40)
@@ -466,7 +466,7 @@ class WorkablePanel(GlassPanel):
         cols.setSpacing(10)
         fh = S.ui_font(11, QFont.Weight.DemiBold)
         fh.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
-        for key, wdt in (("con.col.dx", 84), ("con.col.band", 40), ("con.col.info", 0),
+        for key, wdt in (("con.col.dx", 84), ("con.col.band", 46), ("con.col.info", 0),
                          ("con.col.brg", 40), ("con.col.chance", 0)):
             lb = label(t(key).upper(), fh, S.MUTED)
             if wdt:

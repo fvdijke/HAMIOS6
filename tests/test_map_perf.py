@@ -79,6 +79,7 @@ class CoastTests(unittest.TestCase):
         opt = QStyleOptionGraphicsItem()
         opt.exposedRect = layer.boundingRect()                    # hele kaart in beeld
         layer.paint(p, opt)
+        layer.lines.paint(p, opt)                                 # lijnen en stipjes (boven de nacht)
         p.end()
         # het kleine eiland is als stip getekend: er staat iets op zijn plek
         from modules.mapview import MAP_W, MAP_H

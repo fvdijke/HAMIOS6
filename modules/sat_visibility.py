@@ -214,4 +214,4 @@ def fmt_mag(m: float) -> str:
     """Magnitude met één decimaal en een echt minteken: −2,1 (nl) of −2.1 (en)."""
     from .i18n import get_language
     s = f"{m:.1f}".replace("-", "−")
-    return s.replace(".", ",") if get_language() == "nl" else s
+    return s.replace(".", ",") if get_language() in ("nl", "de", "fr") else s

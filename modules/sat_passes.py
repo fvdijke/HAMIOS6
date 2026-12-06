@@ -120,7 +120,9 @@ def look_angles(sat: tuple[float, float, float], lat: float, lon: float
 
 
 _COMPASS = {"nl": ("N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"),
-            "en": ("N", "NE", "E", "SE", "S", "SW", "W", "NW")}
+            "en": ("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
+            "de": ("N", "NO", "O", "SO", "S", "SW", "W", "NW"),
+            "fr": ("N", "NE", "E", "SE", "S", "SO", "O", "NO")}
 
 
 def compass(az: float) -> str:

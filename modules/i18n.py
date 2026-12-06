@@ -26,15 +26,39 @@ _LANG: str = "en"
 def get_language() -> str:
     return _LANG
 
+LANGUAGES = ("en", "nl", "de", "fr")          # HAMIOS 6.3: Duits en Frans erbij
+LANGUAGE_NAMES = {"en": "English", "nl": "Nederlands", "de": "Deutsch", "fr": "Français"}
+COMMA_DECIMAL = ("nl", "de", "fr")             # talen met een decimale komma
+
+
 def set_language(lang: str):
     global _LANG
-    _LANG = lang if lang in ("en", "nl") else "nl"
+    _LANG = lang if lang in LANGUAGES else "en"
+    _load_extra(_LANG)
     _emitter.changed.emit(_LANG)
 
+
+def _load_extra(lang: str):
+    """Duits en Frans staan in eigen bestanden (i18n_de.py, i18n_fr.py); pas laden als nodig."""
+    if lang in ("de", "fr") and lang not in _S:
+        # vaste imports (geen importlib met een berekende naam): PyInstaller neemt ze dan mee
+        try:
+            if lang == "de":
+                from . import i18n_de as mod
+            else:
+                from . import i18n_fr as mod
+            d = dict(mod.S)
+        except ImportError:
+            d = {}
+        d["app.version"] = _S["en"].get("app.version", "")
+        _S[lang] = d
+
+
 def tr(key: str, **kwargs) -> str:
-    """Return translated string for the current language."""
-    d = _S.get(_LANG, _S["nl"])
-    s = d.get(key) or _S["nl"].get(key) or key
+    """Return translated string for the current language.
+    Ontbreekt een tekst in DE/FR, dan Engels (niet Nederlands)."""
+    d = _S.get(_LANG) or _S["en"]
+    s = d.get(key) or _S["en"].get(key) or _S["nl"].get(key) or key
     return s.format(**kwargs) if kwargs else s
 
 # ── Translation dictionaries ──────────────────────────────────────────────────

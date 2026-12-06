@@ -306,7 +306,7 @@ ITU_EN = {
 def _table(nl: dict, en: dict) -> dict:
     """Namentabel in de taal van de interface (Engels valt terug op Nederlands)."""
     from .i18n import get_language
-    return en if get_language() == "en" else nl
+    return nl if get_language() == "nl" else en
 
 
 def translate_lang(code: str) -> str:

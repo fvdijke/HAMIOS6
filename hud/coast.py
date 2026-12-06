@@ -226,16 +226,37 @@ class CoastLoader(QThread):
             self.failed.emit(str(e))
 
 
-Z_DEFAULT = 0.7          # boven basiskaart (0) en detailtegels (0.5), onder nacht/weer (0.75)
-Z_ABOVE_NIGHT = 0.76     # 'alleen kustlijnen': boven nacht, grijze lijn en weer, onder de rest
+Z_DEFAULT = 0.7          # landvulling: boven basiskaart (0) en detailtegels (0.5), onder nacht/weer (0.75)
+Z_ABOVE_NIGHT = 0.76     # lijnen en eilandstipjes: boven nacht, grijze lijn en weer, onder de rest
+
+
+class _CoastLines(QGraphicsItem):
+    """De lijnen en stipjes van CoastLayer, als eigen item boven nacht en weer.
+    (Een kind-item kan niet boven lagen buiten de ouder uitkomen, vandaar los.)"""
+
+    def __init__(self, owner: "CoastLayer"):
+        super().__init__()
+        self._owner = owner
+        self.setZValue(Z_ABOVE_NIGHT)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(0, 0, _mv.MAP_W, _mv.MAP_H)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        self._owner._paint(painter, option, fill=False)
 
 
 class CoastLayer(QGraphicsItem):
-    """Vector-kustlijnen en eilanden boven de basiskaart (en de detailtegels)."""
+    """Vector-kustlijnen en eilanden boven de basiskaart (en de detailtegels).
+    De landvulling ligt onder nacht en weer; de lijnen (self.lines) erboven."""
 
     def __init__(self):
         super().__init__()
         self.setZValue(Z_DEFAULT)
+        self.lines = _CoastLines(self)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)
         self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
@@ -252,6 +273,18 @@ class CoastLayer(QGraphicsItem):
     def set_data(self, lods):
         self._lods = lods
         self.update()
+        self.lines.update()
+
+    def itemChange(self, change, value):
+        # de lijnen volgen scène en zichtbaarheid van de vulling
+        if change == QGraphicsItem.GraphicsItemChange.ItemSceneHasChanged:
+            if self.lines.scene() is not None and self.lines.scene() is not value:
+                self.lines.scene().removeItem(self.lines)
+            if value is not None and self.lines.scene() is None:
+                value.addItem(self.lines)
+        elif change == QGraphicsItem.GraphicsItemChange.ItemVisibleHasChanged:
+            self.lines.setVisible(bool(value))
+        return super().itemChange(change, value)
 
     @property
     def loaded(self) -> bool:
@@ -259,10 +292,6 @@ class CoastLayer(QGraphicsItem):
 
     def set_style(self, style: str):
         self._style = style
-        # 'Alleen kustlijnen': de lijnen zíjn de kaart, dus boven nacht, grijze lijn en weer
-        # (samen één beeld op 0.75); anders vielen ze in de nacht bijna weg. Zonder vulling
-        # dekken ze daar niets af. Foto-stijlen: onder die lagen, zoals altijd.
-        self.setZValue(Z_ABOVE_NIGHT if style == "vector" else Z_DEFAULT)
         fill, line = STYLE_COLORS.get(style, STYLE_COLORS["classic"])
         self._brush = QBrush(fill) if fill is not None else None
         self._pen = QPen(line, 1.0)
@@ -273,6 +302,7 @@ class CoastLayer(QGraphicsItem):
         self._dot_pen.setCosmetic(True)
         self._dot_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         self.update()
+        self.lines.update()
 
     def _level(self, device_scale: float) -> int:
         """Detailniveau: vereenvoudiging ≈ 0,7 schermpixel."""
@@ -283,6 +313,10 @@ class CoastLayer(QGraphicsItem):
         return len(LOD_TOL) - 1
 
     def paint(self, painter: QPainter, option, widget=None):
+        if self._brush is not None:                # alleen de vulling; lijnen in self.lines
+            self._paint(painter, option, fill=True)
+
+    def _paint(self, painter: QPainter, option, fill: bool):
         if not self._lods:
             return
         dpr = painter.device().devicePixelRatioF() if painter.device() else 1.0
@@ -294,8 +328,12 @@ class CoastLayer(QGraphicsItem):
         small_box = SMALL_PX / max(scale, 1e-6)
         dots = []
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(self._pen)
-        painter.setBrush(self._brush if self._brush is not None else Qt.BrushStyle.NoBrush)
+        if fill:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(self._brush)
+        else:
+            painter.setPen(self._pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
         for i, box in enumerate(data.boxes):
             if not box.intersects(exposed):
                 continue
@@ -307,6 +345,6 @@ class CoastLayer(QGraphicsItem):
                 dots.append(data.mids[i])          # klein (b.v. atol): ook een stip
             if poly is not None:
                 painter.drawPolygon(poly)
-        if dots:
+        if dots and not fill:
             painter.setPen(self._dot_pen)
             painter.drawPoints(dots)

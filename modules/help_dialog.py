@@ -1498,7 +1498,7 @@ _INDEX_NL = _build_index(_HELP)
 _INDEX_EN = _build_index(_HELP_EN)
 
 def _get_index():
-    return _INDEX_EN if get_language() == "en" else _INDEX_NL
+    return _INDEX_NL if get_language() == "nl" else _INDEX_EN
 
 # Legacy alias
 _INDEX = _INDEX_NL

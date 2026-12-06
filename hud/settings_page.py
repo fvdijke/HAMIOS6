@@ -335,7 +335,8 @@ class SettingsScreen(GlassPanel):
         if f.kind == "lang":
             box = QHBoxLayout()
             grp = QButtonGroup(self)
-            for code, name in (("en", "English"), ("nl", "Nederlands")):
+            from modules.i18n import LANGUAGES, LANGUAGE_NAMES
+            for code, name in ((c, LANGUAGE_NAMES[c]) for c in LANGUAGES):
                 rb = QRadioButton(name)
                 rb.setProperty("lang_code", code)
                 rb.setChecked(val == code)

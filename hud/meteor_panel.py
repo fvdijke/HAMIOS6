@@ -54,14 +54,19 @@ def _when(peak: dt.datetime, now: dt.datetime) -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+CHART_MIN = 90           # px: normale minimale grafiekhoogte
+CHART_MIN_SMALL = 40     # px: uiterste bij een heel klein paneel
+
+
 class MeteorChart(QWidget):
     """24 balkjes (MS-index per uur) met de hoogte van de radiant als lijn."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.fc: dict | None = None
+        self.extra_tip = ""          # legenda, als het paneel die verbergt
         self.now = dt.datetime.now(dt.timezone.utc)
-        self.setMinimumHeight(110)
+        self.setMinimumHeight(CHART_MIN)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -150,9 +155,11 @@ class MeteorChart(QWidget):
         if 0 <= i < len(rows):
             r = rows[i]
             alt = "—" if r["alt"] is None else f"{r['alt']:.0f}°"
-            QToolTip.showText(ev.globalPosition().toPoint(), t(
-                "meteor.chart_tip", t=_local(r["t"]).strftime("%H:%M"), v=f"{r['index']:.0f}",
-                lvl=t(f"meteor.level.{MT.level(r['index'])}"), alt=alt), self)
+            tip = t("meteor.chart_tip", t=_local(r["t"]).strftime("%H:%M"), v=f"{r['index']:.0f}",
+                    lvl=t(f"meteor.level.{MT.level(r['index'])}"), alt=alt)
+            if self.extra_tip:
+                tip += "\n\n" + self.extra_tip
+            QToolTip.showText(ev.globalPosition().toPoint(), tip, self)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -202,6 +209,9 @@ class MeteorPanel(GlassPanel):
         v.addWidget(self.next)
         self.say = label("", S.ui_font(11), S.MUTED)
         v.addWidget(self.say)
+        self._lay = v
+        # bij te weinig hoogte verdwijnen eerst de minst belangrijke regels (anders schuiven ze over elkaar)
+        self._optional = [self.legend, self.next, self.sub, self.live]
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
@@ -221,6 +231,7 @@ class MeteorPanel(GlassPanel):
     def set_reports(self, reports: list):
         self.reports = list(reports)
         self._show_live()
+        self._fit()
 
     def refresh(self, now: dt.datetime | None = None):
         now = now or dt.datetime.now(dt.timezone.utc)
@@ -255,6 +266,35 @@ class MeteorPanel(GlassPanel):
         if self._freq_lon is None or (self._freq_lon < -25) != (lon < -25):
             self._build_freqs(lon)
         self._show_live()
+        self._fit()
+
+    # ── passen ───────────────────────────────────────────────────────────────
+    def _needed(self) -> int:
+        """Hoogte die de layout minimaal nodig heeft bij de huidige breedte en zichtbare regels."""
+        self._lay.invalidate()
+        if self._lay.hasHeightForWidth():
+            return self._lay.heightForWidth(self.width())
+        return self._lay.minimumSize().height()
+
+    def _fit(self):
+        if self.height() <= 0 or self.width() <= 0:
+            return
+        self.chart.setMinimumHeight(CHART_MIN)
+        for wid in self._optional:
+            wid.setVisible(True)
+        for wid in self._optional:
+            if self._needed() <= self.height():
+                break
+            wid.setVisible(False)
+        over = self._needed() - self.height()
+        if over > 0:                               # nog steeds te krap: de grafiek mag kleiner
+            self.chart.setMinimumHeight(max(CHART_MIN_SMALL, CHART_MIN - over))
+        # wat de legenda uitlegt blijft als tooltip op de grafiek beschikbaar
+        self.chart.extra_tip = "" if self.legend.isVisible() else t("meteor.legend")
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._fit()
 
     def _show_live(self):
         lay = getattr(self._core, "msk_layer", None)
@@ -300,9 +340,12 @@ class MeteorPanel(GlassPanel):
         if ok is None:
             self.say.setStyleSheet(f"color: {S.AMBER}; background: transparent;")
             self.say.setText(t("meteor.no_cat"))
+            self._fit()
         elif ok:
             self.say.setStyleSheet(f"color: {S.GREEN}; background: transparent;")
             self.say.setText(t("meteor.tuned", f=f))
+            self._fit()
         else:
             self.say.setStyleSheet(f"color: {S.RED}; background: transparent;")
             self.say.setText(msg or t("meteor.no_cat"))
+            self._fit()

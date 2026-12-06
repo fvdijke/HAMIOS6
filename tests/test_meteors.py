@@ -189,6 +189,33 @@ class HudMeteorTests(unittest.TestCase):
         self.assertNotEqual(panel.say.text(), "")
         self.win.dock.select("map")
 
+    def test_panel_never_overlaps(self):
+        """Te weinig hoogte: minder belangrijke regels verdwijnen, nooit over elkaar heen."""
+        self.win.dock.select("space")
+        self.app.processEvents()
+        panel = self.win.views["space"].meteor
+        geo = panel.geometry()
+        try:
+            for w, h in ((480, 280), (550, 340), (620, 420), (420, 240)):
+                panel.resize(w, h)
+                self.app.processEvents()
+                kids = [k for k in (panel.headline, panel.sub, panel.chart, panel.legend,
+                                    panel.best, panel.live, panel.next) if k.isVisible()]
+                for a, b in zip(kids, kids[1:]):
+                    self.assertLess(a.geometry().bottom(), b.geometry().top(), (w, h))
+                self.assertLessEqual(kids[-1].geometry().bottom(), h, (w, h))
+            panel.resize(900, 700)
+            self.app.processEvents()
+            self.assertTrue(panel.legend.isVisible())          # ruimte genoeg: alles terug
+            self.assertEqual(panel.chart.extra_tip, "")
+            panel.resize(480, 280)
+            self.app.processEvents()
+            self.assertFalse(panel.legend.isVisible())
+            self.assertNotEqual(panel.chart.extra_tip, "")     # legenda dan in de tooltip
+        finally:
+            panel.setGeometry(geo)
+            self.win.dock.select("map")
+
     def test_layers_toggle_and_click_cards(self):
         m = self.core.map
         lay, fb = self.core.msk_layer, self.core.fireball_layer

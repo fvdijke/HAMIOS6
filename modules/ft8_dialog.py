@@ -118,9 +118,12 @@ def _fmt_mhz(khz: float) -> str:
     (NL: 1.296,1000 / 14,0740 — EN: 1,296.1000 / 14.0740)."""
     from .i18n import get_language
     s = f"{khz / 1000:,.4f}"
-    if get_language() == "en":
-        return s
-    return s.replace(',', 'X').replace('.', ',').replace('X', '.')
+    lang = get_language()
+    if lang == "fr":                                  # 1\u202f296,1000
+        return s.replace(',', '\u202f').replace('.', ',')
+    if lang in ("nl", "de"):
+        return s.replace(',', 'X').replace('.', ',').replace('X', '.')
+    return s
 
 
 # Regio's en opmerkingen in de tabel staan in het Nederlands; Engelse weergave
@@ -133,7 +136,7 @@ _NOTE_EN = {"Naast JT65": "Next to JT65", "EME standaard": "EME standard",
 def _loc(text: str, table: dict) -> str:
     """Tabeltekst in de interfacetaal (Standaard/Alternatief … → Standard/Alternative …)."""
     from .i18n import get_language
-    if get_language() != "en" or not text:
+    if get_language() == "nl" or not text:           # tabel is Nederlands; andere talen: Engels
         return text
     if text in table:
         return table[text]
