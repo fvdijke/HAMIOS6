@@ -141,6 +141,13 @@ class Core(QObject):
         from .launch_layer import LaunchLayer
         self.launch_layer = LaunchLayer(self)            # lanceringen op de kaart (6.0.12)
         self.map.scene().addItem(self.launch_layer)
+        from .meteor_layers import MskLayer, FireballLayer
+        self.msk_layer = MskLayer(self)                  # live meteor scatter (6.2)
+        self.fireball_layer = FireballLayer(self)        # vuurbollen, NASA CNEOS (6.2)
+        for lay, attr in ((self.msk_layer, "show_msk"), (self.fireball_layer, "show_fireballs")):
+            lay.setVisible(bool(getattr(cfg, attr, True)))
+            self.map.scene().addItem(lay)
+            self.map.add_click_layer(lay)
 
         # ── NOAA + model ───────────────────────────────────────────────────────
         self.data_mgr = NoaaDataManager(self)
@@ -310,6 +317,10 @@ class Core(QObject):
             restart(self._src_timer("eibi", self._auto_eibi), "eibi")
         if "launches" in changed:
             restart(self._src_timer("launches", self._auto_launches), "launches")
+        if "msk" in changed:
+            self.msk_layer.timer.start(ms("msk"))
+        if "fireballs" in changed:
+            restart(self.fireball_layer.timer, "fireballs")         # zelf leeftijd controleren
         if "cty" in changed:
             from modules import cty as _cty
             _cty.MAX_AGE_S = int(now["cty"] * 60)
@@ -355,6 +366,10 @@ class Core(QObject):
             self._auto_eibi(force=True)
         elif key == "launches":
             self._auto_launches(force=True)
+        elif key == "msk":
+            self.msk_layer.fetch()
+        elif key == "fireballs":
+            self.fireball_layer.auto(force=True)
         elif key == "cty":
             self._auto_cty(force=True)
         else:
@@ -619,7 +634,7 @@ class Core(QObject):
     LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
                    "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip", "show_coast",
-                   "show_lightning_alert_zone", "show_lightning_warn_zone")
+                   "show_lightning_alert_zone", "show_lightning_warn_zone", "show_msk", "show_fireballs")
 
     def _profile_snapshot(self) -> dict:
         c = self.cfg
@@ -671,6 +686,8 @@ class Core(QObject):
             "sat_visible":   lambda: m.set_satellite_visible(on),
             "show_locator":  lambda: m.set_locator_visible(on),
             "show_psk":      lambda: m._psk.setVisible(on),
+            "show_msk":      lambda: (self.msk_layer.setVisible(on), self.msk_layer._tick()),
+            "show_fireballs": lambda: self.fireball_layer.setVisible(on),
             "show_callsign_overlay": lambda: m.set_callsign_overlay_visible(on),
             "show_drap":     lambda: m.set_drap_visible(on),
             "show_propmap":  lambda: (m.set_propmap_visible(on), self.refresh_propmap()),

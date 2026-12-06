@@ -105,7 +105,7 @@ def _cat_check() -> tuple:
     return cat, None
 
 
-_CAT_DIGITAL = {"FT8", "FT4", "WSPR", "JS8", "JS8CALL", "PSK31", "DATA", "DIGI"}
+_CAT_DIGITAL = {"FT8", "FT4", "WSPR", "JS8", "JS8CALL", "PSK31", "DATA", "DIGI", "MSK144", "FSK441", "Q65"}
 
 
 def _cat_mode_for(mode: str | None, hz: int, cfg) -> str | None:

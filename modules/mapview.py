@@ -1359,6 +1359,13 @@ class MapView(QGraphicsView):
         self._base_src = pix
         self._compose_base()
 
+    def add_click_layer(self, item):
+        """HAMIOS 6.2: laag met tooltip_at(x, y, straal) -> [html-regels] | None;
+        een klik erop toont een kaartje (meteoren, vuurbollen)."""
+        if not hasattr(self, "_click_layers"):
+            self._click_layers = []
+        self._click_layers.append(item)
+
     def add_under_overlay(self, item):
         """Laag (met _image en _on_change) die onder nacht/grijze lijn wordt ingebakken."""
         item._on_change = self._compose_soon
@@ -1568,6 +1575,17 @@ class MapView(QGraphicsView):
                         self._sat_layer.set_highlight(
                             "" if self._sat_layer.highlight == name else name)
                         self.sat_clicked.emit(self._sat_layer.highlight)
+                        self._pan_start = None
+                        self._pan_moved = False
+                        self.setCursor(Qt.ArrowCursor)
+                        super().mouseReleaseEvent(event)
+                        return
+
+                # ── Lagen met een eigen kaartje (meteoren, vuurbollen) ────────
+                for lay in getattr(self, "_click_layers", []):
+                    rows = lay.tooltip_at(scene_pt.x(), scene_pt.y(), radius_scene) if lay.isVisible() else None
+                    if rows:
+                        self._show_rows_popup(rows, event.position().toPoint())
                         self._pan_start = None
                         self._pan_moved = False
                         self.setCursor(Qt.ArrowCursor)
@@ -1902,6 +1920,48 @@ class MapView(QGraphicsView):
         t.setSingleShot(True)
         t.timeout.connect(_close_popup)
         t.start(4000)
+
+    def _show_rows_popup(self, rows: list, viewport_pos, ms: int = 6000):
+        """Zwevend kaartje met een paar regels (rich text), zoals bij PSKReporter."""
+        from PySide6.QtWidgets import QLabel, QVBoxLayout, QFrame
+        from PySide6.QtCore import QTimer
+        if self._spot_popup is not None:
+            try:
+                self._spot_popup.hide()
+                self._spot_popup.deleteLater()
+            except RuntimeError:
+                pass
+            self._spot_popup = None
+        popup = QFrame(self.viewport())
+        popup.setObjectName("dxpopup")
+        popup.setStyleSheet(
+            "QFrame#dxpopup { background:#1E2230; border:1px solid #4FC3F7; border-radius:4px; }"
+            "QFrame#dxpopup * { border:none; background:transparent; color:#C8D0DC; font-size:8pt; }")
+        vlay = QVBoxLayout(popup)
+        vlay.setContentsMargins(8, 6, 8, 6)
+        vlay.setSpacing(2)
+        for row in rows:
+            lb = QLabel(row)
+            lb.setTextFormat(Qt.RichText)
+            vlay.addWidget(lb)
+        popup.adjustSize()
+        vp = self.viewport()
+        px = min(viewport_pos.x() + 12, vp.width() - popup.width() - 4)
+        py = min(viewport_pos.y() + 12, vp.height() - popup.height() - 4)
+        popup.move(max(4, px), max(4, py))
+        popup.show()
+        popup.raise_()
+        self._spot_popup = popup
+
+        def _close():
+            if self._spot_popup is popup:
+                self._spot_popup = None
+            try:
+                popup.hide()
+                popup.deleteLater()
+            except RuntimeError:
+                pass
+        QTimer.singleShot(ms, self, _close)
 
     def _show_psk_tooltip(self, report: dict, viewport_pos):
         """Toon een floating info-kaart voor een PSKReporter rapport."""

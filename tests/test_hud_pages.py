@@ -215,7 +215,7 @@ class HudPagesTests(unittest.TestCase):
     def test_space_page_panels(self):
         self.win.dock.select("space")
         page = self.win.views["space"]
-        self.assertEqual(page.chart_stack.count(), 5)
+        self.assertEqual(page.chart_stack.count(), 6)          # 6.2: Model vs reality als tabblad
         page.chart_buttons[2].click()
         self.assertEqual(page.chart_stack.currentIndex(), 2)
 

@@ -66,7 +66,7 @@ def _targets(w):
         "listen": {"lists": (v["listen"].panel, "tr"), "selected": (v["listen"].side, "tr")},
         "space": {
             "solar": (v["space"].solar, "tr"), "storm": (v["space"].storm, "tr"),
-            "charts": (v["space"].charts, "tr"), "verify": (v["space"].verify, "tr"),
+            "charts": (v["space"].charts, "tr"), "meteor": (v["space"].meteor, "tr"),
             "iono": (v["space"].iono, "tr"), "sun": (v["space"].sun, "tr"),
         },
     }

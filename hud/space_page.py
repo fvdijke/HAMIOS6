@@ -4,11 +4,11 @@ HAMIOS 6 — Space view: ruimteweer en de ionosfeer.
   links    Solar / ionosfeer (SFI, SSN, K, A, X-ray, zonnewind, Bz)
            en de stormverwachting met het 27-dagen-vooruitzicht (NOAA)
   midden   grafieken in tabbladen (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en
-           bandgeschiedenis) en Model vs reality
+           bandgeschiedenis, Model vs reality) en daaronder Meteor scatter (6.2)
   rechts   ionosondes: je eigen ionosonde en de stations in de buurt
 
-Alle onderdelen zijn de v5-panelen, gevoed door dezelfde NOAA-gegevens als de
-rest van HAMIOS 6 (Core.data_mgr).
+De meeste onderdelen zijn de v5-panelen, gevoed door dezelfde NOAA-gegevens als de
+rest van HAMIOS 6 (Core.data_mgr); Meteor scatter is nieuw (hud/meteor_panel.py).
 """
 
 from __future__ import annotations
@@ -53,8 +53,10 @@ class SpacePage(QWidget):
         cv.setContentsMargins(16, 12, 16, 12)
         cv.setSpacing(8)
         bar = QHBoxLayout()
-        bar.addWidget(caps_label(t("space.charts")))
+        self.charts_caps = caps_label(t("space.charts"))
+        bar.addWidget(self.charts_caps)
         bar.addSpacing(12)
+        self.chart_bar = bar
         self.chart_stack = QStackedWidget()
         self.chart_group = QButtonGroup(self)
         kp, bz, xr = KpChart(), BzChart(), XrayChart()
@@ -64,12 +66,15 @@ class SpacePage(QWidget):
         sh, bh = SolarHistChart(), BandHistChart()
         dm.solar_ready.connect(sh.set_data)
         dm.solar_ready.connect(bh.set_data)
+        self.verify_w = VerifyWidget(core.verifier)      # 6.2: tabblad (onder de grafieken staat Meteor scatter)
         self.chart_buttons = []
         for i, (key, w) in enumerate((("kp", kp), ("bz", bz), ("xray", xr), ("solar_hist", sh),
-                                      ("band_hist", bh))):
+                                      ("band_hist", bh), ("verify", self.verify_w))):
             b = QPushButton(t(f"space.chart.{key}"))
             b.setCheckable(True)
             b.setChecked(i == 0)
+            if key == "verify":
+                b.setToolTip(t("space.verify"))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFont(S.ui_font(12))
             b.setFixedHeight(28)
@@ -85,7 +90,8 @@ class SpacePage(QWidget):
         cv.addLayout(bar)
         cv.addWidget(self.chart_stack, 1)
 
-        self.verify = EmbedPanel(t("space.verify"), VerifyWidget(core.verifier), self)
+        from .meteor_panel import MeteorPanel
+        self.meteor = MeteorPanel(core, self)            # meteor scatter (6.2)
         self.iono = EmbedPanel(t("space.iono"), IonosondeWidget(cfg=cfg), self)
         from .sun_panel import SunPanel
         self.sun = SunPanel(core, self)                  # zonnevlekken (SDO + NOAA)
@@ -101,9 +107,12 @@ class SpacePage(QWidget):
         top = int(h * 0.42)
         self.solar.setGeometry(x0, 0, lw, top)
         self.storm.setGeometry(x0, top + g, lw, h - top - g)
-        ch = int(h * 0.5)
+        ch = int(h * 0.47)
         self.charts.setGeometry(x0 + lw + g, 0, mw, ch)
-        self.verify.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
+        self.meteor.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
+        # zes tabbladen: past het niet, dan de kop 'Grafieken' weg (de knoppen zeggen genoeg)
+        need = sum(b.sizeHint().width() for b in self.chart_buttons) + 6 * self.chart_bar.spacing() + 32
+        self.charts_caps.setVisible(need + self.charts_caps.sizeHint().width() + 12 <= mw)
         ih = int(h * 0.48)
         self.iono.setGeometry(x0 + w - rw, 0, rw, ih)
         self.sun.setGeometry(x0 + w - rw, ih + g, rw, h - ih - g)

@@ -31,6 +31,8 @@ class AppConfig:
     show_dx_spots:  bool  = False
     show_locator:          bool  = False
     show_psk:              bool  = False    # PSKReporter digitale propagatiepaden
+    show_msk:              bool  = True     # HAMIOS 6.2: live meteor scatter (MSK144 via PSKReporter)
+    show_fireballs:        bool  = True     # HAMIOS 6.2: vuurbollen (NASA CNEOS)
     show_callsign_overlay:        bool  = False    # DXCC callsign prefix + country overlay
     show_drap:             bool  = False    # NOAA D-RAP HF-absorptie als kaartlaag
     show_clouds:           bool  = False    # HAMIOS 6: bewolking (NOAA GMGSI-satellietmozaïek)

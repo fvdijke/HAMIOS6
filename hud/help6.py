@@ -136,8 +136,20 @@ is on air now); click a favourite to jump to it. Update the EiBi schedule with <
     ("🖥 The six views", "Space", """
 <h3>Space</h3>
 <p>Space weather and the ionosphere: solar and ionosphere values, the NOAA storm forecast with the
-27-day outlook, charts (Kp 48 h, Bz 24 h, X-ray 24 h, solar and band history), <i>Model vs reality</i>
-and the ionosondes near your QTH.</p>
+27-day outlook, charts (Kp 48 h, Bz 24 h, X-ray 24 h, solar and band history, <i>Model check</i>),
+<i>Meteor scatter</i> and the ionosondes near your QTH.</p>
+<h4>Meteor scatter</h4>
+<p>Meteor trails at about 100 km height reflect VHF signals for a fraction of a second up to a few
+seconds: enough for a contact in MSK144 (WSJT-X) over 500–2300 km. The panel shows the active meteor shower
+(ZHR now, peak, height of the radiant above your QTH) or "sporadic meteors only", and for the next 24 hours
+an <b>MS index</b> per hour: sporadic meteors (most around 06, fewest around 18 local solar time) plus each
+active shower × the height of its radiant. It is an indication, not a forecast. Orange marks the best three
+hours. <b>Live</b> counts the MSK144 paths reported to PSK Reporter in the last hour and how many have an end
+within 2300 km of you. The buttons tune your radio (CAT) to the MSK144 calling frequency of your region.</p>
+<p>On the map, <b>Layers → Meteor scatter (live MSK144)</b> draws those paths: a spark at the midpoint marks
+where a meteor trail reflected the signal; new paths pulse. <b>Layers → Fireballs (NASA)</b> shows the
+fireballs (bolides) of the last two years from NASA CNEOS, sized by impact energy; meteorites may have
+fallen from the largest. NASA reports them after a few weeks. Click a path or fireball for details.</p>
 """),
     ("⚙ Settings", "Settings", """
 <h3>Settings</h3>
@@ -296,8 +308,22 @@ uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij m
     ("🖥 De zes schermen", "Ruimte", """
 <h3>Ruimte</h3>
 <p>Ruimteweer en de ionosfeer: zon- en ionosfeerwaarden, de NOAA-stormverwachting met het
-27-dagen-vooruitzicht, grafieken (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en bandgeschiedenis),
-<i>Model vs werkelijkheid</i> en de ionosondes rond je QTH.</p>
+27-dagen-vooruitzicht, grafieken (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en bandgeschiedenis, <i>Modelcheck</i>),
+<i>Meteor scatter</i> en de ionosondes rond je QTH.</p>
+<h4>Meteor scatter</h4>
+<p>Meteoorsporen op zo'n 100 km hoogte weerkaatsen VHF-signalen een fractie van een seconde tot enkele
+seconden: genoeg voor een verbinding in MSK144 (WSJT-X) over 500–2300 km. Het paneel toont de actieve
+meteorenzwerm (ZHR nu, piek, hoogte van de radiant boven je QTH) of "alleen sporadische meteoren", en voor de
+komende 24 uur een <b>MS-index</b> per uur: sporadische meteoren (het meest rond 06, het minst rond 18 uur
+lokale zonnetijd) plus elke actieve zwerm × de hoogte van zijn radiant. Het is een indicatie, geen
+voorspelling. Oranje markeert de beste drie uur. <b>Live</b> telt de MSK144-paden die het afgelopen uur bij
+PSK Reporter zijn gemeld, en hoeveel daarvan een eindpunt binnen 2300 km van jou hebben. De knoppen stemmen je
+radio (CAT) af op de MSK144-aanroepfrequentie van je regio.</p>
+<p>Op de kaart tekent <b>Lagen → Meteor scatter (live MSK144)</b> die paden: een vonkje halverwege markeert
+waar een meteoorspoor het signaal weerkaatste; nieuwe paden pulseren. <b>Lagen → Vuurbollen (NASA)</b> toont
+de vuurbollen (bolides) van de laatste twee jaar van NASA CNEOS, met de grootte naar inslagenergie; bij de
+grootste kunnen meteorieten zijn gevallen. NASA meldt ze pas na enkele weken. Klik op een pad of vuurbol voor
+de details.</p>
 """),
     ("⚙ Instellingen", "Instellingen", """
 <h3>Instellingen</h3>
@@ -606,10 +632,10 @@ FIGURES = [
     ("space", "Space", "Ruimte", [
         ("solar", "Solar and ionosphere values.", "Zon- en ionosfeerwaarden."),
         ("storm", "NOAA storm forecast and 27-day outlook.", "NOAA-stormverwachting en 27-daagse vooruitblik."),
-        ("charts", "Charts: Kp, Bz, X-ray, solar and band history.",
-                   "Grafieken: Kp, Bz, röntgen, zon- en bandgeschiedenis."),
-        ("verify", "Model vs reality: how well the forecast matched what was heard.",
-                   "Model vs werkelijkheid: hoe goed de voorspelling klopte met wat er gehoord is."),
+        ("charts", "Charts: Kp, Bz, X-ray, solar and band history, and Model check (forecast vs what was heard).",
+                   "Grafieken: Kp, Bz, röntgen, zon- en bandgeschiedenis, en Modelcheck (voorspelling vs wat er gehoord is)."),
+        ("meteor", "Meteor scatter: active shower, MS index for 24 hours, live MSK144 paths and the calling frequencies.",
+                   "Meteor scatter: actieve zwerm, MS-index voor 24 uur, live MSK144-paden en de aanroepfrequenties."),
         ("iono", "Ionosondes near your QTH.", "Ionosondes bij je QTH."),
         ("sun", "Sunspots: live NASA SDO images and NOAA regions.",
                 "Zonnevlekken: live NASA SDO-beelden en NOAA-regio\'s."),

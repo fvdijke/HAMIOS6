@@ -2,7 +2,7 @@
 
 **Real-time HF propagation and DX monitor for radio amateurs — Windows, macOS, Linux and Raspberry Pi.**
 
-HAMIOS 6 brings propagation, DX, satellites, lightning and CAT control together in the "Focus HUD": a full-screen world map with glass panels and six views in a dock (Map, Bands, Sats, Space, Console, Listen). English and Dutch.
+HAMIOS 6 brings propagation, DX, satellites, meteor scatter, lightning and CAT control together in the "Focus HUD": a full-screen world map with glass panels and six views in a dock (Map, Bands, Sats, Space, Console, Listen). English and Dutch.
 
 Website and downloads: **[hamios.space](https://hamios.space)** · Releases: [fvdijke/HAMIOS](https://github.com/fvdijke/HAMIOS/releases/latest)
 
