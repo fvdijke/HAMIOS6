@@ -1,10 +1,33 @@
-# HAMIOS 6 (beta)
+# HAMIOS 6
 
-The next HAMIOS: the same propagation, DX, satellite, lightning and CAT functions as HAMIOS 5.9.1, in a new "Focus HUD" interface (full-screen map, glass panels, six views in a dock).
+**Real-time HF propagation and DX monitor for radio amateurs — Windows, macOS, Linux and Raspberry Pi.**
 
-HAMIOS 6 runs **next to** HAMIOS 5. It has its own folder, its own settings and its own EXE. On first start it can copy your HAMIOS 5 settings; HAMIOS 5 itself is never changed.
+HAMIOS 6 brings propagation, DX, satellites, lightning and CAT control together in the "Focus HUD": a full-screen world map with glass panels and six views in a dock (Map, Bands, Console, Sats, Listen, Space). English and Dutch.
+
+Website and downloads: **[hamios.space](https://hamios.space)** · Releases: [fvdijke/HAMIOS](https://github.com/fvdijke/HAMIOS/releases/latest)
+
+## Download
+
+| Platform | File |
+|---|---|
+| Windows 10/11 (x64) | `HAMIOS6.exe` — no installation needed |
+| macOS Apple Silicon (M1 and later) | `HAMIOS6-macOS-arm64.dmg` |
+| macOS Intel | `HAMIOS6-macOS-intel.dmg` |
+| Linux x86_64 | `HAMIOS6-linux-x86_64.AppImage` |
+| Raspberry Pi / Linux arm64 | `HAMIOS6-linux-arm64.AppImage` (Raspberry Pi OS 13 Trixie or Ubuntu 24.04 and later) |
+
+All files are on the [latest release](https://github.com/fvdijke/HAMIOS/releases/latest).
+
+**macOS:** the app is not signed with an Apple Developer ID. The first time, right-click HAMIOS6 → *Open*, or allow it under *System Settings → Privacy & Security*.
+**Linux:** `chmod +x HAMIOS6-*.AppImage` and start it.
+
+## HAMIOS 5 users
+
+HAMIOS 6 has its own folder and its own settings. On first start it can copy your HAMIOS 5 settings; HAMIOS 5 itself is never changed, so both can stay installed side by side.
 
 ## Run from source
+
+Windows:
 
 ```bash
 py -3.14 HAMIOS6.py
@@ -17,16 +40,17 @@ python3.14 -m venv .venv && .venv/bin/pip install -r requirements-build.txt
 .venv/bin/python HAMIOS6.py
 ```
 
-Requires PySide6 (and optionally pyserial, websocket-client, as in v5); `requirements-build.txt` lists everything. Python 3.14 on all platforms.
+Requires PySide6 (and optionally pyserial and websocket-client); `requirements-build.txt` lists everything. Python 3.14 on all platforms.
 
 ## Layout
 
 ```
 HAMIOS6/
 ├── HAMIOS6.py      entry point
-├── hud/            new v6 interface (Focus HUD)
-├── modules/        calculation and data modules, copied from HAMIOS 5.9.1
-└── tests/          v5 tests + v6 tests (offscreen)
+├── hud/            the Focus HUD interface
+├── modules/        calculation and data modules (propagation, satellites, CAT, …)
+├── packaging/      build scripts: Windows EXE, macOS DMG, Linux AppImage
+└── tests/          unit and window tests (offscreen)
 ```
 
 ## Tests
@@ -39,13 +63,15 @@ py -3.14 run_tests.py
 loaded, so tests never touch your real settings. The window tests refuse to run
 without it.
 
-## Status
+## Releases
 
-| Phase | Content | State |
-|---|---|---|
-| 0 | Foundation: HUD shell, six views, CAT bar, own config + v5 import | done |
-| 1 | Map view | done |
-| 2 | Bands + Console | done |
-| 3 | Sats, Listen, Space | — |
-| 4 | Settings, alerts, profiles, themes, help, EN/NL | — |
-| 5 | Beta release | — |
+The version lives in `modules/version.py` (`VERSION`, `CHANNEL`) and `version.json`.
+A tag `v<VERSION>` (for example `v6.1.0`) builds macOS and Linux on GitHub Actions and
+publishes a final release in fvdijke/HAMIOS once the Windows EXE is added too
+(`windows-exe.yml` with *publish*, or `packaging/windows/release_windows.ps1`).
+A tag with a suffix (`v6.1.1-beta`, `v6.2.0-rc1`) becomes a pre-release; a tag with
+`test` in its name only builds.
+
+---
+
+Frank van Dijke · developed with Claude AI (Anthropic)

@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\release_windows.ps1
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\release_windows.ps1 -Exe dist\HAMIOS6.exe -Notes notes.md
 #
-# - tag = "v<VERSION>-beta" uit modules/version.py (of -Tag v6.0.8-beta)
+# - tag = "v<VERSION>" (of "v<VERSION>-<CHANNEL>" bij een testversie) uit modules/version.py, of -Tag
 # - bestaat de release nog niet (CI nog bezig), dan wordt hij als concept gemaakt
 # - uploadt HAMIOS6.exe (overschrijft een eerdere upload van dezelfde release)
 # - -Notes: release notes uit een bestand zetten (anders blijven ze zoals ze zijn)
@@ -40,7 +40,11 @@ $ErrorActionPreference = "Stop"
 if (-not $exists) {
     Write-Host "Release bestaat nog niet: concept maken"
     $title = ("HAMIOS $version $channel").Trim()
-    gh release create $Tag -R $Repo --draft --prerelease --title $title --notes "$title - release notes volgen."
+    if ($Tag -eq "v$version") {
+        gh release create $Tag -R $Repo --draft --title $title --notes "$title - release notes volgen."
+    } else {
+        gh release create $Tag -R $Repo --draft --prerelease --title $title --notes "$title - release notes volgen."
+    }
     if ($LASTEXITCODE -ne 0) { throw "gh release create mislukt" }
 }
 if ($Notes) {
@@ -60,6 +64,7 @@ if ($missing) {
     Write-Host "Release blijft concept; CI is nog bezig met: $($missing -join ', ')"
     Write-Host "CI publiceert de release zodra die klaar is."
 } else {
-    gh release edit $Tag -R $Repo --draft=false
+    if ($Tag -eq "v$version") { gh release edit $Tag -R $Repo --draft=false --latest }
+    else { gh release edit $Tag -R $Repo --draft=false }
     Write-Host "Alle vijf de bestanden staan erin: release $Tag gepubliceerd"
 }

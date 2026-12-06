@@ -1,6 +1,6 @@
 # HAMIOS 6 — release-builds voor macOS (Intel + Apple Silicon) en Linux (x86_64 + arm64/RPi).
 #
-# Bij een tag v6.*  (bv. v6.0.8-beta): bouwen, en de bestanden als CONCEPT-release in de
+# Bij een tag v6.*  (v6.1.0 = definitief, v6.1.1-beta = pre-release): bouwen, en de bestanden als CONCEPT-release in de
 # publieke repo fvdijke/HAMIOS zetten (daar staan alle HAMIOS-downloads en -tellers).
 # De Windows-EXE wordt lokaal gebouwd en met tools/release_windows.ps1 aan dezelfde
 # release toegevoegd. Wie als laatste klaar is (CI of het Windows-script) publiceert de
@@ -144,10 +144,13 @@ jobs:
       - name: Release maken of bijwerken, bestanden uploaden
         run: |
           ls -la assets
+          # v6.1.0 = definitieve versie; v6.1.1-beta / v6.2.0-rc1 = testversie (pre-release)
+          SUFFIX="${TAG#v$VERSION}"; SUFFIX="${SUFFIX#-}"
+          TITLE="HAMIOS $VERSION${SUFFIX:+ $SUFFIX}"
           if ! gh release view "$TAG" -R "$RELEASE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$RELEASE_REPO" --draft --prerelease \
-              --title "HAMIOS $VERSION beta" \
-              --notes "HAMIOS $VERSION beta — release notes volgen."
+            if [ -n "$SUFFIX" ]; then PRE="--prerelease"; else PRE=""; fi
+            gh release create "$TAG" -R "$RELEASE_REPO" --draft $PRE \
+              --title "$TITLE" --notes "$TITLE — release notes volgen."
           fi
           gh release upload "$TAG" -R "$RELEASE_REPO" --clobber assets/*
 
@@ -160,6 +163,7 @@ jobs:
           if [ -n "$missing" ]; then
             echo "::notice::Release blijft concept, nog niet aanwezig:$missing"
           else
-            gh release edit "$TAG" -R "$RELEASE_REPO" --draft=false
+            if [ "$TAG" = "v$VERSION" ]; then LATEST="--latest"; else LATEST=""; fi
+            gh release edit "$TAG" -R "$RELEASE_REPO" --draft=false $LATEST
             echo "::notice::Release $TAG gepubliceerd"
           fi

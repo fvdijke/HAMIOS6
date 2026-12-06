@@ -23,20 +23,19 @@ import json
 import os
 import re
 
-VERSION = "6.0.17"
-CHANNEL = "beta"                      # "beta" zolang HAMIOS 6 naast v5 draait
+VERSION = "6.1.0"
+CHANNEL = ""                          # leeg = definitieve versie; "beta"/"rc1" voor een testversie
 VERSION_LABEL = f"{VERSION} {CHANNEL}".strip()
 
 # Met contactadres: Wikimedia (en andere diensten) weigeren anders met HTTP 429/403
 # (User-Agent-beleid: https://meta.wikimedia.org/wiki/User-Agent_policy)
 USER_AGENT = f"HAMIOS/{VERSION} (+https://hamios.space; HF propagation monitor)"
 
-# Eigen bestand: v5-gebruikers krijgen geen melding over de v6-bèta en andersom.
-# Op hamios.space, niet in de (privé) GitHub-repo: daar geeft raw.githubusercontent
-# zonder login een 404. Bij een release: Hamios Website/hamios6/version.json
+# Eigen bestand: v5-gebruikers krijgen geen melding over v6 en andersom.
+# Op hamios.space (de downloadpagina staat daar ook). Bij een release: Hamios Website/hamios6/version.json
 # ophogen en uploaden (upload_to_strato.py hamios hamios6/version.json).
 VERSION_URL  = "https://hamios.space/hamios6/version.json"
-RELEASES_URL = "https://hamios.space/#hamios6"   # bèta-pop-up met download (de v6-repo is privé)
+RELEASES_URL = "https://hamios.space/#download"  # downloads voor alle platforms
 TIMEOUT_S    = 4
 
 _VALID = re.compile(r"^\d+(\.\d+)*$")

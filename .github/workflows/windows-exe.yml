@@ -1,7 +1,7 @@
 # HAMIOS 6 — HAMIOS6.exe bouwen op GitHub (Windows), voor als er geen Windows-pc bij de hand is.
 #
 # Handmatig starten (Actions → Windows EXE → Run workflow, of
-#   gh workflow run windows-exe.yml -f ref=v6.0.16-beta):
+#   gh workflow run windows-exe.yml -f ref=v6.1.0):
 #   - ref:     tag of branch om te bouwen (standaard main)
 #   - publish: false (standaard) = alleen bouwen en testen; de EXE staat als artifact bij de run.
 #              true = ook aan de release toevoegen met packaging/windows/release_windows.ps1
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Tag of branch (bv. v6.0.16-beta)"
+        description: "Tag of branch (bv. v6.1.0)"
         default: main
         required: true
       publish:

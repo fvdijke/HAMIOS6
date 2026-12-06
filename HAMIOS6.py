@@ -1,5 +1,5 @@
 """
-HAMIOS 6 (bèta) — startpunt.
+HAMIOS 6 — startpunt.
 
 Draait naast HAMIOS 5: eigen map, eigen config, eigen EXE. De rekenmodules
 komen uit v5 (modules/), de nieuwe Focus HUD-interface staat in hud/.
