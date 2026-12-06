@@ -4,8 +4,9 @@ HAMIOS 6 — propagatie-overzicht als pop-up (zoals het v5-paneel).
 Op elk scherm op te roepen met de knop Overzicht in het dock. Het glaspaneel
 zweeft boven het dock. De inhoud (welke kaartjes, de teksten, het knipperende
 stipje bij een wijziging) komt uit het v5-onderdeel PropTipsWidget; alleen het
-tekenen van de kaartjes is HUD: glazen tegels met een statusstreepje, zo hoog
-als hun tekst. Het paneel zelf is zo hoog als de kaartjes samen.
+tekenen van de kaartjes is HUD: rijen zoals in de Briefing, met een stip in de
+statuskleur, zo hoog als hun tekst. Het paneel zelf is zo hoog als de kaartjes
+samen, tot je het zelf een formaat geeft.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLay
 from modules.summary_panel import PropTipsWidget, _PulseDot
 
 from . import style as S
-from .glass import GlassPanel, IconButton, caps_label, icon
+from .glass import GlassPanel, caps_label
 from .strings import t
 
 # v5-kleuren van de kaartjes → HUD-kleuren (zelfde betekenis)
@@ -64,17 +65,20 @@ class HudPropTips(PropTipsWidget):
         dim = col == S.MUTED
         frame = QFrame()
         frame.setObjectName("tip")
-        frame.setStyleSheet(
-            "QFrame#tip { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.07);"
-            f" border-left: 3px solid {col}; border-radius: 10px; }}")
+        frame.setStyleSheet("QFrame#tip { background: rgba(255,255,255,0.04); border: none; border-radius: 8px; }")
         h = QHBoxLayout(frame)
-        h.setContentsMargins(12, 9, 10, 9)
-        h.setSpacing(8)
-        ic = QLabel(icon_txt)
-        ic.setFont(S.ui_font(13))
-        ic.setStyleSheet("background: transparent; border: none;")
-        ic.setAlignment(Qt.AlignmentFlag.AlignTop)
-        h.addWidget(ic)
+        h.setContentsMargins(10, 8, 10, 8)
+        h.setSpacing(10)
+        # stip in de statuskleur (zoals elders in de HUD) in plaats van het v5-emoji
+        dot_col = QVBoxLayout()
+        dot_col.setContentsMargins(0, 5, 0, 0)          # midden van de eerste tekstregel
+        ic = QFrame()
+        ic.setObjectName("tipdot")
+        ic.setFixedSize(8, 8)
+        ic.setStyleSheet(f"QFrame#tipdot {{ background: {col}; border: none; border-radius: 4px; }}")
+        dot_col.addWidget(ic)
+        dot_col.addStretch(1)
+        h.addLayout(dot_col)
         lbl = QLabel(text)
         lbl.setFont(S.ui_font(12))
         lbl.setWordWrap(True)
@@ -111,15 +115,17 @@ class OverviewPopup(GlassPanel):
     def __init__(self, core, parent=None):
         super().__init__(parent)                  # zelfde glas als de andere panelen (semi-transparant)
         v = QVBoxLayout(self)
-        v.setContentsMargins(18, 12, 12, 14)
+        v.setContentsMargins(16, 14, 16, 12)      # als EmbedPanel; greep en kruisje komen van make_movable
         v.setSpacing(8)
         head = QHBoxLayout()
         head.addWidget(caps_label(t("dock.overview_title")))
         head.addStretch(1)
-        x = IconButton(icon("close"), t("dock.close"), size=30)
-        x.clicked.connect(self.hide_popup)
-        head.addWidget(x)
         v.addLayout(head)
+        self._pref_h = -1
+        self._pref_timer = QTimer(self)          # meerdere wijzigingen → één keer opnieuw indelen
+        self._pref_timer.setSingleShot(True)
+        self._pref_timer.setInterval(0)
+        self._pref_timer.timeout.connect(self._content_changed)
 
         self.tips = HudPropTips(cfg=core.cfg)
         self.tips.setStyleSheet("background: transparent;")
@@ -128,13 +134,24 @@ class OverviewPopup(GlassPanel):
             self.tips.set_data(core.solar)
         core.data_mgr.solar_ready.connect(self.tips.set_data)
         core.propagation_updated.connect(self.tips._rebuild)
-        self.tips.content_changed.connect(self.resized)
+        self.tips.content_changed.connect(self._pref_timer.start)
         self.hide()
+
+    def _content_changed(self):
+        """Alleen opnieuw indelen als de benodigde hoogte echt anders is. Anders
+        roept elke nieuwe kolomindeling een nieuwe indeling van het venster op en
+        loopt HAMIOS vast tijdens het slepen van een rand."""
+        if self.isHidden():
+            return
+        h = self.preferred_height(self.width())
+        if h != self._pref_h:
+            self._pref_h = h
+            self.resized.emit()
 
     def preferred_height(self, width: int) -> int:
         m = self.layout().contentsMargins()          # boven: incl. de strook voor de greep
         inner = width - m.left() - m.right()
-        head = m.top() + 30 + self.layout().spacing() + m.bottom()
+        head = m.top() + caps_label("X").sizeHint().height() + self.layout().spacing() + m.bottom()
         return head + self.tips.content_height(inner) + 4
 
     def hide_popup(self):

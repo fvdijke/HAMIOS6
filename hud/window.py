@@ -150,7 +150,8 @@ class HudWindow(QMainWindow):
             self.overview_popup.closed.connect(lambda: self.dock.overview.setChecked(False))
             self.overview_popup.resized.connect(self._layout)
             from .movable import make_movable          # verslepen; sluiten blijft de eigen knop
-            make_movable(self.overview_popup, "win.overview", cfg, None, self._layout)
+            make_movable(self.overview_popup, "win.overview", cfg,       # greep + kruisje zoals de andere panelen
+                         self.overview_popup.hide_popup, self._layout)
             self.dock.overview_toggled.connect(self._toggle_overview)
         else:
             self.dock.overview.hide()
@@ -518,7 +519,12 @@ class HudWindow(QMainWindow):
         op = self.overview_popup
         if op is not None and not op.isHidden():
             ow = min(1180, r.width() - 2 * m)
-            oh = max(140, min(op.preferred_height(ow), bottom - top))   # zo hoog als de kaartjes
+            size = op._mover.saved_size() if getattr(op, "_mover", None) else None
+            if size:                                     # eigen formaat: meteen, niet eerst de standaardbreedte
+                ow = max(1, min(size[0], r.width()))     # (heen en weer springen liet HAMIOS vastlopen)
+                oh = max(1, min(size[1], r.height()))
+            else:
+                oh = max(140, min(op.preferred_height(ow), bottom - top))   # zo hoog als de kaartjes
             op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
             from .movable import apply_pos
             apply_pos(op)                                # versleept: eigen plek (binnen het venster)

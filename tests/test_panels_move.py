@@ -122,6 +122,32 @@ class PanelTests(unittest.TestCase):
                            panel.mapFrom(ref, p0 + QPoint(dx, dy)))
         self.app.processEvents()
 
+    def test_overview_resize_does_not_loop(self):
+        """6.1.2: rand van Overzicht slepen liet HAMIOS vastlopen (kolommen sprongen heen en weer)."""
+        from PySide6.QtCore import QPoint
+        win, op = self.win, self.win.overview_popup
+        win.dock.overview.setChecked(True)
+        self.app.processEvents()
+        if not op.tips._cards:
+            op.tips._rebuild()
+            self.app.processEvents()
+        calls = []
+        orig = win._layout
+        op._mover._relayout = lambda: (calls.append(1), orig())
+        try:
+            self._resize(op, QPoint(op.width() - 2, op.height() // 2), -650, 0)
+            n_drag = len(calls)
+            for _ in range(20):
+                self.app.processEvents()
+            self.assertLess(op.width(), 700)
+            self.assertEqual(op.tips._cols, op.tips._cols_for_width())
+            self.assertLessEqual(n_drag, 10)
+        finally:
+            op._mover._relayout = orig
+            op._mover.reset()
+            win.dock.overview.setChecked(False)
+            self.app.processEvents()
+
     def test_edges_and_corners(self):
         from PySide6.QtCore import QPoint
         m = self.win.views["map"].space._mover
@@ -281,7 +307,7 @@ class PanelTests(unittest.TestCase):
         win.dock.overview.setChecked(True)
         self.app.processEvents()
         self.assertTrue(op.isVisible())
-        self.assertIsNone(op._mover.chrome.close_btn)        # eigen sluitknop: alleen een greep
+        self.assertIsNotNone(op._mover.chrome.close_btn)     # greep + kruisje zoals de andere panelen
         self.assertGreaterEqual(op.height(), op.preferred_height(op.width()) - 1)
         before = op.pos()
         self._drag(op, -80, -120)
@@ -291,7 +317,8 @@ class PanelTests(unittest.TestCase):
         op._mover.reset()                                      # dubbelklik op de greep
         self.assertNotIn("win.overview", self.cfg.panel_pos)
         self.assertEqual(op.pos(), before)
-        op.hide_popup()
+        op._mover.chrome.close_btn.clicked.emit()             # het kruisje sluit hem, dock volgt
+        self.assertTrue(op.isHidden())
         self.assertFalse(win.dock.overview.isChecked())
 
     def test_path_band_click_sets_propmap_band(self):
