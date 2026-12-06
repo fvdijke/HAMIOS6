@@ -650,29 +650,57 @@ def help_img_dir() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "help_img")
 
 
+EXTRA_LANGS = ("de", "fr")     # vertaald in hud/help_de.py en help_fr.py (TOPICS, CAPTIONS)
+
+
+def _extra(lang: str):
+    """Module met de vertaalde help (vaste imports: PyInstaller neemt ze mee)."""
+    try:
+        if lang == "de":
+            from . import help_de as mod
+        elif lang == "fr":
+            from . import help_fr as mod
+        else:
+            return None
+        return mod
+    except ImportError:
+        return None
+
+
+def _captions(name: str, keys: list, lang: str) -> list[str]:
+    if lang == "nl":
+        return [nl_t for _k, _en, nl_t in keys]
+    mod = _extra(lang)
+    caps = (getattr(mod, "CAPTIONS", {}) or {}).get(name) if mod else None
+    if caps and len(caps) == len(keys):
+        return list(caps)
+    return [en_t for _k, en_t, _nl in keys]
+
+
 def figure_html(name: str, keys: list, lang: str) -> str:
-    """Afbeelding met genummerde uitleg (leeg als de afbeelding ontbreekt)."""
+    """Afbeelding met genummerde uitleg (leeg als de afbeelding ontbreekt).
+    Zonder eigen afbeelding in deze taal: de Engelse."""
     import os
     rel = f"{lang}/{name}.jpg"
     if not os.path.exists(os.path.join(help_img_dir(), rel)):
-        return ""
-    nl = lang == "nl"
+        rel = f"en/{name}.jpg"
+        if not os.path.exists(os.path.join(help_img_dir(), rel)):
+            return ""
     rows = []
-    for i, (_k, en_t, nl_t) in enumerate(keys, 1):
+    for i, cap in enumerate(_captions(name, keys, lang), 1):
         rows.append("<tr><td valign='top' style='padding:3px 10px 3px 0'>"
                     "<span style='background:#ff9a1f; color:#1a0f00; font-weight:700;'>"
-                    f"&nbsp;{i}&nbsp;</span></td><td style='padding:3px 0'>{nl_t if nl else en_t}</td></tr>")
+                    f"&nbsp;{i}&nbsp;</span></td><td style='padding:3px 0'>{cap}</td></tr>")
     return (f"<p><img src='{rel}' width='{_HELP_IMG_W}'></p>"
             f"<table cellspacing='0' cellpadding='0'>{''.join(rows)}</table>")
 
 
-def _with_figures(v6: list, lang: str) -> list:
-    """Afbeeldingen (met genummerde uitleg) direct onder de kop van hun onderwerp."""
-    nl = lang == "nl"
+def _with_figures(base: list, lang: str) -> list:
+    """Afbeeldingen (met genummerde uitleg) direct onder de kop van hun onderwerp.
+    base: [(sleutel = Engelse titel, categorie, titel, html)]."""
     out = []
-    for cat, title, html in v6:
-        figs = "".join(figure_html(name, keys, lang) for name, fen, fnl, keys in FIGURES
-                       if (fnl if nl else fen) == title)
+    for key, cat, title, html in base:
+        figs = "".join(figure_html(name, keys, lang) for name, fen, _fnl, keys in FIGURES if fen == key)
         if figs:
             end = html.find("</h3>")
             html = html[:end + 5] + figs + html[end + 5:] if end >= 0 else figs + html
@@ -680,15 +708,16 @@ def _with_figures(v6: list, lang: str) -> list:
     return out
 
 
-def topics(lang: str) -> list[tuple[str, str, str]]:
-    """[(categorie, titel, html)]: eerst HAMIOS 6, dan de geldige v5-onderwerpen."""
+def _base(lang: str) -> list[tuple[str, str, str, str]]:
+    """[(sleutel, categorie, titel, html)] zonder afbeeldingen, voor en/nl.
+    De sleutel is de Engelse titel (zelfde volgorde in beide talen)."""
     from modules import help_dialog as H
     nl = lang == "nl"
     v6 = _V6_NL if nl else _V6_EN
     v5 = H._HELP if nl else H._HELP_EN
     rep = _REPLACE_NL if nl else _REPLACE_EN
     fixes = _FIX_NL if nl else _FIX_EN
-    out = _with_figures(list(v6), lang)
+    out = [(cat, title, html) for cat, title, html in v6]
     for cat, title, html in v5:
         if title in _DROP:
             continue
@@ -698,4 +727,21 @@ def topics(lang: str) -> list[tuple[str, str, str]]:
         for a, b in pairs:
             html = html.replace(a, b)
         out.append((cat.replace("&amp;", "&"), new_title or title, html))
-    return out
+    if nl:
+        keys = [k for k, *_r in _base("en")]
+    else:
+        keys = [t for _c, t, _h in out]
+    return [(k, c, t, h) for k, (c, t, h) in zip(keys, out)]
+
+
+def topics(lang: str) -> list[tuple[str, str, str]]:
+    """[(categorie, titel, html)]: eerst HAMIOS 6, dan de geldige v5-onderwerpen.
+    Duits en Frans uit hud/help_de.py / help_fr.py; ontbreekt die, dan Engels."""
+    if lang in EXTRA_LANGS:
+        mod = _extra(lang)
+        base = list(getattr(mod, "TOPICS", []) or []) if mod else []
+        if not base:
+            lang_imgs = lang
+            return _with_figures(_base("en"), lang_imgs)
+        return _with_figures(base, lang)
+    return _with_figures(_base("nl" if lang == "nl" else "en"), "nl" if lang == "nl" else "en")

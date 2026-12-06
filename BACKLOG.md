@@ -143,6 +143,7 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 |---|------|-------------|
 | 4 | **Console → Selected doet niets** | Sinds 24-11 niet meer te reproduceren; nog niet bevestigd in een nieuwe bèta. Elke klik staat in `config/hamios6.log`. |
 | 55 | **SSTV-schema (o.a. ISS)** (idee 04-12-2026) | Schema van SSTV-uitzendingen vanuit de ruimte (ARISS-SSTV vanaf het ISS, eventueel andere satellieten) in een eigen paneel, vermoedelijk in *Sats* (verplaatsbaar, in Lagen, net als *Lanceringen*). Per uitzending: periode (begin/eind), satelliet, frequentie en mode (ISS meestal 145,800 MHz FM, PD120), en de eerstvolgende passes van die satelliet over de QTH in die periode, met een melding vooraf. Als bron toevoegen aan *Instellingen → Resources* (verversingstijd, aan/uit, nooit benaderen als hij uit staat). Nog uitzoeken: welke bron de uitzendingen machineleesbaar geeft. ARISS kondigt ze aan op zijn website en blog, maar een API is niet bekend; anders een kleine eigen lijst op hamios.space die HAMIOS ophaalt. |
+| 68 | **Website: Help online** (idee 06-12-2026) | De helpteksten van de app (met de geïllustreerde afbeeldingen) ook op hamios.space, zodat wie HAMIOS nog niet geïnstalleerd heeft alvast kan zien hoe en wat. In alle app-talen (EN/NL/DE/FR), gegenereerd uit `hud/help6.py` en `hud/help_img/<taal>/` zodat site en app gelijk blijven. Na fase 2 (Help in DE/FR) en samen met fase 3 (website DE/FR). |
 
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 

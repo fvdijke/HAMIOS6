@@ -18,7 +18,9 @@ class Help6Tests(unittest.TestCase):
 
     def test_v6_chapters_first_in_both_languages(self):
         for lang, first, views in (("en", "Welcome to HAMIOS 6", "🖥 The six views"),
-                                   ("nl", "Welkom bij HAMIOS 6", "🖥 De zes schermen")):
+                                   ("nl", "Welkom bij HAMIOS 6", "🖥 De zes schermen"),
+                                   ("de", "Willkommen bei HAMIOS 6", "🖥 Die sechs Ansichten"),
+                                   ("fr", "Bienvenue dans HAMIOS 6", "🖥 Les six vues")):
             tps = help6.topics(lang)
             self.assertEqual(tps[0][1], first)
             self.assertEqual(sum(1 for c, *_ in tps if c == views), 6, lang)
@@ -26,8 +28,20 @@ class Help6Tests(unittest.TestCase):
     def test_same_number_of_topics_en_nl(self):
         self.assertEqual(len(help6.topics("en")), len(help6.topics("nl")))
 
+    def test_german_and_french_follow_english(self):
+        from hud import help_de, help_fr
+        base = help6._base("en")
+        for lang, mod in (("de", help_de), ("fr", help_fr)):
+            self.assertEqual([k for k, *_ in mod.TOPICS], [k for k, *_ in base], lang)
+            for (k, _c, _t, h), (_k, _bc, _bt, bh) in zip(mod.TOPICS, base):
+                self.assertEqual(h.count("<h3>"), bh.count("<h3>"), f"{lang}: {k}")
+            tps = help6.topics(lang)
+            self.assertEqual(len(tps), len(help6.topics("en")), lang)
+            titles = [t for _c, t, _h in tps]
+            self.assertEqual(len(titles), len(set(titles)), f"{lang}: dubbel onderwerp")
+
     def test_old_controls_gone(self):
-        for lang in ("en", "nl"):
+        for lang in ("en", "nl", "de", "fr"):
             tps = help6.topics(lang)
             titles = [t for _c, t, _h in tps]
             self.assertEqual(len(titles), len(set(titles)), f"{lang}: dubbel onderwerp")

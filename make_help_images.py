@@ -210,7 +210,7 @@ def run_language(lang: str) -> int:
 
 
 if __name__ == "__main__":
-    langs = sys.argv[1:] or ["en", "nl"]
+    langs = sys.argv[1:] or ["en", "nl", "de", "fr"]
     if len(langs) == 1:
         sys.exit(run_language(langs[0]))
     rc = 0

@@ -14,7 +14,7 @@ class HelpFigureTests(unittest.TestCase):
 
     def test_images_exist_for_both_languages(self):
         from hud.help6 import FIGURES, help_img_dir
-        for lang in ("en", "nl"):
+        for lang in ("en", "nl", "de", "fr"):
             for name, *_ in FIGURES:
                 self.assertTrue(os.path.exists(os.path.join(help_img_dir(), lang, f"{name}.jpg")),
                                 f"{lang}/{name}.jpg ontbreekt: draai make_help_images.py")
@@ -27,6 +27,17 @@ class HelpFigureTests(unittest.TestCase):
                 self.assertIn(f"src='{lang}/{name}.jpg'", html)
             fig_titles = {(fnl if lang == "nl" else fen) for _n, fen, fnl, _k in FIGURES}
             self.assertTrue(fig_titles <= {t for _c, t, _h in topics(lang)})   # elk plaatje heeft een onderwerp
+
+    def test_german_and_french_figures(self):
+        from hud.help6 import FIGURES, topics
+        from hud import help_de, help_fr
+        for lang, mod in (("de", help_de), ("fr", help_fr)):
+            html = "".join(h for _c, _t, h in topics(lang))
+            for name, _en, _nl, keys in FIGURES:
+                self.assertIn(f"src='{lang}/{name}.jpg'", html)
+                self.assertEqual(len(mod.CAPTIONS[name]), len(keys), f"{lang}: {name}")
+                for cap in mod.CAPTIONS[name]:
+                    self.assertIn(cap.replace("&", "&amp;") if "&" in cap else cap, html)
 
     def test_every_marker_has_a_widget(self):
         if not os.environ.get("HAMIOS6_HOME"):
