@@ -176,7 +176,11 @@ class PanelTests(unittest.TestCase):
         self.assertGreater(pnl.height(), before.height() + 30)
         self.assertEqual(len(self.cfg.panel_pos["sats.launches"]), 4)
         page._reset_positions()
-        self.assertEqual(pnl.geometry(), before)
+        # De standaardhoogte volgt de inhoud (Doppler/Lanceringen laden op de achtergrond),
+        # dus alleen de opgeslagen plek, breedte en rechterkant vergelijken.
+        self.assertNotIn("sats.launches", self.cfg.panel_pos or {})
+        self.assertEqual(pnl.width(), before.width())
+        self.assertEqual(pnl.geometry().right(), before.right())
         self.win.dock.select("map")
         self.app.processEvents()
 
