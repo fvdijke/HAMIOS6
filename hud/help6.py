@@ -21,8 +21,8 @@ in a new interface: the world map fills the window and everything else floats on
 panels. HAMIOS 6 runs <b>next to</b> HAMIOS 5 — it has its own folder and its own settings.</p>
 <h4>Finding your way</h4>
 <ul>
-<li><b>Dock</b> (bottom): switch between the six views — <b>Map, Bands, Console, Sats, Listen,
-  Space</b>. The buttons on the right of the dock belong to the view you are in.</li>
+<li><b>Dock</b> (bottom): switch between the six views — <b>Map, Bands, Sats, Space, Console,
+  Listen</b>. The buttons on the right of the dock belong to the view you are in.</li>
 <li><b>Top bar</b>: the verdict and one-line briefing, search (Ctrl K), the <b>bell</b> with alerts,
   the clock (local time at your QTH and UTC; hover it for the next data refresh) and, at the far right, <b>Help</b> (?), the <b>gear</b> (Settings, HAM Antenna Designer), <b>full screen</b> and the red <b>exit</b> button.</li>
 <li><b>CAT bar</b> (top right): your radio on every view — frequency, band ‹ ›, rotator heading and a
@@ -177,8 +177,8 @@ in een nieuwe interface: de wereldkaart vult het venster en de rest zweeft erbov
 HAMIOS 6 draait <b>naast</b> HAMIOS 5 — met een eigen map en eigen instellingen.</p>
 <h4>De weg vinden</h4>
 <ul>
-<li><b>Dock</b> (onder): wissel tussen de zes schermen — <b>Kaart, Banden, Console, Sats, Luisteren,
-  Ruimte</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
+<li><b>Dock</b> (onder): wissel tussen de zes schermen — <b>Kaart, Banden, Sats, Ruimte, Console,
+  Luisteren</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
 <li><b>Bovenbalk</b>: het oordeel en de briefing op één regel, zoeken (Ctrl K), de <b>bel</b> met
   meldingen, de klok (lokale tijd op je QTH en UTC; muis erop voor de volgende verversing) en helemaal rechts
   <b>Help</b> (?), het <b>tandwiel</b> (Instellingen, HAM Antenna Designer), <b>volledig scherm</b> en de rode <b>afsluitknop</b>.</li>

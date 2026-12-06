@@ -15,7 +15,7 @@ from . import style as S
 from .glass import GlassPanel, icon
 from .strings import t
 
-VIEWS = ["map", "bands", "console", "sats", "listen", "space"]
+VIEWS = ["map", "bands", "sats", "space", "console", "listen"]
 
 
 class ViewButton(QPushButton):
