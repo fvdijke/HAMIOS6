@@ -1,5 +1,5 @@
 """
-HAMIOS 6 — teksten van de HUD (EN/NL).
+HAMIOS 6 — teksten van de HUD (EN/NL; DE/FR in strings_de.py en strings_fr.py).
 
 De v5-teksten blijven in modules/i18n.py; nieuwe HUD-teksten staan hier, zodat
 de gekopieerde v5-module niet hoeft te groeien. De taal volgt modules.i18n.
