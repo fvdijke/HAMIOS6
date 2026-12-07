@@ -308,7 +308,23 @@ class PanelTests(unittest.TestCase):
         self.app.processEvents()
         self.assertTrue(op.isVisible())
         self.assertIsNotNone(op._mover.chrome.close_btn)     # greep + kruisje zoals de andere panelen
-        self.assertGreaterEqual(op.height(), op.preferred_height(op.width()) - 1)
+        # Zo hoog als de kaartjes, maar nooit hoger dan de ruimte tussen bovenbalk en dock
+        # (zelfde regel als HudWindow._layout). Op een trage runner komen de kaartjes pas na de
+        # eerste indeling; de nieuwe hoogte volgt dan na een paar rondes van de event-loop.
+        from PySide6.QtTest import QTest
+        from hud import style as S
+        def expected():
+            r = win._root.rect()
+            room = (r.height() - 2 * S.MARGIN - S.DOCK_H) - (2 * S.MARGIN + S.TOPBAR_H)
+            return max(140, min(op.preferred_height(op.width()), room))
+        for _ in range(40):                                   # hooguit ~2 s
+            if op.height() >= expected() - 1:
+                break
+            QTest.qWait(50)
+        self.assertGreaterEqual(
+            op.height(), expected() - 1,
+            f"venster {win._root.size().toTuple()}, nodig {op.preferred_height(op.width())}, "
+            f"breedte {op.width()}, kaartjes {len(op.tips._cards)}")
         before = op.pos()
         self._drag(op, -80, -120)
         self.assertIn("win.overview", self.cfg.panel_pos)
