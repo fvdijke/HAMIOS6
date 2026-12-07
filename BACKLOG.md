@@ -7,7 +7,6 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 1 | **Exit-knop (rood)** ontbreekt | ✅ Rode aan/uit-knop rechts in de bovenbalk (naast het tandwiel). |
 | 2 | **Vinkjes in Lagen slecht zichtbaar** | ✅ Eigen HUD-vinkje (`hud/checks.py`): lichte rand, oranje met donker ✓ als aan. |
 | 3 | **Landprefix: mouse-over toont niets** | ✅ Oorzaak: de schermcontainer boven de kaart ving alle muis-acties af (ook klikken/zoomen op de kaart). Container krijgt nu het masker van het scherm; test toegevoegd. |
-| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.8. |
 | 5 | **Check for updates werkt niet** | ✅ version.json staat nu op https://hamios.space/hamios6/version.json (repo blijft privé); de app kijkt daar. |
 | 6 | **Alle vinkjes hetzelfde als in Lagen** | ✅ Eén stijl app-breed: Lagen, Instellingen, sheets (Satellieten beheren), v5-lijsten, keuzerondjes. |
 | 7 | **Propagatie-overzicht als pop-up in het dock** | ✅ Knop Overzicht in het dock (op elk scherm) opent het v5-overzicht als glazen pop-up; de dubbele subweergave op Banden is weg. |
@@ -27,7 +26,6 @@ Punten uit het testen van de bèta-EXE (23-11-2026).
 | 11 | **Twee startschermen sluiten nog niet naadloos aan** | ✅ Opgelost (24-11). Gefilmd in de echte EXE: PyInstaller verkleinde het plaatje tot max. 760×480 en Windows rekte het (Tk is niet DPI-bewust) 125 % op → 950 px i.p.v. 1125 px; magenta-transparantie gaf roze hoekjes; inhoud was een oude 6.0.0-afbeelding. Nu: `max_img_size` ruim (geen verkleining), Qt-scherm in dezelfde logische maat en op dezelfde (logische) plek als Tk (`place_like_boot`), `splash_boot.png` wordt bij elke build gemaakt van het echte opstartscherm (`make_boot_splash.py`: vaste delen op exact dezelfde plek, taal-/tijdafhankelijke delen verschijnen pas bij de wissel, hoekpixels dicht of doorzichtig). Film na de fix: kaart pixel-gelijk, niets verschuift. |
 | 12 | **Programma hangt bij het wisselen van taal** | ✅ Opgelost (24-11). Oorzaak: de vraag 'opnieuw starten?' was een los Windows-venster (QMessageBox) dat al bij de klik op het taalrondje kwam en achter het HAMIOS-venster kon vallen → HAMIOS wachtte onzichtbaar. Nu een HUD-sheet ná het sluiten van Instellingen (Nu herstarten / Later), één keer per taal, niet als je terugzet naar de starttaal. Herstart zelf in de EXE getest: nieuw proces binnen 3 s in de nieuwe taal. Ook het NL-rondje werd nooit teruggezet ('ne' ≠ 'nl'). |
 | 13 | **Betere, uitgebreidere en geïllustreerde Help** | ✅ Gedaan (24-11). 8 afbeeldingen per taal (venster, Kaart, Lagen, Banden, Console, Sats, Luisteren, Ruimte) met genummerde markeringen en genummerde uitleg eronder; tekst in `hud/help6.FIGURES`, afbeeldingen in `hud/help_img/<taal>/` via `make_help_images.py` (live gegevens, ~1 min per taal; opnieuw draaien als het uiterlijk verandert). Test bewaakt dat elke markering een onderdeel heeft. Meegenomen: 'Afstemmen'-knoppen in de briefing en de NL CAT-tekst pasten niet. |
-| 4 | **Console → Selected doet niets** | ↓ Zie "Nog open" onder v6.0.8. |
 | 9 | **Wereldkaart nog scherper** | ✅ Gedaan (24-11): detailniveaus zoals online kaarten (`hud/map_detail.py`). Niveau 1 = 8192 px, niveau 2 = 16384 px, tegels van 512 px; pas bij ver inzoomen, alleen de zichtbare tegels, async geladen (cache 72 tegels). De eerste keer per stijl: origineel downloaden (NASA Blue Marble 24000 px 20 MB, nachtlichten 8 MB, SRTM-reliëf 6 MB) en tegels maken in de achtergrond (~15 s; melding onder de bel), in config/maps/detail (5–16 MB per stijl). Nacht, grijze lijn, propagatie, D-RAP en aurora worden over de tegels getekend. Uit te zetten: Instellingen → Kaart → Scherpere kaart bij inzoomen. |
 
 ## Gedaan in v6.0.3 t/m v6.0.7 (24 t/m 27-11-2026)
@@ -141,14 +139,13 @@ Vooral een herstelrelease: de mac/Linux-downloads van 6.0.7 waren met PySide6 6.
 
 | # | Punt | Aantekening |
 |---|------|-------------|
-| 4 | **Console → Selected doet niets** | Sinds 24-11 niet meer te reproduceren; nog niet bevestigd in een nieuwe bèta. Elke klik staat in `config/hamios6.log`. |
 | 55 | **SSTV-schema (o.a. ISS)** (idee 04-12-2026) | Schema van SSTV-uitzendingen vanuit de ruimte (ARISS-SSTV vanaf het ISS, eventueel andere satellieten) in een eigen paneel, vermoedelijk in *Sats* (verplaatsbaar, in Lagen, net als *Lanceringen*). Per uitzending: periode (begin/eind), satelliet, frequentie en mode (ISS meestal 145,800 MHz FM, PD120), en de eerstvolgende passes van die satelliet over de QTH in die periode, met een melding vooraf. Als bron toevoegen aan *Instellingen → Resources* (verversingstijd, aan/uit, nooit benaderen als hij uit staat). Nog uitzoeken: welke bron de uitzendingen machineleesbaar geeft. ARISS kondigt ze aan op zijn website en blog, maar een API is niet bekend; anders een kleine eigen lijst op hamios.space die HAMIOS ophaalt. |
 | 68 | **Website: Help online** (06-12-2026) | ✅ Nieuwe pagina `help.html` op hamios.space met alle 45 helponderwerpen en de geïllustreerde afbeeldingen, in EN/NL/DE/FR: zoeken (met markering), inhoudsopgave per categorie, vorige/volgende, directe links per onderwerp (`help.html#map`), taalwissel houdt het onderwerp vast, afbeelding vergroten. Gegenereerd met `python tools/export_web_help.py` (schrijft `help/<taal>.json` en `help/img/<taal>/` in de website-map), dus opnieuw draaien na elke helpwijziging. Menulink *Help* op alle pagina's; menu klapt nu onder 1320 px in (was 1240) omdat het anders niet meer paste. |
 
 ## Multiplatform fase 1: macOS-test (29-11-2026)
 
 Getest op de MacBook (Intel i7, macOS 15.7, 2880×1800 Retina), vanuit de broncode met Python 3.11.17, PySide6 6.12.0 en numpy 2.4.6.
-Schermafbeeldingen staan in `docs/fase1-macos/`. Linux is op 30-11 getest in WSL2 (zie M22); Raspberry Pi nog niet (M15).
+Schermafbeeldingen staan in `docs/fase1-macos/`. Linux is op 30-11 getest in WSL2 (zie M22).
 
 | # | Punt | Status |
 |---|------|--------|
@@ -171,7 +168,6 @@ Schermafbeeldingen staan in `docs/fase1-macos/`. Linux is op 30-11 getest in WSL
 | # | Punt | Status |
 |---|------|--------|
 | M14 | **HTTPS faalt in gebouwde mac-app** | ✅ Opgelost: certifi + runtime hook `packaging/rthook_ssl_certs.py` (geen wijziging in HAMIOS-code). CI controleert het bij elke build. |
-| M15 | **Raspberry Pi: welke OS-versie** | ⚠️ Alleen 64-bit Raspberry Pi OS 13 "Trixie" of nieuwer (PySide6 arm64 vraagt glibc 2.39+). Op de site vermelden. Nog testen op een echte Pi 4/5: later, zodra er een Pi beschikbaar is. |
 | M16 | **`pyi_splash`-traceback op macOS/Linux** | ✅ Opgelost (30-11). `pyi_splash` wordt alleen nog geïmporteerd als de bootloader het plaatje echt toont (`_PYI_SPLASH_IPC`, bij het starten vastgelegd: pyi_splash haalt die variabele zelf weg). Windows-EXE getest: het plaatje sluit gewoon. Test in `tests/test_multiplatform.py`. |
 | M17 | **Windows-testjob faalde één keer zonder melding** | ✅ Opgelost (30-11), zelfde oorzaak als #35: achtergrondthreads die verdwenen terwijl ze liepen (`modules/qthreads.py`, alle 21 plekken). CI groen op alle vijf de platformen. |
 | M18 | **Gebouwde mac-app op een andere Mac testen** | ➖ Vervallen (30-11): geen tweede Mac beschikbaar. De Gatekeeper-tekst op de site blijft zoals hij is. |
