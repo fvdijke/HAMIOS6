@@ -199,9 +199,7 @@ class SettingsScreen(GlassPanel):
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
-        import copy
-        from dataclasses import asdict
-        self._snapshot = copy.deepcopy(asdict(self._core.cfg))     # voor Sluiten zonder opslaan
+        self._open_cfg = asdict(self._core.cfg)     # voor Sluiten zonder opslaan
         self.show_tab(tab or self.current)
         self.show()
         self.raise_()
@@ -215,7 +213,7 @@ class SettingsScreen(GlassPanel):
             self._apply_timer.stop()
             self._apply_now()
         cfg = self._core.cfg
-        snap = getattr(self, "_snapshot", None)
+        snap = getattr(self, "_open_cfg", None)
         if not save and snap is not None:
             changed = False
             mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme",
@@ -227,7 +225,7 @@ class SettingsScreen(GlassPanel):
             if changed:
                 self._core.apply_settings(cfg)
         save_config(cfg)            # bij Sluiten: de oude waarden (ook na een tussentijds opgeslagen profiel)
-        self._snapshot = None
+        self._open_cfg = None
         self.hide()
         self.closed.emit()
 
@@ -736,13 +734,13 @@ class SettingsScreen(GlassPanel):
                 row.addWidget(b)
             lay.addLayout(row)
         d = QPushButton(t("set6.prof_default"))
-        d.clicked.connect(lambda: (ProfileManager.set_default_profile(*self._snapshot()),
-                                   self._say(t("set6.prof_saved", name="default"))))
+        d.clicked.connect(lambda: self._say_saved("default", ProfileManager.set_default_profile(*self._profile_state())))
         r = QPushButton(t("set6.prof_reset"))
         r.clicked.connect(self._reset_default)
         self._buttons(lay, d, r)
 
-    def _snapshot(self):
+    def _profile_state(self):
+        """(instellingen, venster) zoals ze nu zijn — wat een profiel bewaart."""
         layout = self._window.current_layout_dict() if hasattr(self._window, "current_layout_dict") else {}
         return asdict(self._core.cfg), layout
 
@@ -753,6 +751,11 @@ class SettingsScreen(GlassPanel):
                 setattr(c, k, v)
         self._core.apply_settings(c)
         save_config(c)
+        if getattr(self, "_open_cfg", None) is not None:      # een geladen profiel blijft, ook bij Sluiten zonder opslaan
+            self._open_cfg = asdict(c)
+        for view in getattr(self._window, "views", {}).values():
+            if hasattr(view, "apply_saved_panels"):
+                view.apply_saved_panels()
         if layout and hasattr(self._window, "apply_layout_dict"):
             self._window.apply_layout_dict(layout)
         self.show_tab(self.current)
@@ -762,9 +765,10 @@ class SettingsScreen(GlassPanel):
         name = self.prof_name.text().strip()
         if not name:
             return
-        ProfileManager.save_profile(name, *self._snapshot())
-        self._say(t("set6.prof_saved", name=name))
-        self.show_tab(self.current)
+        ok = ProfileManager.save_profile(name, *self._profile_state())
+        self._say_saved(name, ok)
+        if ok:
+            self.show_tab(self.current)
 
     def _load_profile(self, name: str):
         from modules.profiel_manager import ProfileManager
@@ -775,8 +779,7 @@ class SettingsScreen(GlassPanel):
 
     def _overwrite_profile(self, name: str):
         from modules.profiel_manager import ProfileManager
-        ProfileManager.update_profile(name, *self._snapshot())
-        self._say(t("set6.prof_saved", name=name))
+        self._say_saved(name, ProfileManager.update_profile(name, *self._profile_state()))
 
     def _delete_profile(self, name: str):
         from modules.profiel_manager import ProfileManager
@@ -790,6 +793,9 @@ class SettingsScreen(GlassPanel):
         res = ProfileManager.reset_to_default()
         if res:
             self._apply_profile(*res)
+
+    def _say_saved(self, name: str, ok: bool):
+        self._say(t("set6.prof_saved", name=name) if ok else tr("prof.save_failed", name=name))
 
     def _say(self, text: str):
         self.status.setText(text)

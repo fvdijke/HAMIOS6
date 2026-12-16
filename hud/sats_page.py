@@ -229,6 +229,14 @@ class SatsPage(QWidget):
         self.layers.sync()                           # vinkje volgt (ook bij het kruisje op het paneel)
         self._fit(force=True)
 
+    def apply_saved_panels(self):
+        """Panelen en hun plek zoals in de instellingen staan (na het laden van een profiel)."""
+        sp = dict(getattr(self._core.cfg, "sats_panels", {}) or {})
+        for key, pnl in self._panels.items():
+            if pnl.isHidden() == sp.get(key, True):
+                self._show_panel(key, sp.get(key, True))
+        self._fit(force=True)
+
     def _sat_clicked(self, name: str):
         if self.row_frame is not None:
             self.row_frame.set_name(name)

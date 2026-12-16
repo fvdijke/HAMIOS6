@@ -949,6 +949,16 @@ class MapPage(QWidget):
         self.layers.sync()
         self.update_layout()
 
+    def apply_saved_panels(self):
+        """Panelen en hun plek zoals in de instellingen staan (na het laden van een profiel)."""
+        mp = dict(getattr(self._core.cfg, "map_panels", {}) or {})
+        for key, btn in (("brief", self.btn_brief), ("side", self.btn_side)):
+            btn.setChecked(mp.get(key, True))
+        for key, card in (("space", self.space), ("lightning", self.lightning), ("nextpass", self.nextpass)):
+            if card.isHidden() == mp.get(key, True):
+                self._show_card(key, mp.get(key, True))
+        self.update_layout()
+
     def _lift_layers(self):
         """Lagen-paneel naar het hoofdvenster: dan ligt het altijd bovenop
         (ook boven de Overzicht-pop-up en de andere panelen)."""

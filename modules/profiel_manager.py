@@ -41,13 +41,19 @@ class ProfileManager:
             return {}
 
     @staticmethod
-    def _save_profiles(profiles: dict):
-        """Sla alle profielen op in hamios_profiles.json."""
+    def _save_profiles(profiles: dict) -> bool:
+        """Sla alle profielen op in hamios_profiles.json. Eerst een tijdelijk bestand,
+        dan vervangen: als er iets misgaat, blijven de bestaande profielen heel."""
         try:
-            with open(_PROFILES_FILE, "w", encoding="utf-8") as f:
+            os.makedirs(os.path.dirname(_PROFILES_FILE), exist_ok=True)
+            tmp = _PROFILES_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(profiles, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, _PROFILES_FILE)
+            return True
         except Exception as e:
             print(f"Profiel opslaan mislukt: {e}")
+            return False
 
     @staticmethod
     def get_all_profiles() -> Dict[str, Profile]:
@@ -95,8 +101,7 @@ class ProfileManager:
             "layout": layout,
             "timestamp": datetime.now().isoformat()
         }
-        ProfileManager._save_profiles(profiles)
-        return True
+        return ProfileManager._save_profiles(profiles)
 
     @staticmethod
     def update_profile(name: str, config: dict, layout: dict) -> bool:
@@ -113,8 +118,7 @@ class ProfileManager:
             "layout": layout,
             "timestamp": datetime.now().isoformat()
         }
-        ProfileManager._save_profiles(profiles)
-        return True
+        return ProfileManager._save_profiles(profiles)
 
     @staticmethod
     def delete_profile(name: str) -> bool:
@@ -127,11 +131,10 @@ class ProfileManager:
             return False
 
         del profiles[name]
-        ProfileManager._save_profiles(profiles)
-        return True
+        return ProfileManager._save_profiles(profiles)
 
     @staticmethod
-    def set_default_profile(config: dict, layout: dict):
+    def set_default_profile(config: dict, layout: dict) -> bool:
         """Stel huidge instellingen in als default-profiel."""
         profiles = ProfileManager._load_profiles()
         profiles["__default__"] = {
@@ -139,7 +142,7 @@ class ProfileManager:
             "layout": layout,
             "timestamp": datetime.now().isoformat()
         }
-        ProfileManager._save_profiles(profiles)
+        return ProfileManager._save_profiles(profiles)
 
     @staticmethod
     def get_default_profile() -> Optional[Profile]:
