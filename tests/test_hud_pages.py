@@ -313,6 +313,22 @@ class HudPagesTests(unittest.TestCase):
         r.setValue(250)
         self.assertEqual(self.cfg.lightning_beep_r, 250)           # zelfde waarde, zoals v5
 
+    def test_lightning_zones_are_independent_of_the_feed(self):
+        self.cfg.lightning_radius, self.cfg.lightning_warn_radius = 500, 1000
+        m = self.core.map
+        with mock.patch.object(m, "set_lightning_enabled"), \
+                mock.patch.object(m, "set_lightning_radius") as alert, \
+                mock.patch.object(m, "set_lightning_beep_radius") as warn:
+            for feed in (False, True):
+                self.cfg.show_lightning = feed
+                self.core.apply_settings(self.cfg)
+                for attr, circle, km in (("show_lightning_alert_zone", alert, 500),
+                                         ("show_lightning_warn_zone", warn, 1000)):
+                    self.core.set_layer(attr, True)
+                    circle.assert_called_with(km)
+                    self.core.set_layer(attr, False)
+                    circle.assert_called_with(0)
+
     def test_core_apply_settings_copies_new_object(self):
         from dataclasses import replace
         self.core.apply_settings(replace(self.cfg, callsign="PA0TST", grat_step=10))

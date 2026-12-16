@@ -121,4 +121,9 @@ def import_settings(v5_config_path: str, cfg) -> int:
             continue
         setattr(cfg, key, val)
         n += 1
+    from modules.config import migrate_lightning_zones
+    zones = migrate_lightning_zones(data)            # v5 toonde de zones alleen met de feed aan
+    for key in ("show_lightning_alert_zone", "show_lightning_warn_zone"):
+        if key in zones:
+            setattr(cfg, key, bool(zones[key]))
     return n

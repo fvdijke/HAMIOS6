@@ -110,6 +110,18 @@ class HudProfileTests(unittest.TestCase):
         self.assertNotEqual(self.st.status.text(), t("set6.prof_saved", name="Twee"))
         self.assertEqual(ProfileManager.list_named_profiles(), ["Contest"])
 
+    def test_about_lists_profiles_without_error_when_there_are_none(self):
+        from PySide6.QtWidgets import QLabel
+
+        def line():
+            self.st.show_tab("about")
+            texts = [w.text() for w in self.st.scroll.widget().findChildren(QLabel)]
+            self.assertFalse([x for x in texts if "hamios_layouts" in x])      # v5-bestand, hoort hier niet
+            return next(x for x in texts if "hamios_profiles.json" in x)
+        self.assertTrue(line().startswith("–"))
+        ProfileManager.save_profile("Contest", {}, {})
+        self.assertTrue(line().startswith("✔"))
+
 
 if __name__ == "__main__":
     unittest.main()

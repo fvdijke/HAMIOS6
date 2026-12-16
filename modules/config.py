@@ -61,8 +61,9 @@ class AppConfig:
     lightning_font_size:      int   = 9     # lettergrootte labels op kaart (pt)
     lightning_overlay_visible: bool = False  # overlay zichtbaarheid (onafhankelijk van show_lightning)
     panel_transparency: int = -1             # HAMIOS 6: doorzichtigheid panelen in % (-1 = per kaartstijl)
-    show_lightning_alert_zone: bool = True   # HAMIOS 6: alarmzone (rode cirkel) op de kaart
+    show_lightning_alert_zone: bool = False  # HAMIOS 6: alarmzone (rode cirkel) op de kaart
     show_lightning_warn_zone:  bool = True   # HAMIOS 6: waarschuwingszone (oranje cirkel) op de kaart
+    lightning_zones_free:      bool = True   # HAMIOS 6.3.2: zones staan los van show_lightning (zie migrate_lightning_zones)
 
     # ── Refresh-interval ─────────────────────────────────────────────────────
     refresh_interval:  int   = 5      # minuten (0 = uit)
@@ -181,13 +182,33 @@ class AppConfig:
     watch_notify:       bool  = True    # Windows-melding + geluid
 
 
+def migrate_lightning_zones(data: dict) -> dict:
+    """Instellingen van vóór 6.3.2 (bestand, profiel of v5): de zones waren toen alleen
+    zichtbaar met de Blitzortung-feed aan. Houd het kaartbeeld gelijk: stond de feed uit,
+    dan gaan ook de zones uit, in elk laagprofiel. Nieuwere instellingen blijven zoals ze zijn."""
+    if "show_lightning" not in data or data.get("lightning_zones_free"):
+        return data
+    data = dict(data, lightning_zones_free=True)
+    zones = ("show_lightning_alert_zone", "show_lightning_warn_zone")
+    if data["show_lightning"]:
+        for z in zones:
+            data.setdefault(z, True)                 # dat was de standaard
+        return data
+    data.update(dict.fromkeys(zones, False))
+    profs = data.get("layer_profiles")
+    if isinstance(profs, dict):
+        data["layer_profiles"] = {k: dict(p, **dict.fromkeys(zones, False)) if isinstance(p, dict) else p
+                                  for k, p in profs.items()}
+    return data
+
+
 def load_config() -> AppConfig:
     cfg = AppConfig()
     try:
         os.makedirs(os.path.dirname(_CONFIG_FILE), exist_ok=True)
         if os.path.exists(_CONFIG_FILE):
             with open(_CONFIG_FILE, encoding="utf-8") as f:
-                data = json.load(f)
+                data = migrate_lightning_zones(json.load(f))
             for k, v in data.items():
                 if hasattr(cfg, k):
                     default = getattr(cfg, k)

@@ -708,16 +708,15 @@ class Core(QObject):
 
     def _apply_lightning_zones(self):
         """Alarm- (rood) en waarschuwingszone (oranje) rond de QTH: elk apart aan/uit
-        (Lagen), alleen met Blitzortung aan en een straal > 0 (Instellingen → Bliksem)."""
+        (Lagen), met een straal > 0 (Instellingen → Bliksem). Los van de Blitzortung-feed."""
         c, m = self.cfg, self.map
-        live = bool(getattr(c, "show_lightning", True))
         # Eén straal voor de alarmzone: het veld in Instellingen (lightning_radius);
         # het oude v5-veld lightning_beep_r liep daar soms los van (bleef 0)
         alert = int(getattr(c, "lightning_radius", 0) or 0)
         c.lightning_beep_r = alert
         warn = int(getattr(c, "lightning_warn_radius", 0) or 0)
-        m.set_lightning_radius(alert if live and getattr(c, "show_lightning_alert_zone", True) else 0)
-        m.set_lightning_beep_radius(warn if live and getattr(c, "show_lightning_warn_zone", True) else 0)
+        m.set_lightning_radius(alert if getattr(c, "show_lightning_alert_zone", False) else 0)
+        m.set_lightning_beep_radius(warn if getattr(c, "show_lightning_warn_zone", True) else 0)
 
     def set_propmap_band(self, band: str):
         self.cfg.propmap_band = band

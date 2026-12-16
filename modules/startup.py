@@ -20,7 +20,7 @@ from ._appdir import APP_DIR
 
 _WORLDMAP  = os.path.join(APP_DIR, "worldmap_eq.jpg")
 _CONFIG    = os.path.join(APP_DIR, "config", "hamios_config.json")
-_LAYOUTS   = os.path.join(APP_DIR, "config", "hamios_layouts.json")
+_PROFILES  = os.path.join(APP_DIR, "config", "hamios_profiles.json")
 _SPY       = os.path.join(APP_DIR, "config", "hamios_spy_stations.json")
 _HISTORY   = os.path.join(APP_DIR, "config", "HAMIOS_history.csv")
 _TLE       = os.path.join(APP_DIR, "config", "hamios_tle.json")
@@ -107,7 +107,7 @@ def file_status() -> list[dict]:
     files = [
         (_WORLDMAP,  "worldmap_eq.jpg",       "Vereist"),
         (_CONFIG,    "config/hamios_config.json",     "Configuratie"),
-        (_LAYOUTS,   "config/hamios_layouts.json",    "Paneel layouts (legacy)"),
+        (_PROFILES,  "config/hamios_profiles.json",   "Profielen"),
         (_SPY,       "config/hamios_spy_stations.json","SpyStations"),
         (_HISTORY,   "config/HAMIOS_history.csv",     "Band history"),
         (_TLE,       "config/hamios_tle.json",        "Satelliet TLE"),
@@ -123,6 +123,7 @@ def file_status() -> list[dict]:
             "label":  label,
             "path":   path,
             "exists": exists,
+            "optional": path == _PROFILES,      # bestaat pas na het eerste opgeslagen profiel: geen fout
             "size_kb": round(size / 1024, 1),
         })
     return result

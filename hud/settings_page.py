@@ -745,8 +745,9 @@ class SettingsScreen(GlassPanel):
         return asdict(self._core.cfg), layout
 
     def _apply_profile(self, config: dict, layout: dict):
+        from modules.config import migrate_lightning_zones
         c = self._core.cfg
-        for k, v in (config or {}).items():
+        for k, v in migrate_lightning_zones(config or {}).items():
             if hasattr(c, k) and k not in ("layouts", "dialog_geometries"):
                 setattr(c, k, v)
         self._core.apply_settings(c)
@@ -832,9 +833,10 @@ class SettingsScreen(GlassPanel):
     def _extra_files(self, lay):
         from modules.startup import file_status
         for info in file_status():
-            ok = info["exists"]
-            txt = f"{'✔' if ok else '✕'}  {info['name']}" + (f"  ·  {info['size_kb']} KB" if ok else "")
-            lb = label(txt, S.mono_font(11), S.TEXT_2 if ok else S.RED)
+            ok, optional = info["exists"], info.get("optional", False)
+            mark = "✔" if ok else "–" if optional else "✕"
+            txt = f"{mark}  {info['name']}" + (f"  ·  {info['size_kb']} KB" if ok else "")
+            lb = label(txt, S.mono_font(11), S.TEXT_2 if ok else S.MUTED if optional else S.RED)
             lb.setToolTip(info["path"])
             lay.addWidget(lb)
 
