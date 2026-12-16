@@ -407,6 +407,8 @@ T = {
     "set6.lightn.zone_note": "Afficher ou masquer les cercles sur la carte dans Couches.",
     "ov.coast": "Côtes et îles (détaillées)",
     "ov.coast_tip": "Côtes nettes et petites îles en vecteurs (Natural Earth 1:10M, téléchargement unique ~3,6 Mo) ; les très petites îles apparaissent toujours comme un point",
+    "ov.path": "Trajet depuis votre QTH",
+    "ov.path_tip": "Le trajet orthodromique de votre QTH vers le point choisi (clic sur la carte, recommandation ou spot). La prévision de trajet du panneau latéral continue de fonctionner quand la ligne est masquée.",
     "dxl.title": "Lignes DX",
     "dxl.show": "Afficher les lignes",
     "dxl.all": "Tous les spots",

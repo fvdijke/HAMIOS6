@@ -581,6 +581,8 @@ class Core(QObject):
             m.set_detail_enabled(getattr(c, "map_detail", True))
         if hasattr(m, "set_coast_visible"):
             m.set_coast_visible(getattr(c, "show_coast", True))
+        if hasattr(m, "set_path_visible"):
+            m.set_path_visible(getattr(c, "show_path", True))
         m.set_maidenhead_font_size(getattr(c, "maidenhead_font_size", 9))
         m.set_grat_step(getattr(c, "grat_step", 30))
         if hasattr(m, "set_grat_sub"):
@@ -634,7 +636,8 @@ class Core(QObject):
     LAYER_ATTRS = ("show_night", "show_grayline", "show_aurora", "show_drap", "show_sun", "show_moon",
                    "show_locator", "show_callsign_overlay", "show_dx_spots", "show_psk", "sat_visible",
                    "lightning_overlay_visible", "show_propmap", "show_clouds", "show_precip", "show_coast",
-                   "show_lightning_alert_zone", "show_lightning_warn_zone", "show_msk", "show_fireballs")
+                   "show_lightning_alert_zone", "show_lightning_warn_zone", "show_msk", "show_fireballs",
+                   "show_path")
 
     def _profile_snapshot(self) -> dict:
         c = self.cfg
@@ -692,6 +695,7 @@ class Core(QObject):
             "show_drap":     lambda: m.set_drap_visible(on),
             "show_propmap":  lambda: (m.set_propmap_visible(on), self.refresh_propmap()),
             "show_coast":    lambda: m.set_coast_visible(on),
+            "show_path":     lambda: m.set_path_visible(on),
             "show_clouds":   lambda: self._show_weather("clouds", on),
             "show_precip":   lambda: self._show_weather("precip", on),
             "lightning_overlay_visible": lambda: m.set_lightning_visible(on),

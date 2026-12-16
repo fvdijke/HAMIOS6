@@ -407,6 +407,8 @@ T = {
     "set6.lightn.zone_note": "Kreise auf der Karte unter Ebenen ein- oder ausblenden.",
     "ov.coast": "Küstenlinien und Inseln (detailliert)",
     "ov.coast_tip": "Scharfe Küstenlinien und kleine Inseln als Vektoren (Natural Earth 1:10M, einmaliger Download ~3,6 MB); sehr kleine Inseln immer als Punkt",
+    "ov.path": "Pfad von deinem QTH",
+    "ov.path_tip": "Der Großkreispfad von deinem QTH zum gewählten Punkt (Klick auf die Karte, Empfehlung oder Spot). Die Pfadvorhersage im Seitenpanel funktioniert weiter, wenn die Linie ausgeblendet ist.",
     "dxl.title": "DX-Linien",
     "dxl.show": "Linien zeigen",
     "dxl.all": "Alle Spots",

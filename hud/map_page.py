@@ -622,7 +622,7 @@ LAYERS = [
     ("show_dx_spots", "ov.dx_spots"), ("show_psk", "ov.psk"), ("sat_visible", "ov.satellites"),
     ("lightning_overlay_visible", "ov.lightning"),
     ("show_clouds", "6:ov.clouds"), ("show_precip", "6:ov.precip"),
-    ("show_coast", "6:ov.coast"),
+    ("show_coast", "6:ov.coast"), ("show_path", "6:ov.path"),
     ("show_lightning_alert_zone", "6:ov.lightning_alert"), ("show_lightning_warn_zone", "6:ov.lightning_warn"),
     ("show_msk", "6:ov.msk"), ("show_fireballs", "6:ov.fireballs"),
 ]
@@ -683,7 +683,7 @@ class LayersPopup(GlassPanel):
         for i, (attr, key) in enumerate(LAYERS):
             cb = QCheckBox(t(key[2:]) if key.startswith("6:") else tr(key))
             cb.setFont(S.ui_font(13))
-            if attr in ("show_clouds", "show_precip", "show_coast", "show_msk", "show_fireballs",
+            if attr in ("show_clouds", "show_precip", "show_coast", "show_path", "show_msk", "show_fireballs",
                         "show_lightning_alert_zone", "show_lightning_warn_zone"):
                 cb.setToolTip(t(key[2:] + "_tip"))
             cb.toggled.connect(lambda on, a=attr: self._core.set_layer(a, on))

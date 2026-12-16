@@ -105,6 +105,19 @@ class HudMapTests(unittest.TestCase):
         self.assertTrue(cb.isEnabled())
         self.assertTrue(cb.isChecked())
 
+    def test_path_layer_hides_and_shows_the_path(self):
+        m = self.core.map
+        m.show_path(40.0, -74.0)
+        self.assertTrue(m._gc_line.isVisible())
+        cb = self.page.layers.checks["show_path"]
+        cb.setChecked(False)                                     # Lagen-menu: Pad uit
+        self.assertFalse(self.cfg.show_path)
+        self.assertFalse(m._gc_line.isVisible())
+        m.show_path(35.0, 139.0)                                 # nieuw pad blijft verborgen
+        self.assertFalse(m._gc_line.isVisible())
+        cb.setChecked(True)
+        self.assertTrue(m._gc_line.isVisible())
+
     def test_coastlines_only_has_no_fill(self):
         from hud.coast import CoastLayer
         c = CoastLayer()

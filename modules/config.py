@@ -38,6 +38,7 @@ class AppConfig:
     show_clouds:           bool  = False    # HAMIOS 6: bewolking (NOAA GMGSI-satellietmozaïek)
     show_precip:           bool  = False    # HAMIOS 6: neerslag (RainViewer-radar)
     show_coast:            bool  = True     # HAMIOS 6: kustlijnen en eilanden als vectoren (Natural Earth)
+    show_path:             bool  = True     # HAMIOS 6: grootcirkelpad QTH → gekozen punt op de kaart
     show_propmap:          bool  = False    # propagatiekaart vanaf de QTH
     propmap_band:          str   = "20m"    # band van de propagatiekaart
     callsign_overlay_font_size:   int   = 9        # lettergrootte DXCC overlay (pt)

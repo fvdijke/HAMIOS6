@@ -1261,6 +1261,7 @@ class MapView(QGraphicsView):
 
         # GC-pad (QTH → aangeklikt punt / aanbeveling)
         self._gc_line = None
+        self._path_visible = True                     # laag 'Pad' (Lagen-menu)
         self._qth = (52.0, 5.0)
         self._spot_popup = None
 
@@ -2100,8 +2101,16 @@ class MapView(QGraphicsView):
         self._scene.addItem(group)
         # label iets naast de stip (in schermpixels, want ItemIgnoresTransformations)
         text.setTransform(text.transform().translate(10, -8))
+        group.setVisible(self._path_visible)
         self._gc_line = group
         self.path_target.emit(lat, lon, label)       # padvoorspelling volgt het pad
+
+    def set_path_visible(self, on: bool):
+        """Laag 'Pad': het grootcirkelpad tonen of verbergen. De padvoorspelling
+        in het zijpaneel volgt het gekozen punt ook als de lijn verborgen is."""
+        self._path_visible = bool(on)
+        if self._gc_line is not None:
+            self._gc_line.setVisible(self._path_visible)
 
     # ── QTH ───────────────────────────────────────────────────────────────────
     def set_qth(self, lat: float, lon: float):
