@@ -122,6 +122,8 @@ class AppConfig:
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
     listen_notes:       str   = ""          # Listen: notitieblok (rechts, boven de favorieten)
+    digi_audio_device:  str   = ""          # FT8/FT4-decoder: geluidsingang (QtMultimedia-id; leeg = standaard)
+    digi_mode:          str   = "FT8"       # FT8/FT4-decoder: mode
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)
 
     # ── DX spots status ───────────────────────────────────────────────────────

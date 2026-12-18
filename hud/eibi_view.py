@@ -13,7 +13,7 @@ komen uit de v5-modules eibi_dialog en eibi_codes.
 from __future__ import annotations
 
 import datetime as _dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont
@@ -50,6 +50,7 @@ class Rec:
     target_full: str
     itu_full: str
     time_raw: str
+    user: dict | None = field(default=None, compare=False)     # own frequency (user_freqs)
 
     @property
     def name(self) -> str:
@@ -103,6 +104,15 @@ def parse_rows(rows: list) -> list[Rec]:
     return out
 
 
+def own_rec(e: dict) -> Rec:
+    """Own frequency -> Rec, so it sits in the same table."""
+    from .user_freqs_ui import minutes
+    mm = minutes(e) or (0, 1440)
+    return Rec(e["khz"], mm[0], mm[1], e.get("days", ""), "", e.get("name") or t("listen.own"),
+               e.get("mode", ""), e.get("note", ""), e.get("mode", ""), e.get("note", ""), t("listen.own"),
+               e.get("utc") or "0000-2400", user=e)
+
+
 def status_text(r: Rec, now: _dt.datetime) -> tuple[str, str]:
     """(tekst, kleur) voor de status van een station."""
     if r.active(now):
@@ -116,6 +126,9 @@ def status_text(r: Rec, now: _dt.datetime) -> tuple[str, str]:
 
 def detail_for(r: Rec) -> dict:
     """Gekozen uitzending → detail voor het rechterpaneel."""
+    if r.user:
+        from .user_freqs_ui import detail
+        return detail(r.user, "eibi")
     now = _dt.datetime.now(_dt.timezone.utc)
     txt, col = status_text(r, now)
     return {
@@ -147,6 +160,9 @@ class EibiModel(QAbstractTableModel):
     def segments(self, row: int):
         return self.recs[row].segments()
 
+    def tune_hz(self, row: int) -> int:
+        return int(round(self.recs[row].khz * 1000))
+
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.recs)
 
@@ -165,6 +181,12 @@ class EibiModel(QAbstractTableModel):
         r = self.recs[index.row()]
         k = COLS[index.column()]
         if role == Qt.ItemDataRole.DisplayRole:
+            if r.user:
+                from .user_freqs_ui import STAR
+                return {"khz": f"{r.khz:g}", "station": f"{STAR} {r.name}", "lang": r.lang_full,
+                        "target": r.target_full, "utc": _QT.from_utc_range(r.time_raw) if r.user.get("utc") else "",
+                        "days": r.days or (t("listen.daily") if r.user.get("utc") else ""),
+                        "today": "", "tune": ""}[k]
             return {
                 "khz": f"{r.khz:g}", "station": r.name, "lang": r.lang_full, "target": r.target_full,
                 "utc": _QT.from_utc_range(r.time_raw),
@@ -176,6 +198,8 @@ class EibiModel(QAbstractTableModel):
             if k in ("lang", "target"):
                 return r.lang_full if k == "lang" else r.target_full
         if role == Qt.ItemDataRole.ForegroundRole:
+            if r.user and k in ("khz", "station"):
+                return QColor(S.ACCENT)
             if k == "khz":
                 return QColor(S.CYAN_LIGHT)
             if k in ("lang", "target", "utc"):
@@ -224,6 +248,10 @@ class EibiView(QWidget):
         self.on_air = pill(t("listen.on_air"))
         self.on_air.setChecked(bool(getattr(core.cfg, "listen_on_air", True)))
         flt.addWidget(self.on_air)
+        from .user_freqs_ui import UserFreqBar, attach, notifier
+        self.own_bar = UserFreqBar(self, self._prefill)
+        self.own_bar.toggled.connect(lambda _on: self.apply_filter())
+        flt.addWidget(self.own_bar)
         flt.addStretch(1)
         self.src = label("", S.ui_font(12), S.MUTED)
         flt.addWidget(self.src)
@@ -241,6 +269,7 @@ class EibiView(QWidget):
         self.table = QTableView()
         setup_table(self.table, self.model, WIDTHS, COLS, "station", core.cfg, "eibi")
         self.table.clicked.connect(self._clicked)
+        attach(self.table, lambda i: self.model.recs[i].user, lambda i: self._prefill(self.model.recs[i]))
         v.addWidget(self.table, 1)
         self.status = label("", S.ui_font(12), S.MUTED)
         v.addWidget(self.status)
@@ -257,11 +286,36 @@ class EibiView(QWidget):
         self._clock.timeout.connect(self._tick)
         self._clock.start(60_000)
         self._thread = None
+        self.own: list[Rec] = []
+        self.load_own()
         self.load_cache()
         from .qtutil import on
+        on(self, notifier().changed, self.load_own)      # own list changed (any tab)
         on(self, core.eibi_updated, self.load_cache)    # automatisch ververst (Core)
 
     # ── gegevens ──────────────────────────────────────────────────────────────
+    def load_own(self, entry_id: str = ""):
+        from modules import user_freqs as UF
+        self.own = [own_rec(e) for e in UF.load()]
+        if hasattr(self, "model"):
+            self.apply_filter()
+            if entry_id and self.isVisible():        # new/edited: at its place, selected, in view
+                from .user_freqs_ui import reveal
+                if reveal(self.table, lambda i: (self.model.recs[i].user or {}).get("id"), entry_id,
+                          self.status):
+                    r = next(r for r in self.model.recs if (r.user or {}).get("id") == entry_id)
+                    self.picked.emit(detail_for(r))
+
+    def _prefill(self, r: Rec | None = None) -> dict | None:
+        """Current (or given) broadcast as a start for a new own frequency."""
+        if r is None:
+            sel = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+            r = self.model.recs[sel[0].row()] if sel else None
+        if r is None or r.user:
+            return None
+        return {"khz": r.khz, "name": r.name, "mode": "AM", "utc": r.time_raw.replace(" ", ""),
+                "days": r.days, "note": " · ".join(x for x in (r.itu_full, r.lang_full) if x)}
+
     def load_cache(self):
         from modules import eibi_dialog as ED
         self.set_rows(ED._load_cache())
@@ -309,6 +363,18 @@ class EibiView(QWidget):
         lang, target = self.lang.currentData(), self.target.currentData()
         on_air = self.on_air.isChecked()
         now = _dt.datetime.now(_dt.timezone.utc)
+        own = []
+        for r in self.own:                               # own frequencies: on top, fewer filters
+            if band and not (band[0] <= r.khz < band[1]):
+                continue
+            if on_air and not r.active(now):
+                continue
+            if q and q not in f"{r.khz:g} {r.station} {r.lang} {r.target} {r.itu_full}".lower():
+                continue
+            own.append(r)
+        own.sort(key=lambda r: r.khz)
+        if self.own_bar.only.isChecked():
+            return own
         out = []
         for r in self.all:
             if band and not (band[0] <= r.khz < band[1]):
@@ -322,6 +388,7 @@ class EibiView(QWidget):
             if q and q not in f"{r.khz:g} {r.station} {r.lang_full} {r.target_full} {r.itu_full} {r.lang} {r.target}".lower():
                 continue
             out.append(r)
+        out = own + out                                  # own frequencies at their place (kHz, time)
         out.sort(key=lambda r: (r.khz, r.start))
         return out
 
@@ -330,7 +397,7 @@ class EibiView(QWidget):
         self.model.set_recs(recs)
         if self.all:
             self.status.setText(t("listen.count", n=f"{len(recs):,}".replace(",", " "),
-                                  total=f"{len(self.all):,}".replace(",", " ")))
+                                  total=f"{len(self.all) + len(self.own):,}".replace(",", " ")))
 
     def _on_air_toggled(self, on: bool):
         self._core.cfg.listen_on_air = on
@@ -354,6 +421,8 @@ class EibiView(QWidget):
 
     # ── favorieten ────────────────────────────────────────────────────────────
     def find(self, fav: dict) -> Rec | None:
+        if fav.get("user"):
+            return next((r for r in self.own if r.user["id"] == fav["user"]), None)
         khz, name = float(fav.get("khz", 0)), fav.get("name", "")
         for r in self.all:
             if abs(r.khz - khz) < 0.01 and (not name or r.name == name):

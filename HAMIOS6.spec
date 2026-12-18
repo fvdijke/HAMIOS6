@@ -31,6 +31,7 @@ a = Analysis(
         'PySide6.QtGui',
         'PySide6.QtWidgets',
         'PySide6.QtNetwork',
+        'PySide6.QtMultimedia',           # FT8/FT4-decoder: geluidsingang
         'serial',
         'serial.tools',
         'serial.tools.list_ports',

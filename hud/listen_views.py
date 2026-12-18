@@ -30,6 +30,12 @@ def _khz(freq: str) -> float | None:
         return None
 
 
+def _band(khz: float) -> str:
+    """Amateur band of a frequency ('' outside the bands)."""
+    from modules.digi.map_layer import band_of
+    return band_of(khz * 1000)
+
+
 def _radio_mode(mode: str) -> str:
     """Mode-tekst van een nummerstation ('AM/USB') → mode voor de radio (zoals v5)."""
     m = (mode or "").upper()
@@ -57,6 +63,15 @@ class _Model(QAbstractTableModel):
 
     def kind(self, col: int) -> str:
         return self.cols[col]
+
+    def tune_hz(self, row: int) -> int | None:
+        r = self.rows[row]
+        if r.get("_user"):
+            return int(round(r["_user"]["khz"] * 1000))
+        if "_khz" in r:
+            return int(round(r["_khz"] * 1000))
+        k = _khz(r["_freqs"][0]) if r.get("_freqs") else None
+        return int(round(k * 1000)) if k else None
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.rows)
@@ -133,6 +148,57 @@ class _ListBase(QWidget):
         self._debounce.setInterval(150)
         self._debounce.timeout.connect(self.apply_filter)
         self.search.textChanged.connect(lambda _s: self._debounce.start())
+        # own frequencies (modules/user_freqs): on top of every list
+        from .qtutil import on
+        from .user_freqs_ui import UserFreqBar, attach, notifier
+        self.own_bar = UserFreqBar(self, self._prefill)
+        self.own_bar.toggled.connect(lambda _on: self.apply_filter())
+        attach(self.table, lambda i: self.model.rows[i].get("_user"),
+               lambda i: self._prefill(self.model.rows[i]))
+        self.own: list[dict] = []
+        self.load_own()
+        on(self, notifier().changed, self._own_changed)
+
+    # ── own frequencies ──────────────────────────────────────────────────────
+    def load_own(self):
+        from modules import user_freqs as UF
+        self.own = [self.own_row(e) for e in UF.load()]
+
+    def _own_changed(self, entry_id: str = ""):
+        self.load_own()
+        self.apply_filter()
+        if entry_id and self.isVisible():            # new/edited: at its place, selected, in view
+            from .user_freqs_ui import reveal
+            if reveal(self.table, lambda i: (self.model.rows[i].get("_user") or {}).get("id"), entry_id,
+                      self.status):
+                r = next(r for r in self.model.rows if (r.get("_user") or {}).get("id") == entry_id)
+                self.picked.emit(self.own_detail(r))
+
+    def own_row(self, e: dict) -> dict:
+        """Own entry as a row of this list (subclasses fill their columns)."""
+        return {"_user": e}
+
+    def own_rows(self) -> list[dict]:
+        from .user_freqs_ui import matches
+        q = self.search.text()
+        return [r for r in self.own if matches(r["_user"], q)]
+
+    def only_own(self) -> bool:
+        return self.own_bar.only.isChecked()
+
+    def _prefill(self, r: dict | None = None) -> dict | None:
+        """Selected row as a start for a new own frequency."""
+        if r is None:
+            sel = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+            r = self.model.rows[sel[0].row()] if sel else None
+        if r is None or r.get("_user"):
+            return None
+        hz = self.model.tune_hz(self.model.rows.index(r)) if r in self.model.rows else None
+        if not hz:
+            return None
+        d = self.detail(r)
+        mode = d["tunes"][0][2] if d.get("tunes") else ""
+        return {"khz": hz / 1000, "name": d.get("name", ""), "mode": mode, "note": d.get("info", "")}
 
     def combo(self, title: str, values: list[tuple[str, object]]) -> QComboBox:
         cb = QComboBox()
@@ -150,13 +216,21 @@ class _ListBase(QWidget):
 
     def _clicked(self, index):
         row = self.model.rows[index.row()]
-        d = self.detail(row)
+        d = self.own_detail(row) if row.get("_user") else self.detail(row)
         self.picked.emit(d)
         from .listen_common import tune_allowed
         if (self.COLS[index.column()] == "tune" and d.get("tunes") and tune_allowed()
                 and on_tune_button(self.table, index)):
             _txt, hz, mode = d["tunes"][0]
             self.tune.emit(hz, mode, d.get("name", ""))
+
+    def own_detail(self, row: dict) -> dict:
+        from .user_freqs_ui import detail
+        return detail(row["_user"], self.STORE)
+
+    def find_own(self, fav: dict) -> dict | None:
+        uid = fav.get("user")
+        return next((r for r in self.own if r["_user"]["id"] == uid), None) if uid else None
 
     def select_row(self, row: dict):
         for i, r in enumerate(self.model.rows):
@@ -185,6 +259,7 @@ class SpyView(_ListBase):
         self.active_only = pill(t("listen.active_only"))
         self.active_only.toggled.connect(lambda _on: self.apply_filter())
         self.flt.addWidget(self.active_only)
+        self.flt.addWidget(self.own_bar)
         self.flt.addStretch(1)
         from PySide6.QtWidgets import QPushButton
         self.add_btn = QPushButton("+ " + t("spyed.station"))
@@ -247,10 +322,22 @@ class SpyView(_ListBase):
                 "freqs": "  ".join(f.replace(" kHz", "") for f in freqs), "_freqs": freqs,
                 "mode": s.get("mode", ""), "_active": active, "_tip": s.get("info", "")}
 
+    def own_row(self, e: dict) -> dict:
+        from .user_freqs_ui import STAR, active
+        on = active(e)
+        return {"_user": e, "dot": STAR, "_dot_color": S.ACCENT, "name": e["name"] or t("listen.own"),
+                "_name_color": S.ACCENT, "country": e.get("note", ""), "freqs": f"{e['khz']:g}",
+                "_freqs_color": S.ACCENT, "mode": e.get("mode", ""), "_active": on, "_tip": e.get("note", "")}
+
     def apply_filter(self):
         q = self.search.text().strip().lower()
         country, mode = self.country.currentData(), self.mode.currentData()
         only = self.active_only.isChecked()
+        own = [r for r in self.own_rows() if not only or r["_active"]]
+        if self.only_own():
+            self.model.set_rows(own)
+            self.status.setText(t("listen.spy_count", n=len(own), total=len(self.all) + len(self.own)))
+            return
         rows = []
         for r in self.all:
             if country and r["country"] != country:
@@ -262,9 +349,10 @@ class SpyView(_ListBase):
             if q and q not in f"{r['name']} {r['country']} {r['freqs']} {r['mode']}".lower():
                 continue
             rows.append(r)
+        rows = own + rows                                # own stations at their place (active, name)
         rows.sort(key=lambda r: (not r["_active"], r["name"].lower()))
         self.model.set_rows(rows)
-        self.status.setText(t("listen.spy_count", n=len(rows), total=len(self.all)))
+        self.status.setText(t("listen.spy_count", n=len(rows), total=len(self.all) + len(self.own)))
 
     def _detail(self, r: dict) -> dict:
         s = r["_s"]
@@ -290,6 +378,8 @@ class SpyView(_ListBase):
         }
 
     def find(self, fav: dict) -> dict | None:
+        if fav.get("user"):
+            return self.find_own(fav)
         return next((r for r in self.all if r["_s"].get("name") == fav.get("name")), None)
 
     def status_for(self, fav: dict):
@@ -303,7 +393,7 @@ class SpyView(_ListBase):
         if r is None:
             return None
         self.select_row(r)
-        return self.detail(r)
+        return self.own_detail(r) if r.get("_user") else self.detail(r)
 
 
 # ── Digital modes ───────────────────────────────────────────────────────────
@@ -333,6 +423,7 @@ class DigitalView(_ListBase):
             if r["mode"] not in modes:
                 modes.append(r["mode"])
         self.mode = self.combo(t("listen.mode"), [(m, m) for m in modes])
+        self.flt.addWidget(self.own_bar)
         self.flt.addStretch(1)
         self.flt.addWidget(label(t("listen.dig_src"), S.ui_font(12), S.MUTED))
         self.apply_filter()
@@ -341,9 +432,21 @@ class DigitalView(_ListBase):
         return {"mhz": "MHz", "mode": t("listen.col.mode"), "band": t("listen.band"),
                 "region": t("listen.col.region"), "note": t("listen.col.note")}
 
+    def own_row(self, e: dict) -> dict:
+        from .user_freqs_ui import STAR
+        m = e.get("mode", "")
+        return {"_user": e, "mhz": f"{STAR} {e['khz'] / 1000:.4f}", "_mhz_color": S.ACCENT, "mode": m,
+                "_mode_color": MODE_COLORS.get(m, S.TEXT), "band": _band(e["khz"]), "region": t("listen.own"),
+                "_region_color": S.ACCENT, "note": " · ".join(x for x in (e["name"], e.get("note", "")) if x)}
+
     def apply_filter(self):
         q = self.search.text().strip().lower().replace(",", ".")
         band, mode = self.band.currentData(), self.mode.currentData()
+        own = [r for r in self.own_rows() if (not mode or r["mode"] == mode) and (not band or r["band"] == band)]
+        if self.only_own():
+            self.model.set_rows(own)
+            self.status.setText(t("listen.dig_count", n=len(own), total=len(self.all) + len(self.own)))
+            return
         rows = []
         for r in self.all:
             if band and r["band"] != band:
@@ -353,9 +456,10 @@ class DigitalView(_ListBase):
             if q and q not in f"{r['_khz']:g} {r['mhz']} {r['mode']} {r['band']} {r['region']} {r['note']}".lower():
                 continue
             rows.append(r)
-        rows.sort(key=lambda r: r["_khz"])
+        rows = own + rows                                # own frequencies at their place (kHz)
+        rows.sort(key=lambda r: r["_user"]["khz"] if r.get("_user") else r["_khz"])
         self.model.set_rows(rows)
-        self.status.setText(t("listen.dig_count", n=len(rows), total=len(self.all)))
+        self.status.setText(t("listen.dig_count", n=len(rows), total=len(self.all) + len(self.own)))
 
     def detail(self, r: dict) -> dict:
         mhz = f"{r['_khz'] / 1000:.3f}"
@@ -371,15 +475,20 @@ class DigitalView(_ListBase):
         }
 
     def find(self, fav: dict) -> dict | None:
+        if fav.get("user"):
+            return self.find_own(fav)
         k = float(fav.get("khz", 0))
         return next((r for r in self.all if abs(r["_khz"] - k) < 0.01), None)
 
     def status_for(self, fav: dict):
-        return (t("listen.digital_mode"), S.CYAN) if self.find(fav) else None
+        r = self.find(fav)
+        if r is not None and r.get("_user"):
+            return (t("listen.own"), S.ACCENT)
+        return (t("listen.digital_mode"), S.CYAN) if r else None
 
     def show_fav(self, fav: dict) -> dict | None:
         r = self.find(fav)
         if r is None:
             return None
         self.select_row(r)
-        return self.detail(r)
+        return self.own_detail(r) if r.get("_user") else self.detail(r)

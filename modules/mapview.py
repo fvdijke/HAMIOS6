@@ -1367,6 +1367,39 @@ class MapView(QGraphicsView):
             self._click_layers = []
         self._click_layers.append(item)
 
+    def add_hover_layer(self, item):
+        """Layer with tooltip_at(x, y, radius) -> [html rows] | None; the card follows the mouse."""
+        if not hasattr(self, "_hover_layers"):
+            self._hover_layers = []
+        self._hover_layers.append(item)
+
+    def _show_hover_card(self, rows, vp_pos):
+        """Card under the mouse for a hover layer (FT8 stations, ...)."""
+        lbl = getattr(self, "_hover_card", None)
+        if not rows:
+            if lbl is not None:
+                lbl.hide()
+            return
+        from PySide6.QtWidgets import QLabel
+        if lbl is None:
+            lbl = QLabel(self.viewport(), Qt.ToolTip | Qt.FramelessWindowHint)
+            lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            lbl.setAttribute(Qt.WA_ShowWithoutActivating, True)
+            lbl.setTextFormat(Qt.RichText)
+            lbl.setStyleSheet(
+                "QLabel { background:#1A1D22; border:1px solid #3A4A60;"
+                " border-radius:4px; padding:5px 9px; font-size:9pt; color:#E0E6EE; }")
+            self._hover_card = lbl
+        lbl.setText("<br>".join(rows))
+        lbl.adjustSize()
+        vp = self.viewport()
+        px = min(vp_pos.x() + 16, vp.width() - lbl.width() - 4)
+        py = vp_pos.y() - lbl.height() - 12
+        if py < 4:
+            py = vp_pos.y() + 24
+        lbl.move(vp.mapToGlobal(QPoint(max(4, px), max(4, py))))
+        lbl.show()
+
     def add_under_overlay(self, item):
         """Laag (met _image en _on_change) die onder nacht/grijze lijn wordt ingebakken."""
         item._on_change = self._compose_soon
@@ -1658,6 +1691,18 @@ class MapView(QGraphicsView):
             sat = self._sat_layer.find_sat_near(scene_pt.x(), scene_pt.y(), max(6.0, 16.0 / zoom))
         self._show_sat_label(sat, vp_pos.toPoint())
 
+        # Layers with a hover card (decoder stations)
+        rows = None
+        for lay in getattr(self, "_hover_layers", []):
+            try:
+                if lay.scene() is self.scene() and lay.isVisible():
+                    rows = lay.tooltip_at(scene_pt.x(), scene_pt.y(), max(6.0, 14.0 / zoom))
+            except RuntimeError:
+                continue
+            if rows:
+                break
+        self._show_hover_card(rows, vp_pos.toPoint())
+
         # Maidenhead squares
         idx = None
         if self._maidenhead.isVisible():
@@ -1669,6 +1714,7 @@ class MapView(QGraphicsView):
     def _clear_hover(self):
         self._hide_callsign_popup()
         self._show_sat_label(None, None)
+        self._show_hover_card(None, None)
         self._mh_hover.set_hover(None)
         self._show_mh_label(None, None)
 
@@ -1678,6 +1724,7 @@ class MapView(QGraphicsView):
 
     def hideEvent(self, event):
         self._show_sat_label(None, None)      # zwevend venstertje niet laten staan
+        self._show_hover_card(None, None)
         super().hideEvent(event)
 
     def _show_mh_label(self, idx, vp_pos):

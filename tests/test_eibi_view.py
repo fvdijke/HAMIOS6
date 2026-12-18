@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from hud import eibi_view as EV
+from hud.strings import t as t_
 
 ROWS = [
     ["kHz:75", "Time(UTC):93", "Days:59", "ITU:49", "Station:201", "Lng:49", "Target:62", "Remarks:135"],
@@ -150,6 +151,20 @@ class ViewTests(unittest.TestCase):
         hh2 = v2.table.horizontalHeader()
         self.assertEqual(hh2.logicalIndex(0), tune)
         self.assertEqual(hh2.sectionSize(band), 150)
+        # a column added in a later version keeps its place; the saved order of the rest stays
+        from hud.listen_common import setup_table
+        from PySide6.QtWidgets import QTableView
+        from hud.listen_views import _Model
+        cols = list(v.COLS)
+        self.cfg.listen_col_widths["digital:order"] = [c for c in ["tune"] + cols if c != "region"][:len(cols) - 1]
+        tv = QTableView()
+        self._keep.append(tv)
+        setup_table(tv, _Model(cols, {}), v.WIDTHS, cols, v.STRETCH, self.cfg, "digital")
+        h3 = tv.horizontalHeader()
+        got = [cols[h3.logicalIndex(i)] for i in range(h3.count())]
+        self.assertEqual(got[0], "tune")
+        self.assertIn("region", got)
+        self.assertEqual(got.index("region"), got.index("band") + 1)
 
     def test_digital_view_filter_and_mode(self):
         from hud.listen_views import DigitalView
@@ -162,6 +177,132 @@ class ViewTests(unittest.TestCase):
         d = v.detail(v.model.rows[0])
         self.assertEqual(d["tunes"][0][2], "FT8")             # radio krijgt de datamode
         self.assertEqual(d["tunes"][0][1], 14074000)
+
+
+    # ── own frequencies ─────────────────────────────────────────────────────
+    def _own(self):
+        from modules import user_freqs as UF
+        self.addCleanup(lambda: os.path.exists(UF.path()) and os.remove(UF.path()))
+        e = UF.put({"khz": 6070, "name": "Radio Noordzee", "mode": "AM", "utc": UF.norm_utc("7:00-9:30"),
+                    "days": "", "note": "zondag"})
+        return UF, e
+
+    def test_own_list_file_and_validation(self):
+        UF, e = self._own()
+        self.assertEqual(e["utc"], "0700-0930")
+        self.assertEqual(UF.norm_utc("2500-0100"), "")
+        self.assertEqual([x["name"] for x in UF.load()], ["Radio Noordzee"])
+        e2 = UF.put(dict(e, name="Radio Northsea"))                  # same id: replaced
+        self.assertEqual([x["name"] for x in UF.load()], ["Radio Northsea"])
+        self.assertTrue(UF.remove(e2["id"]))
+        self.assertEqual(UF.load(), [])
+        self.assertTrue(os.path.basename(UF.path()) == "hamios_user_freqs.json")
+
+    def test_own_rows_in_every_list(self):
+        from unittest import mock
+        from hud.listen_views import DigitalView, SpyView
+        from hud import user_freqs_ui as UI
+        UF, e = self._own()
+        v = self._eibi()
+        with mock.patch("hud.eibi_view.save_config"):
+            v.on_air.setChecked(False)
+        self.assertEqual([r.khz for r in v.model.recs], [5000, 6070, 9420, 11690])   # own at its place
+        self.assertEqual(v.model.recs[1].user["id"], e["id"])
+        v.own_bar.only.setChecked(True)
+        self.assertEqual(len(v.model.recs), 1)
+        d = EV.detail_for(v.model.recs[0])
+        self.assertEqual(d["tunes"][0][1:], (6070000, "AM"))
+        self.assertEqual(d["fav"]["user"], e["id"])
+        self.assertIsNotNone(v.find(d["fav"]))
+        spy, dig = SpyView(self.core), DigitalView(self.core)
+        self._keep += [spy, dig]
+        for w in (spy, dig):
+            i = next(i for i, r in enumerate(w.model.rows) if r.get("_user"))
+            self.assertEqual(w.model.rows[i]["_user"]["id"], e["id"])
+            self.assertEqual(w.model.tune_hz(i), 6070000)
+            self.assertIsNotNone(w.find(d["fav"]))
+        names = [r["name"].lower() for r in spy.model.rows if r["_active"]]
+        self.assertEqual(names, sorted(names))                                   # by name, own included
+        khz = [r["_user"]["khz"] if r.get("_user") else r["_khz"] for r in dig.model.rows]
+        self.assertEqual(khz, sorted(khz))                                       # by frequency, own included
+        UF.put(dict(e, khz=7300))                                    # change: all lists follow
+        UI.changed()
+        self.assertEqual(next(r for r in spy.model.rows if r.get("_user"))["_user"]["khz"], 7300)
+        own_dig = next(r for r in dig.model.rows if r.get("_user"))
+        self.assertEqual((own_dig["_user"]["khz"], own_dig["band"]), (7300, "40m"))
+        self.assertEqual(next(r for r in v.model.recs if r.user).khz, 7300)
+        pre = v._prefill(next(r for r in v.all if r.station == "WWV"))   # copy a broadcast
+        self.assertEqual((pre["khz"], pre["name"], pre["utc"]), (5000.0, "WWV", "0000-2400"))
+
+    def test_new_own_frequency_lands_at_its_place(self):
+        from unittest import mock
+        from modules import user_freqs as UF
+        from hud.listen_views import DigitalView
+        from hud.user_freqs_ui import UserFreqEditor
+        self.addCleanup(lambda: os.path.exists(UF.path()) and os.remove(UF.path()))
+        v = self._eibi()
+        with mock.patch("hud.eibi_view.save_config"):
+            v.on_air.setChecked(False)
+        dig = DigitalView(self.core)
+        self._keep.append(dig)
+        v.resize(900, 600)
+        v.show()
+        dig.resize(900, 600)
+        dig.show()
+        got = []
+        v.picked.connect(got.append)
+        dlg = UserFreqEditor()
+        self._keep.append(dlg)
+        dlg.khz.setText("9400")
+        dlg.name.setText("Mijn station")
+        dlg._ok()
+        khz = [r.khz for r in v.model.recs]
+        self.assertEqual(khz, sorted(khz))
+        self.assertIn("4", v.status.text().split()[2])                     # "4 of 4": own ones count too
+        sel = v.table.selectionModel().selectedRows()
+        self.assertEqual(len(sel), 1)
+        self.assertEqual(v.model.recs[sel[0].row()].khz, 9400)          # selected, between 5000 and 9420
+        self.assertEqual(got[-1]["big"], "9400 kHz")                       # detail panel follows
+        dsel = dig.table.selectionModel().selectedRows()                   # other lists: also at its place
+        self.assertEqual(dig.model.rows[dsel[0].row()]["_user"]["khz"], 9400)
+        v.band.setCurrentIndex(next(i for i in range(v.band.count())       # 49m: 9400 filtered out, says so
+                                    if v.band.itemText(i).startswith("49m")))
+        ed = UserFreqEditor(UF.load()[0])
+        self._keep.append(ed)
+        ed._ok()
+        self.assertIn(t_("ufreq.hidden_by_filter")[:10], v.status.text())
+        v.hide()
+        dig.hide()
+
+    def test_editor_adds_and_deletes(self):
+        from modules import user_freqs as UF
+        from hud.user_freqs_ui import UserFreqEditor
+        self.addCleanup(lambda: os.path.exists(UF.path()) and os.remove(UF.path()))
+        dlg = UserFreqEditor()
+        self._keep.append(dlg)
+        dlg.khz.setText("abc")
+        dlg._ok()
+        self.assertTrue(dlg.msg.text())
+        dlg.khz.setText("9420")
+        dlg.utc.setText("25:00-26:00")
+        dlg._ok()
+        self.assertEqual(UF.load(), [])
+        dlg.utc.setText("")
+        dlg._ok()
+        self.assertEqual([x["khz"] for x in UF.load()], [9420.0])
+        ed = UserFreqEditor(UF.load()[0])
+        self._keep.append(ed)
+        ed._delete()
+        self.assertEqual(UF.load(), [])
+
+    def test_tuned_button_state(self):
+        from hud import listen_common as LC
+        v = self._eibi()
+        LC.set_tuned(5000000)
+        self.assertEqual(LC.tuned_hz(), 5000000)
+        self.assertEqual(v.model.tune_hz(next(i for i, r in enumerate(v.model.recs) if r.khz == 5000)), 5000000)
+        LC.set_tuned(None)
+        self.assertIsNone(LC.tuned_hz())
 
 
 if __name__ == "__main__":

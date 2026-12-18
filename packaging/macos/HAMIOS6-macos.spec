@@ -55,6 +55,7 @@ a = Analysis(
         'PySide6.QtGui',
         'PySide6.QtWidgets',
         'PySide6.QtNetwork',
+        'PySide6.QtMultimedia',           # FT8/FT4-decoder: geluidsingang
         'serial',
         'serial.tools',
         'serial.tools.list_ports',
@@ -119,6 +120,7 @@ app = BUNDLE(
         'CFBundleShortVersionString': VERSION,
         'CFBundleVersion': VERSION,
         'NSHighResolutionCapable': True,
+        'NSMicrophoneUsageDescription': 'HAMIOS decodes FT8 and FT4 from the audio of your radio (receive only).',
         'LSMinimumSystemVersion': '12.0',
         'LSApplicationCategoryType': 'public.app-category.utilities',
         'NSHumanReadableCopyright': 'HAMIOS — https://hamios.space',

@@ -54,6 +54,21 @@ class ListenPage(QWidget):
             self.group.addButton(b)
             head.addWidget(b)
             self.tab_buttons[key] = b
+        # Digital modes: knop naar de decoder (zwevend venster, op elk scherm)
+        head.addSpacing(10)
+        self.digi_btn = QPushButton(t("digi.open"))
+        self.digi_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.digi_btn.setFont(S.ui_font(13, QFont.Weight.DemiBold))
+        self.digi_btn.setFixedHeight(36)
+        self.digi_btn.setToolTip(t("digi.open_tip"))
+        self.digi_btn.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: rgba(255,154,31,0.12);"
+                                    " border: 1px solid rgba(255,154,31,0.5); border-radius: 10px; padding: 0 16px; }"
+                                    "QPushButton:hover { background: rgba(255,154,31,0.22); }"
+                                    "QPushButton:disabled { color: #5c6772; background: rgba(255,255,255,0.02);"
+                                    " border-color: rgba(255,255,255,0.06); }")
+        self.digi_btn.clicked.connect(self._open_digi)
+        self.digi_btn.hide()
+        head.addWidget(self.digi_btn)
         head.addStretch(1)
         v.addLayout(head)
         self.stack = QStackedWidget()
@@ -67,6 +82,11 @@ class ListenPage(QWidget):
         from .qtutil import on
         from .tune_gate import tune_gate
         gate = tune_gate(core.cat)
+        # Decoder: alleen grijs als CAT uit staat in de instellingen. Hij heeft
+        # alleen geluid nodig; zonder antwoordende radio is alleen de frequentie onbekend.
+        self._cat = core.cat
+        core.cat.state_changed.connect(self._digi_btn_state)
+        self._digi_btn_state()
         set_tune_check(lambda: gate.ok)                  # Tune-knoppen in de lijsten grijs zonder radio
         on(self, gate.changed, lambda _ok: [w.viewport().update()
                                             for w in self.findChildren(QAbstractItemView)])
@@ -120,20 +140,41 @@ class ListenPage(QWidget):
         for k, b in self.tab_buttons.items():
             b.setChecked(k == key)
         self.current = key
+        self.digi_btn.setVisible(key == "digital")
         self.side.set_detail(self._details.get(key))
         self.side.say("")
         self.side.refresh_favs()
         self._place()
 
+    def _digi_btn_state(self, *_):
+        on = getattr(self._cat, "state", "off") != "off"
+        self.digi_btn.setEnabled(on)
+        self.digi_btn.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
+        self.digi_btn.setToolTip(t("digi.open_tip") if on else t("digi.need_cat"))
+
+    def _open_digi(self):
+        win = self.window()
+        if hasattr(win, "open_digi"):
+            win.open_digi()
+
     # ── kiezen, afstemmen, favorieten ────────────────────────────────────────
     def _picked(self, key: str, d: dict):
         self._details[key] = d
+        fav = d.get("fav") or {}
+        win = self.window()
+        if key == "digital" and fav.get("khz") and hasattr(win, "digi_pick"):
+            win.digi_pick(int(round(float(fav["khz"]) * 1000)), fav.get("mode", ""))   # decoder follows
         if key == self.current:
             self.side.set_detail(d)
             self.side.say("")
 
     def _tune(self, hz: int, mode: str, what: str):
         ok, msg = self._core.tune(int(hz), mode or None)
+        from PySide6.QtWidgets import QAbstractItemView
+        from .listen_common import set_tuned
+        set_tuned(hz if ok else None)                    # Tune-knop van die regel staat 'aan'
+        for w in self.findChildren(QAbstractItemView):
+            w.viewport().update()
         f = f"{hz / 1000:g} kHz {mode}".strip()
         if ok is None:
             self.side.say(t("bands.no_cat"), S.AMBER)

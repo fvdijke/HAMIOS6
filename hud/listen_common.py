@@ -37,7 +37,7 @@ TABLE_QSS = (
     "QTableView::item { padding: 0 6px; border: none; }"
     "QTableView::item:hover { background: rgba(255,255,255,0.04); }"
     f"QHeaderView::section {{ background: transparent; color: {S.MUTED}; border: none;"
-    " border-bottom: 1px solid rgba(255,255,255,0.08); border-right: 1px solid rgba(255,255,255,0.10);"
+    " border-bottom: 1px solid rgba(255,255,255,0.08); border-right: 1px solid rgba(255,255,255,0.20);"
     " padding: 6px 8px; font-size: 11px; letter-spacing: 1px; }"
     f"QHeaderView::section:hover {{ color: {S.TEXT}; background: rgba(255,255,255,0.05); }}"
     "QScrollBar:vertical { width: 8px; background: transparent; }"
@@ -101,6 +101,12 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     allw = dict((getattr(cfg, "listen_col_widths", {}) or {})) if cfg is not None and store else {}
     saved = dict(allw.get(store, {}))
     order = [k for k in allw.get(store + ":order", []) if k in cols]
+    if order:                                      # new columns since: at their own place, rest as saved
+        for k in cols:
+            if k not in order:
+                i = cols.index(k)
+                before = next((order.index(c) + 1 for c in reversed(cols[:i]) if c in order), 0)
+                order.insert(before, k)
     hh.setMinimumSectionSize(40)
     hh.setSectionsMovable(True)                    # kop verslepen = kolom verplaatsen
     hh.setStretchLastSection(True)                 # alleen de laatste kolom vult de rest
@@ -112,6 +118,10 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     if sorted(order) == sorted(cols):              # opgeslagen volgorde terugzetten
         for target, k in enumerate(order):
             hh.moveSection(hh.visualIndex(cols.index(k)), target)
+    for k in allw.get(store + ":hidden", []):      # verborgen kolommen
+        if k in cols:
+            hh.setSectionHidden(cols.index(k), True)
+    changed = lambda: None                         # noqa: E731 (zonder cfg niets bewaren)
     if cfg is not None and store:
         from PySide6.QtCore import QTimer
         timer = QTimer(table)
@@ -121,14 +131,48 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
         def remember():
             last = hh.logicalIndex(hh.count() - 1)       # vult de rest: breedte niet bewaren
             data = dict(getattr(cfg, "listen_col_widths", {}) or {})
-            data[store] = {k: hh.sectionSize(i) for i, k in enumerate(cols) if i != last}
+            data[store] = {k: hh.sectionSize(i) for i, k in enumerate(cols)
+                           if i != last and not hh.isSectionHidden(i)}
             data[store + ":order"] = [cols[hh.logicalIndex(v)] for v in range(hh.count())]
+            data[store + ":hidden"] = [k for i, k in enumerate(cols) if hh.isSectionHidden(i)]
             cfg.listen_col_widths = data
             save_config(cfg)
         timer.timeout.connect(remember)
         hh.sectionResized.connect(lambda *_a: timer.start())
         hh.sectionMoved.connect(lambda *_a: timer.start())
         table._width_timer = timer
+        changed = timer.start
+
+    # rechtsklik op de koppen: kolommen aan/uit en de standaardindeling terug
+    def reset():
+        for i, k in enumerate(cols):
+            hh.setSectionHidden(i, False)
+            hh.moveSection(hh.visualIndex(i), i)
+            hh.resizeSection(i, int(widths.get(k, 320 if k == stretch else 100)))
+        changed()
+
+    def toggle(i: int, on: bool):
+        if not on and sum(not hh.isSectionHidden(j) for j in range(hh.count())) <= 1:
+            return                                     # er blijft altijd een kolom over
+        hh.setSectionHidden(i, not on)
+        changed()
+
+    def menu(pos):
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(hh)
+        for i, k in enumerate(cols):
+            name = model.headerData(i, Qt.Orientation.Horizontal) or k.title()
+            a = m.addAction(str(name))
+            a.setCheckable(True)
+            a.setChecked(not hh.isSectionHidden(i))
+            a.toggled.connect(lambda on, i=i: toggle(i, on))
+        m.addSeparator()
+        m.addAction(t("listen.cols_reset")).triggered.connect(reset)
+        m.exec(hh.mapToGlobal(pos))
+
+    hh.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+    hh.customContextMenuRequested.connect(menu)
+    table._cols_reset, table._cols_toggle = reset, toggle
 
 
 def on_tune_button(table, index) -> bool:
@@ -142,6 +186,15 @@ def on_tune_button(table, index) -> bool:
 
 
 _TUNE_OK = [lambda: True]          # gezet door ListenPage (CAT-status)
+_TUNED = [None]                    # hz waarop het laatst is afgestemd: die knop staat 'aan'
+
+
+def set_tuned(hz: int | None):
+    _TUNED[0] = int(hz) if hz else None
+
+
+def tuned_hz() -> int | None:
+    return _TUNED[0]
 
 
 def set_tune_check(fn):
@@ -184,10 +237,13 @@ class ListDelegate(QStyledItemDelegate):
             bw = min(r.width() - 12, 78)               # knop houdt zijn maat, ook in een brede kolom
             btn = QRectF(r.left() + 6, r.center().y() - 14, bw, 28)
             ok = tune_allowed()                        # zonder radio: grijs
-            p.setPen(QPen(QColor(255, 154, 31, 140) if ok else QColor(255, 255, 255, 30), 1))
-            p.setBrush(Qt.BrushStyle.NoBrush)
+            hz = model.tune_hz(index.row()) if hasattr(model, "tune_hz") else None
+            on = ok and hz is not None and hz == _TUNED[0]          # hierop afgestemd: omgekeerd
+            edge = QColor(S.GREEN) if on else (QColor(255, 154, 31, 140) if ok else QColor(255, 255, 255, 30))
+            p.setPen(QPen(edge, 1))
+            p.setBrush(QColor(S.GREEN) if on else Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(btn, 8, 8)
-            p.setPen(QColor(S.ACCENT) if ok else QColor(255, 255, 255, 75))
+            p.setPen(QColor(S.ACCENT_INK) if on else (QColor(S.ACCENT) if ok else QColor(255, 255, 255, 75)))
             p.setFont(S.ui_font(12, QFont.Weight.DemiBold))
             p.drawText(btn, Qt.AlignmentFlag.AlignCenter, t("con.tune"))
         p.restore()

@@ -155,6 +155,8 @@ class HudWindow(QMainWindow):
             self.dock.overview_toggled.connect(self._toggle_overview)
         else:
             self.dock.overview.hide()
+        self.digi_window = None
+        self._digi_pick = None                 # (hz, mode) picked in Listen › Digital modes                          # FT8/FT4-decoder: pas bouwen bij openen
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
         self.topbar.alerts_requested.connect(self._on_alerts)
         from .topbar import WinControls
@@ -262,6 +264,49 @@ class HudWindow(QMainWindow):
         if getattr(self.cfg, "hud_view", "") != key:
             self.cfg.hud_view = key
         self._layout()
+
+    def open_digi(self):
+        """Decoder openen (knop in Luisteren › Digital modes)."""
+        if self.core is None:
+            return
+        if self.digi_window is None:
+            from .digi_window import DigiWindow
+            from .movable import make_movable
+            self.digi_window = DigiWindow(self.core, self.cat, self._root)
+            make_movable(self.digi_window, "win.digi", self.cfg, self.digi_window.hide_window, self._layout)
+            self.digi_window.closed.connect(self._layout)
+            self.digi_window.view_toggle.connect(self._digi_view_toggle)
+            self.view_changed.connect(lambda k: self.digi_window.set_on_map(k == "map"))
+        if self._digi_pick is not None:
+            self.digi_window.set_station(*self._digi_pick)
+        self.digi_window.open()
+        if self.map is not None:
+            self.dock.select("map")              # the heard stations are drawn on the map behind it
+        self.digi_window.set_on_map(self.stack.currentWidget() is self.views.get("map"))
+        self._layout()
+        self.digi_window.setFocus()
+
+    def _digi_view_toggle(self):
+        """Decoder button: map behind the decoder, or back to Listen › Digital modes."""
+        if self.stack.currentWidget() is self.views.get("map"):
+            self.dock.select("listen")
+            lp = self.views.get("listen")
+            if lp is not None and hasattr(lp, "select"):
+                lp.select("digital")
+        else:
+            self.dock.select("map")
+        self._layout()
+
+    def digi_pick(self, hz: int, mode: str):
+        """Row picked in Listen › Digital modes: the decoder takes its frequency and mode.
+        With an open decoder and a radio that answers, the radio tunes there too."""
+        self._digi_pick = (int(hz), mode)
+        w = self.digi_window
+        if w is None:
+            return
+        w.set_station(int(hz), mode)
+        if w.isVisible() and self.core is not None and getattr(self.cat, "state", "off") == "online":
+            self.core.tune(int(hz), mode or None)
 
     def _toggle_overview(self, on: bool):
         if self.overview_popup is None:
@@ -528,6 +573,16 @@ class HudWindow(QMainWindow):
             op.setGeometry((r.width() - ow) // 2, r.height() - m - S.DOCK_H - S.GAP - oh, ow, oh)
             from .movable import apply_pos
             apply_pos(op)                                # versleept: eigen plek (binnen het venster)
+        dw_ = getattr(self, "digi_window", None)
+        if dw_ is not None and not dw_.isHidden():
+            size = dw_._mover.saved_size() if getattr(dw_, "_mover", None) else None
+            ww = min(820, r.width() - 2 * m)
+            wh = min(820, bottom - top)
+            if size:
+                ww, wh = max(1, min(size[0], r.width())), max(1, min(size[1], r.height()))
+            dw_.setGeometry(m, top, ww, wh)
+            from .movable import apply_pos
+            apply_pos(dw_)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = right_edge - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
@@ -537,7 +592,8 @@ class HudWindow(QMainWindow):
             lp = getattr(self.views.get(vk), "layers", None)
             if lp is not None and lp.parentWidget() is self._root and not lp.isHidden():
                 layers = lp
-        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.winctl, self.dock, self.overview_popup, layers,
+        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.winctl, self.dock, self.overview_popup,
+                  getattr(self, "digi_window", None), layers,
                   self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()
@@ -552,6 +608,8 @@ class HudWindow(QMainWindow):
         import threading
         self.cfg.last_session = _dt.datetime.now().strftime("%d %b %H:%M")
         save_config(self.cfg)
+        if getattr(self, "digi_window", None) is not None:
+            self.digi_window.rx.stop()                   # geluidskaart vrijgeven
         self.hide()
         QApplication.processEvents()
         # CAT: COM-poort netjes sluiten, maar hooguit 1 s wachten (lopende vraag aan de radio)
