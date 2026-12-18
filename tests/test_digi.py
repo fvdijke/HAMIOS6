@@ -374,18 +374,38 @@ class WindowTests(unittest.TestCase):
         cat._state = "online"
         cat.state_changed.emit("online")
         self.assertTrue(lp.digi_btn.isEnabled())
+        win.dock.select("listen")                          # the button lives in Listen › Digital modes
         win.open_digi()                                    # (button is grey: CAT off in the test)
         app.processEvents()
         dw = win.digi_window
         self.assertTrue(dw.isVisible())
-        self.assertIs(win.stack.currentWidget(), win.views["map"])       # stations: map behind it
+        self.assertEqual(dw.fall.notice, "")                              # radio online: waterfall
+        cat._state = "off"
+        cat.state_changed.emit("off")
+        self.assertEqual(dw.fall.notice, t("digi.fall_cat_off"))          # CAT off: grey notice
+        import numpy as np
+        dw.fall.add_line(np.zeros(64))
+        self.assertIsNone(dw.fall._img)                                   # ...and no waterfall
+        cfg.cat_enabled = True
+        cat._state = "offline"
+        cat.state_changed.emit("offline")
+        self.assertEqual(dw.fall.notice, t("digi.fall_offline"))
+        cat._state = "online"
+        cat.state_changed.emit("online")
+        self.assertEqual(dw.fall.notice, "")
+        dw.fall.add_line(np.zeros(64))
+        self.assertIsNotNone(dw.fall._img)
+        self.assertIs(win.stack.currentWidget(), win.views["listen"])    # opening keeps the list
+        self.assertEqual(dw.view_btn.text(), t("digi.to_map"))
+        dw.view_btn.click()                                               # map behind the decoder
+        self.assertIs(win.stack.currentWidget(), win.views["map"])
+        self.assertTrue(win.dock.buttons["map"].isChecked())
         self.assertEqual(dw.view_btn.text(), t("digi.to_list"))
         dw.view_btn.click()                                               # back to the mode list
         self.assertIs(win.stack.currentWidget(), win.views["listen"])
         self.assertEqual(win.views["listen"].current, "digital")
         self.assertTrue(win.dock.buttons["listen"].isChecked())          # dock follows
         self.assertFalse(win.dock.buttons["map"].isChecked())
-        self.assertEqual(dw.view_btn.text(), t("digi.to_map"))
         dw.view_btn.click()
         self.assertIs(win.stack.currentWidget(), win.views["map"])
         # columns: hide one via the header menu, then back to the default layout
@@ -425,6 +445,9 @@ class WindowTests(unittest.TestCase):
         from modules.digi.map_layer import band_color
         self.assertEqual(dw.model.data(dw.model.index(0, bc), Qt.ItemDataRole.ForegroundRole).name(),
                          band_color("20m"))
+        mc = _Model.COLS.index("mode")                                       # mode column, right after band
+        self.assertEqual(mc, bc + 1)
+        self.assertEqual(dw.model.data(dw.model.index(0, mc)), dw.rx.mode)
         self.assertEqual(set(dw._layer.stations()), {"K1ABC", "JA1XYZ"})
         dw._set_filter("me")
         self.assertEqual([r["call"] for r in dw.model.rows], ["K1ABC"])
@@ -447,3 +470,47 @@ class WindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WaterfallFilterTests(unittest.TestCase):
+    """Noise filter of the decoder waterfall (display only)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _lines(self, n=300, carrier=True, signal_at=None):
+        import numpy as np
+        rng = np.random.default_rng(3)
+        out = []
+        for i in range(n):
+            db = -60 + 8 * np.linspace(0, 1, 300) + rng.normal(0, 2.5, 300)   # sloped noise floor
+            if carrier:
+                db[175] += 25                                                # steady carrier
+            if signal_at is not None and i % 150 >= 20:                      # FT8-like: 13 s on, 2 s off
+                db[signal_at:signal_at + 5] += 15
+            out.append(db)
+        return out
+
+    def test_levels_mute_carrier_keep_signal(self):
+        from hud.digi_window import Waterfall
+        lines = self._lines(signal_at=90)
+        res = {}
+        for lvl in Waterfall.FILTERS:
+            w = Waterfall()
+            w.set_filter(lvl)
+            for i, db in enumerate(lines):
+                v = w.filtered(db)
+                if i == 270:                                     # ~27 s in, the station is on air
+                    res[lvl] = v
+        off, light, strong = res[0], res[1], res[2]
+        self.assertGreater(off[175], 0.8)                        # off: carrier bright
+        self.assertLess(light[175], 0.3)                         # light/strong: carrier muted
+        self.assertLess(strong[175], 0.2)
+        self.assertGreater(light[92], 0.4)                       # the signal stays visible
+        self.assertGreater(strong[92], 0.3)
+        self.assertLess(float(strong[200:260].mean()), float(light[200:260].mean()))   # strong: calmer background
+        w = Waterfall()
+        w.set_filter(7)                                          # unknown level: light
+        self.assertEqual(w.filter, 1)

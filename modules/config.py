@@ -123,6 +123,7 @@ class AppConfig:
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
     listen_notes:       str   = ""          # Listen: notitieblok (rechts, boven de favorieten)
     digi_audio_device:  str   = ""          # FT8/FT4-decoder: geluidsingang (QtMultimedia-id; leeg = standaard)
+    digi_wf_filter:     int   = 1           # decoder waterfall noise filter: 0 off, 1 light, 2 strong (display only)
     digi_mode:          str   = "FT8"       # FT8/FT4-decoder: mode
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)
 
@@ -172,6 +173,9 @@ class AppConfig:
     cat_radio_type: str   = "Yaesu"
     cat_civ_addr:   int   = 0x58   # Icom standaard adres 0x58
     cat_data_mode:  str   = "USB"  # radiomode voor FT8/FT4/WSPR: "USB" of "PKT-U" (DATA-U)
+    cat_hamlib_model: int = 0      # Hamlib-modelnummer (rigctld -l), bij radiotype "Hamlib (300+ radios)"
+    cat_hamlib_name:  str = ""     # "Yaesu FT-950": voor de weergave
+    cat_rigctld_path: str = ""     # leeg = automatisch zoeken (meegeleverd, PATH, WSJT-X)
 
     # ── Rotor (azimutale kaart) ───────────────────────────────────────────────
     rotor_type:     str   = ""     # "" (geen), "gs232" (serieel) of "rotctld" (netwerk)

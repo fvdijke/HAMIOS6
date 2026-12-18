@@ -234,6 +234,51 @@ class ViewTests(unittest.TestCase):
         pre = v._prefill(next(r for r in v.all if r.station == "WWV"))   # copy a broadcast
         self.assertEqual((pre["khz"], pre["name"], pre["utc"]), (5000.0, "WWV", "0000-2400"))
 
+    def test_own_frequency_lists_and_own_list_tab(self):
+        from unittest import mock
+        from hud.listen_views import DigitalView, SpyView, UserView
+        from hud.listen_common import SelectedPanel
+        from hud.user_freqs_ui import UserFreqEditor
+        from hud import user_freqs_ui as UI
+        UF, e = self._own()
+        self.assertEqual(e["lists"], list(UF.LISTS))                       # new / old entries: everywhere
+        v = self._eibi()
+        with mock.patch("hud.eibi_view.save_config"):
+            v.on_air.setChecked(False)
+        spy, dig, own = SpyView(self.core), DigitalView(self.core), UserView(self.core)
+        self._keep += [spy, dig, own]
+        self.assertEqual(len(own.model.rows), 1)                            # Own list tab
+        self.assertIn(t_("ufreq.list.eibi"), own.model.rows[0]["lists"])
+        dlg = UserFreqEditor(UF.load()[0])                                  # edit: only Digital + Own list
+        self._keep.append(dlg)
+        self.assertTrue(all(cb.isChecked() for cb in dlg.lists.values()))
+        dlg.lists["eibi"].setChecked(False)
+        dlg.lists["spy"].setChecked(False)
+        dlg._ok()
+        self.assertEqual(UF.load()[0]["lists"], ["digital", "user"])
+        self.assertFalse(any(r.user for r in v.model.recs))
+        self.assertFalse(any(r.get("_user") for r in spy.model.rows))
+        self.assertTrue(any(r.get("_user") for r in dig.model.rows))
+        self.assertEqual(own.model.rows[0]["lists"], t_("ufreq.list.digital"))
+        dlg2 = UserFreqEditor(UF.load()[0])                                 # none ticked: says so, keeps it
+        self._keep.append(dlg2)
+        for cb in dlg2.lists.values():
+            cb.setChecked(False)
+        dlg2._ok()
+        self.assertEqual(dlg2.msg.text(), t_("ufreq.need_list"))
+        self.assertEqual(UF.load()[0]["lists"], ["digital", "user"])
+        side = SelectedPanel(self.core)                                     # detail panel: Edit button
+        self._keep.append(side)
+        side.set_detail(own.own_detail(own.model.rows[0]))
+        with mock.patch("hud.user_freqs_ui.open_editor") as op:
+            side.edit_btn.click()
+        op.assert_called_once()
+        self.assertEqual(op.call_args[0][1]["id"], e["id"])
+        UF.remove(e["id"])
+        UI.changed()
+        self.assertEqual(own.model.rows, [])
+        self.assertFalse(own.empty.isHidden())                              # empty list: explains how
+
     def test_new_own_frequency_lands_at_its_place(self):
         from unittest import mock
         from modules import user_freqs as UF

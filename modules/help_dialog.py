@@ -602,7 +602,8 @@ Ondersteunde radiotypes:</p>
 <li><b>Yaesu FT-817/857/897</b> — binair 5-byte-protocol (8N2)</li>
 <li><b>Kenwood / Elecraft</b> — FA-commando (11 cijfers), modus via MD</li>
 <li><b>Icom CI-V</b> — binair BCD-protocol, frequentie én modus (adres instelbaar)</li>
-<li><b>Hamlib rigctld</b> — via het netwerk: vrijwel elke radio die Hamlib kent (200+)</li>
+<li><b>Hamlib (300+ radio's)</b> — kies <b>merk</b> en <b>type</b>; HAMIOS start Hamlib (rigctld) zelf met je COM-poort en snelheid. Meegeleverd bij Windows; macOS: <code>brew install hamlib</code>, Linux/Pi: <code>sudo apt install libhamlib-utils</code></li>
+<li><b>Hamlib rigctld</b> — via het netwerk: een rigctld die je zelf start (of van een ander programma)</li>
 <li><b>flrig</b> — via het netwerk (XML-RPC)</li>
 </ul>
 
@@ -1326,7 +1327,8 @@ Supported radio types:</p>
 <li><b>Yaesu FT-817/857/897</b> — binary 5-byte protocol (8N2)</li>
 <li><b>Kenwood / Elecraft</b> — FA command (11 digits), mode via MD</li>
 <li><b>Icom CI-V</b> — binary BCD protocol, frequency and mode (address configurable)</li>
-<li><b>Hamlib rigctld</b> — over the network: practically every radio Hamlib knows (200+)</li>
+<li><b>Hamlib (300+ radios)</b> — choose <b>brand</b> and <b>model</b>; HAMIOS starts Hamlib (rigctld) itself with your COM port and speed. Included on Windows; macOS: <code>brew install hamlib</code>, Linux/Pi: <code>sudo apt install libhamlib-utils</code></li>
+<li><b>Hamlib rigctld</b> — over the network: a rigctld you start yourself (or from another program)</li>
 <li><b>flrig</b> — over the network (XML-RPC)</li>
 </ul>
 <h4>Setup (Settings → CAT)</h4>

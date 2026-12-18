@@ -482,6 +482,7 @@ class SettingsScreen(GlassPanel):
             v = getattr(cfg, f.enabled_if, False)
             on = (f.enabled_if_text in str(v)) if f.enabled_if_text else bool(v)
             self.editors[f.attr][0].setEnabled(on)
+        self._sync_hamlib()
 
     def _locator(self, text: str):
         from modules.settings_dialog import locator_to_latlon
@@ -653,6 +654,7 @@ class SettingsScreen(GlassPanel):
             self._core.cat.apply_config(self._core.cfg)      # weer verbinden zoals ingesteld
 
     def _extra_cat_presets(self, lay):
+        self._hamlib_box(lay)
         lay.addWidget(label(t("set6.presets"), S.ui_font(12), S.MUTED))
         row = []
         for name, rtype, baud, bits, par, stop in [
@@ -666,6 +668,186 @@ class SettingsScreen(GlassPanel):
             b.clicked.connect(lambda _=False, v=(rtype, baud, bits, par, stop): self._preset(*v))
             row.append(b)
         self._buttons(lay, *row)
+
+    # ── bewaarde CAT-instellingen: terugvallen op een combinatie die werkte ─────
+    def _extra_cat_saved(self, lay):
+        new = QHBoxLayout()
+        self.cs_name = QLineEdit()
+        self.cs_name.setPlaceholderText(t("catsave.name_ph"))
+        self.cs_name.returnPressed.connect(self._cs_save)
+        save = QPushButton(t("catsave.save"))
+        save.setObjectName("primary")
+        save.clicked.connect(self._cs_save)
+        new.addWidget(self.cs_name, 1)
+        new.addWidget(save)
+        lay.addLayout(new)
+        self.cs_list = QVBoxLayout()
+        self.cs_list.setSpacing(6)
+        lay.addLayout(self.cs_list)
+        self.cs_msg = label("", S.ui_font(12), S.MUTED)
+        self.cs_msg.setWordWrap(True)
+        lay.addWidget(self.cs_msg)
+        self._cs_fill()
+
+    def _cs_fill(self):
+        from modules import cat_setups as CS
+        while self.cs_list.count():
+            it = self.cs_list.takeAt(0)
+            if it.layout() is not None:
+                while it.layout().count():
+                    sub = it.layout().takeAt(0)
+                    if sub.widget():
+                        sub.widget().deleteLater()
+            if it.widget():
+                it.widget().deleteLater()
+        items = CS.load()
+        if not items:
+            self.cs_list.addWidget(label(t("catsave.none"), S.ui_font(12), S.MUTED))
+        for d in items:
+            row = QHBoxLayout()
+            name = label(d["name"], S.ui_font(14), S.TEXT)
+            name.setToolTip(CS.describe(d["values"]))
+            row.addWidget(name, 1)
+            for txt, fn, obj in ((t("catsave.use"), self._cs_use, "primary"),
+                                 (t("set6.prof_over"), self._cs_over, ""),
+                                 (t("set6.prof_del"), self._cs_del, "danger")):
+                b = QPushButton(txt)
+                if obj:
+                    b.setObjectName(obj)
+                b.setToolTip(CS.describe(d["values"]))
+                b.clicked.connect(lambda _=False, n=d["name"], f=fn: f(n))
+                row.addWidget(b)
+            self.cs_list.addLayout(row)
+
+    def _cs_say(self, text: str, ok: bool = True):
+        self.cs_msg.setText(text)
+        self.cs_msg.setStyleSheet(f"color: {S.GREEN if ok else S.RED}; background: transparent;")
+
+    def _cs_save(self):
+        from modules import cat_setups as CS
+        name = self.cs_name.text().strip()
+        if not name:
+            self._cs_say(t("catsave.need_name"), False)
+            return
+        CS.save(name, self._core.cfg)
+        self.cs_name.clear()
+        self._cs_fill()
+        self._cs_say(t("catsave.saved", name=name))
+
+    def _cs_over(self, name: str):
+        from modules import cat_setups as CS
+        CS.save(name, self._core.cfg)
+        self._cs_fill()
+        self._cs_say(t("catsave.saved", name=name))
+
+    def _cs_del(self, name: str):
+        from modules import cat_setups as CS
+        if QMessageBox.question(self, t("set6.prof_del"), t("catsave.delete_q", name=name)) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        CS.remove(name)
+        self._cs_fill()
+        self._cs_say("")
+
+    def _cs_use(self, name: str):
+        """Bewaarde instellingen terugzetten; CAT verbindt daarna opnieuw zoals ingesteld."""
+        from modules import cat_setups as CS
+        if not CS.apply(self._core.cfg, name):
+            return
+        for k in CS.KEYS:
+            self._refresh_editor(k)
+        self._hl_models = None                       # Hamlib-keuze opnieuw tonen
+        self._sync_enabled()
+        self._apply_timer.start()
+        self._cs_say(t("catsave.used", name=name))
+
+    # ── Hamlib: merk en type kiezen (radiotype "Hamlib (300+ radios)") ─────────
+    def _hamlib_box(self, lay):
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 6)
+        v.setSpacing(8)
+        self.hl_box = box
+        self.hl_brand, self.hl_model = QComboBox(), QComboBox()
+        for text, w in ((t("hl.brand"), self.hl_brand), (t("hl.model"), self.hl_model)):
+            w.setMaxVisibleItems(20)
+            h = QHBoxLayout()
+            h.setSpacing(12)
+            lb = label(text, S.ui_font(13), S.TEXT_2)
+            lb.setMinimumWidth(170)
+            h.addWidget(lb, 1)
+            w.setFixedWidth(S.FIELD_MAX_W)
+            h.addWidget(w, 0)
+            v.addLayout(h)
+        self.hl_info = label("", S.ui_font(12), S.MUTED)
+        self.hl_info.setWordWrap(True)
+        v.addWidget(self.hl_info)
+        lay.addWidget(box)
+        self._hl_models = None
+        self.hl_brand.currentTextChanged.connect(self._hl_fill_models)
+        self.hl_model.currentIndexChanged.connect(self._hl_pick)
+        self._sync_hamlib()
+
+    def _sync_hamlib(self):
+        from shiboken6 import isValid
+        if not hasattr(self, "hl_box") or not isValid(self.hl_box):    # andere tab: al opgeruimd
+            return
+        on = str(getattr(self._core.cfg, "cat_radio_type", "")).startswith("Hamlib (")
+        self.hl_box.setVisible(on)
+        if on and self._hl_models is None:
+            self._hl_load()
+
+    def _hl_load(self):
+        from modules import hamlib as H
+        cfg = self._core.cfg
+        exe = H.find_rigctld(getattr(cfg, "cat_rigctld_path", "") or "")
+        self._hl_models = H.list_models(exe) if exe else []
+        if not self._hl_models:
+            import sys
+            self.hl_info.setText(t("hl.missing") + ("" if sys.platform == "win32" else " " + t("hl.install")))
+            self.hl_info.setStyleSheet(f"color: {S.AMBER}; background: transparent;")
+            self.hl_brand.setEnabled(False)
+            self.hl_model.setEnabled(False)
+            return
+        self.hl_info.setText(t("hl.found", n=len(self._hl_models), ver=H.version(exe) or "rigctld"))
+        self.hl_info.setToolTip(exe)
+        self.hl_info.setStyleSheet(f"color: {S.MUTED}; background: transparent;")
+        cur = next((m for m in self._hl_models if m.num == int(getattr(cfg, "cat_hamlib_model", 0) or 0)), None)
+        self.hl_brand.blockSignals(True)
+        self.hl_brand.clear()
+        self.hl_brand.addItems(H.brands(self._hl_models))
+        if cur:
+            self.hl_brand.setCurrentText(cur.mfg)
+        else:
+            self.hl_brand.setCurrentIndex(-1)
+        self.hl_brand.blockSignals(False)
+        self._hl_fill_models(self.hl_brand.currentText(), keep=True)
+
+    def _hl_fill_models(self, brand: str, keep: bool = False):
+        from modules import hamlib as H
+        if not self._hl_models:
+            return
+        cur = int(getattr(self._core.cfg, "cat_hamlib_model", 0) or 0)
+        self.hl_model.blockSignals(True)
+        self.hl_model.clear()
+        for m in H.models_of(self._hl_models, brand):
+            self.hl_model.addItem(m.model + ("" if m.status == "Stable" else f"  · {m.status.lower()}"), m.num)
+        i = self.hl_model.findData(cur)
+        self.hl_model.setCurrentIndex(i if i >= 0 else (-1 if keep else 0))
+        self.hl_model.blockSignals(False)
+        if not keep:
+            self._hl_pick()
+
+    def _hl_pick(self, *_):
+        num = self.hl_model.currentData()
+        m = next((m for m in self._hl_models or [] if m.num == num), None)
+        if m is None:
+            return
+        cfg = self._core.cfg
+        if cfg.cat_hamlib_model == m.num:
+            return
+        cfg.cat_hamlib_model, cfg.cat_hamlib_name = m.num, m.name
+        self._apply_timer.start()
 
     def _preset(self, rtype, baud, bits, par, stop):
         c = self._core.cfg
@@ -829,6 +1011,25 @@ class SettingsScreen(GlassPanel):
         for pkg in ("PySide6", "numpy", "pyserial", "websocket-client", "timezonefinder"):
             ok = _check_dep(pkg) if pkg != "numpy" else _has("numpy")
             lay.addWidget(label(("✔  " if ok else "✕  ") + pkg, S.mono_font(12), S.GREEN if ok else S.RED))
+
+    def _extra_licenses(self, lay):
+        """Open-sourcecomponenten en hun licenties: klein en ingetogen, helemaal onderaan."""
+        from modules.credits import html
+        lb = QLabel(f"{t('lic.lead')}<br>{html(S.MUTED)}")
+        lb.setTextFormat(Qt.TextFormat.RichText)
+        lb.setOpenExternalLinks(True)
+        lb.setWordWrap(True)
+        lb.setFont(S.ui_font(10))
+        lb.setStyleSheet(f"color: {S.MUTED}; background: transparent;")
+        self.lic_label = lb
+        lay.addWidget(lb)
+
+    def _extra_disclaimer(self, lay):
+        """Aansprakelijkheid: klein en ingetogen, helemaal onderaan Over."""
+        lb = label(t("disc.text"), S.ui_font(10), S.MUTED)
+        lb.setWordWrap(True)
+        self.disc_label = lb
+        lay.addWidget(lb)
 
     def _extra_files(self, lay):
         from modules.startup import file_status

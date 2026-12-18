@@ -296,7 +296,7 @@ class EibiView(QWidget):
     # ── gegevens ──────────────────────────────────────────────────────────────
     def load_own(self, entry_id: str = ""):
         from modules import user_freqs as UF
-        self.own = [own_rec(e) for e in UF.load()]
+        self.own = [own_rec(e) for e in UF.load() if UF.shown_in(e, "eibi")]
         if hasattr(self, "model"):
             self.apply_filter()
             if entry_id and self.isVisible():        # new/edited: at its place, selected, in view

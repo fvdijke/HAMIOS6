@@ -34,6 +34,9 @@ except ImportError:
     pass
 
 
+_NET = ("rigctld", "flrig", "hamlib")      # via rig_net.NetRig
+
+
 class CatInterface:
     """Enkelvoudige CAT-verbinding met een radio."""
 
@@ -43,6 +46,7 @@ class CatInterface:
         "Yaesu (FT-817/857/897)",
         "Kenwood / Elecraft",
         "Icom CI-V",
+        "Hamlib (300+ radios)",
         "Hamlib rigctld (TCP)",
         "flrig (XML-RPC)",
     ]
@@ -56,6 +60,8 @@ class CatInterface:
             return "rigctld"
         if "flrig" in rtype:
             return "flrig"
+        if "Hamlib" in rtype:
+            return "hamlib"               # HAMIOS start zelf rigctld met het gekozen model
         if "Icom" in rtype:
             return "icom"
         if "Kenwood" in rtype or "Elecraft" in rtype:
@@ -69,7 +75,8 @@ class CatInterface:
     def __init__(self, cfg=None):
         self._cfg          = cfg
         self._serial       = None
-        self._net          = None    # rig_net.NetRig bij rigctld / flrig
+        self._net          = None    # rig_net.NetRig bij rigctld / flrig / hamlib
+        self._rigctld      = None    # hamlib.Rigctld: door HAMIOS gestarte rigctld
         self._lock         = threading.Lock()
         self._log_callback  = None   # callable(direction, data)
         self._freq_callback = None   # callable(freq_hz: int | None)
@@ -90,7 +97,9 @@ class CatInterface:
     # ── Verbinding ────────────────────────────────────────────────────────────
 
     def connect(self) -> tuple[bool, str]:
-        if self._kind() in ("rigctld", "flrig"):
+        if self._kind() == "hamlib":
+            return self._connect_hamlib()
+        if self._kind() in _NET:
             return self._connect_net()
         if not _serial_available:
             return False, tr("cat.err.no_pyserial")
@@ -183,6 +192,64 @@ class CatInterface:
             self._log("ERR", msg)
             return False, msg
 
+    def _connect_hamlib(self) -> tuple[bool, str]:
+        """Hamlib: rigctld starten met model + COM-poort en er via TCP mee praten."""
+        from . import hamlib as H
+        from .rig_net import NetRig
+        cfg = self._cfg
+        if cfg is None:
+            return False, tr("cat.err.no_cfg")
+        exe = H.find_rigctld(getattr(cfg, "cat_rigctld_path", "") or "")
+        if not exe:
+            return False, tr("cat.err.no_hamlib")
+        model = int(getattr(cfg, "cat_hamlib_model", 0) or 0)
+        if model <= 0:
+            return False, tr("cat.err.no_model")
+        port = (getattr(cfg, "cat_port", "") or "").strip()
+        if H.needs_port(model) and not port:
+            return False, tr("cat.err.no_port")
+        self._close_links()
+        rig = H.Rigctld(exe, model, port, int(getattr(cfg, "cat_baud", 0) or 0),
+                        rtscts=bool(getattr(cfg, "cat_rtscts", False)),
+                        dtr=bool(getattr(cfg, "cat_dtr", False)), rts=bool(getattr(cfg, "cat_rts", False)))
+        name = getattr(cfg, "cat_hamlib_name", "") or f"Hamlib #{model}"
+        try:
+            rig.start()
+            net = NetRig("rigctld", rig.address)
+            net.open()
+            if not net.probe():                    # rigctld draait, maar de radio antwoordt niet
+                net.close()
+                raise RuntimeError(tr("cat.err.hamlib_noresp", radio=name, port=port or "—"))
+        except Exception as e:
+            rig.close()
+            msg = str(e) if isinstance(e, RuntimeError) else tr("cat.err.net", kind="Hamlib", err=str(e))
+            self._log("ERR", msg)
+            return False, msg
+        with self._lock:
+            self._rigctld, self._net = rig, net
+        self._log("INFO", tr("cat.log.connected", port=port or "—", baud=getattr(cfg, "cat_baud", "") or "—",
+                             radio=f"{name} (Hamlib)"))
+        self._start_polling()
+        return True, ""
+
+    def _close_links(self):
+        with self._lock:
+            if self._net is not None:
+                try:
+                    self._net.close()
+                except Exception:
+                    pass
+                self._net = None
+            if self._rigctld is not None:
+                self._rigctld.close()
+                self._rigctld = None
+            if self._serial is not None:
+                try:
+                    self._serial.close()
+                except Exception:
+                    pass
+                self._serial = None
+
     def disconnect(self):
         self._stop_polling()
         # HAMIOS 6: niet eindeloos op de poll-thread wachten; hangt die in de driver,
@@ -195,6 +262,9 @@ class CatInterface:
                 except Exception:
                     pass
                 self._net = None
+            if self._rigctld is not None:
+                self._rigctld.close()                # door HAMIOS gestart: weer stoppen
+                self._rigctld = None
             if self._serial:
                 try:
                     self._serial.close()
@@ -304,6 +374,11 @@ class CatInterface:
     def read_meters(self) -> dict | None:
         """{'s': 0..255, 'tx': bool, 'swr': 0..255, 'alc': 0..255, 'pwr': W} of None
         (alleen Yaesu; andere radio's: geen meters). Ontbrekende waarden zijn None."""
+        if self.connected and self._net is not None and self._kind() in ("rigctld", "hamlib"):
+            from .hamlib import to_console
+            with self._lock:
+                v = self._net.levels()
+            return to_console(**v) if v else None
         if not self.connected or self._serial is None or self._kind() not in ("yaesu8", "yaesu9"):
             return None
         def num(cmd, prefix):
@@ -328,7 +403,7 @@ class CatInterface:
             return None
         kind = self._kind()
         try:
-            if kind in ("rigctld", "flrig"):
+            if kind in _NET:
                 with self._lock:
                     return self._net.read_freq() if self._net else None
             if kind == "icom":
@@ -516,13 +591,14 @@ class CatInterface:
             if not ok:
                 return False, err
         import time
-        if self._kind() in ("rigctld", "flrig"):
+        if self._kind() in _NET:
             try:
                 with self._lock:
                     f = self._net.read_freq() if self._net else 0
             except Exception as e:
                 return False, str(e)
-            return (True, f"{self._kind()} · {f / 1e6:.6f} MHz") if f else \
+            who = (getattr(self._cfg, "cat_hamlib_name", "") or "Hamlib") if self._kind() == "hamlib" else self._kind()
+            return (True, f"{who} · {f / 1e6:.6f} MHz") if f else \
                 (False, tr("cat.err.unexpected", txt="—"))
         if self._kind() in ("icom", "ft817"):
             # Geen ID-commando: test met het uitlezen van de frequentie
@@ -566,7 +642,7 @@ class CatInterface:
                 return False, err
 
         kind = self._kind()
-        if kind in ("rigctld", "flrig"):
+        if kind in _NET:
             try:
                 with self._lock:
                     ok = self._net.set_freq(freq_hz)
@@ -652,7 +728,7 @@ class CatInterface:
             return False, tr("cat.err.unknown_mode", mode=mode)
 
         kind = self._kind()
-        if kind in ("rigctld", "flrig"):
+        if kind in _NET:
             try:
                 with self._lock:
                     ok = self._net.set_mode(m)

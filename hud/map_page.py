@@ -565,7 +565,26 @@ class SidePanel(GlassPanel):
             m.path_target.connect(w.set_target)
             m.path_target.connect(lambda *_: self.select("path"))
             w.show_on_map.connect(m.show_path)
+            # Path tab and the "Path from your QTH" layer belong together: layer off → only a hint
+            page = QWidget()
+            pv = QVBoxLayout(page)
+            pv.setContentsMargins(0, 0, 0, 0)
+            self.path_off = label(t("side.path_off"), S.ui_font(13), S.MUTED)
+            self.path_off.setWordWrap(True)
+            self.path_off.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.path_off.setContentsMargins(12, 24, 12, 24)
+            pv.addWidget(self.path_off)
+            pv.addWidget(w)
+            core.layer_changed.connect(lambda a, _on: a == "show_path" and self._sync_path())
+            self._sync_path()
+            return page
         return w
+
+    def _sync_path(self):
+        on = bool(getattr(self._core.cfg, "show_path", True))
+        self.path_off.setVisible(not on)
+        self._path_w.setVisible(on)
+        self.size_changed.emit()
 
     @staticmethod
     def _no_hscroll(w: QWidget):

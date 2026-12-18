@@ -279,9 +279,7 @@ class HudWindow(QMainWindow):
             self.view_changed.connect(lambda k: self.digi_window.set_on_map(k == "map"))
         if self._digi_pick is not None:
             self.digi_window.set_station(*self._digi_pick)
-        self.digi_window.open()
-        if self.map is not None:
-            self.dock.select("map")              # the heard stations are drawn on the map behind it
+        self.digi_window.open()                  # stays on the list; the map is one click away (◱ Map)
         self.digi_window.set_on_map(self.stack.currentWidget() is self.views.get("map"))
         self._layout()
         self.digi_window.setFocus()

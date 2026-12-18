@@ -415,7 +415,17 @@ class SelectedPanel(GlassPanel):
             b.clicked.connect(lambda _=False, n=i: self._tune(n))
             self._gate.bind(b)
             self.more.addWidget(b)
-        if tunes[1:]:
+        if d.get("user"):                               # own frequency: edit it right here
+            from . import user_freqs_ui as UFI
+            ed = QPushButton("✎  " + t("ufreq.edit"))
+            ed.setCursor(Qt.CursorShape.PointingHandCursor)
+            ed.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
+                             " border: 1px solid rgba(255,154,31,0.45); border-radius: 8px; padding: 5px 10px; }"
+                             "QPushButton:hover { background: rgba(255,154,31,0.12); }")
+            ed.clicked.connect(lambda _=False, e=d["user"]: UFI.open_editor(self, e))
+            self.edit_btn = ed
+            self.more.addWidget(ed)
+        if tunes[1:] or d.get("user"):
             self.more.addStretch(1)
         self._style_fav(self._is_fav(d.get("fav")))
 

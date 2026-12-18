@@ -103,13 +103,21 @@ class Waterfall(QWidget):
     """Scrolling waterfall, newest line on top, 0–3000 Hz."""
 
     LINES = 140
+    HISTORY = 300               # lines (~30 s) for the noise floor per frequency
+    FILTERS = (0, 1, 2)         # off, light, strong
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumHeight(96)
         self._img: QImage | None = None
         self._buf: np.ndarray | None = None
+        # noise filter (display only; the decoder always gets the untouched audio)
+        self.filter = 1
+        self._hist: np.ndarray | None = None              # recent raw lines (dB)
+        self._hist_n = 0
+        self._floor: np.ndarray | None = None             # noise floor per bin
         self.marks: list[tuple[float, str, str]] = []    # (Hz, call, colour)
+        self.notice = ""                                 # CAT off / radio offline: grey text, no waterfall
         self._lut = self._make_lut()
 
     @staticmethod
@@ -127,12 +135,56 @@ class Waterfall(QWidget):
             lut[i] = [rgb[2], rgb[1], rgb[0], 255]          # BGRA (Format_RGB32)
         return lut
 
+    def set_notice(self, text: str):
+        if text == self.notice:
+            return
+        self.notice = text
+        if text:
+            self._buf, self._img = None, None
+        self.update()
+
+    def set_filter(self, level: int):
+        self.filter = level if level in self.FILTERS else 1
+
+    def _noise_floor(self, rel: np.ndarray) -> np.ndarray:
+        """Per-bin noise shape from the low percentiles of the last ~30 s of lines, each line first taken
+        relative to its own median (so silence, AGC and retuning do not upset it). A signal that
+        comes and goes (FT8, JS8, even every slot) leaves it alone; a steady carrier or hum and the
+        slope of the radio's filter become floor."""
+        n = len(rel)
+        if self._hist is None or self._hist.shape[1] != n:
+            self._hist = np.zeros((self.HISTORY, n), dtype=np.float32)
+            self._hist_n, self._floor = 0, None
+        self._hist[self._hist_n % self.HISTORY] = rel
+        self._hist_n += 1
+        if self._floor is None or self._hist_n % 10 == 0:
+            rows = self._hist[:min(self._hist_n, self.HISTORY)]
+            if len(rows) < 20:
+                self._floor = np.full(n, -4.0)
+            else:                       # the steadier 25th percentile, but never above the 5th + its usual gap
+                p5, p25 = np.percentile(rows, (5, 25), axis=0)
+                self._floor = np.minimum(p25, p5 + float(np.median(p25 - p5)))
+        return self._floor
+
+    def filtered(self, db: np.ndarray) -> np.ndarray:
+        """One waterfall line as 0..1 brightness, with the chosen noise filter."""
+        db = np.asarray(db, dtype=np.float64)
+        rel = db - float(np.median(db))
+        if self.filter == 0:
+            return np.clip((rel + 3.0) / 30.0, 0.0, 1.0)
+        rel = rel - self._noise_floor(rel)                # flat background, carriers and hum gone
+        if self.filter == 1:
+            return np.clip((rel + 1.5) / 24.0, 0.0, 1.0)
+        rel = np.convolve(rel, (0.25, 0.5, 0.25), mode="same")   # strong: less speckle
+        return np.clip((rel - 2.5) / 18.0, 0.0, 1.0)              # and a noise gate
+
     def add_line(self, db: np.ndarray):
+        if self.notice:
+            return
         n = len(db)
         if self._buf is None or self._buf.shape[1] != n:
             self._buf = np.zeros((self.LINES, n), dtype=np.uint8)
-        floor = float(np.median(db))
-        v = np.clip((db - floor + 3.0) / 30.0, 0.0, 1.0)
+        v = self.filtered(db)
         self._buf = np.roll(self._buf, 1, axis=0)
         self._buf[0] = (v * 255).astype(np.uint8)
         rgba = np.ascontiguousarray(self._lut[self._buf])
@@ -141,6 +193,7 @@ class Waterfall(QWidget):
 
     def clear(self):
         self._buf, self._img, self.marks = None, None, []
+        self._hist, self._floor = None, None
         self.update()
 
     def paintEvent(self, _ev):
@@ -150,7 +203,12 @@ class Waterfall(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(6, 14, 24))
         p.drawRoundedRect(r, 10, 10)
-        if self._img is not None:
+        if self.notice:
+            p.setPen(QColor(S.MUTED))
+            p.setFont(S.ui_font(13))
+            p.drawText(r.adjusted(16, 8, -16, -8), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                       self.notice)
+        elif self._img is not None:
             p.save()
             from PySide6.QtGui import QPainterPath
             clip = QPainterPath()
@@ -170,7 +228,7 @@ class Waterfall(QWidget):
 
 
 class _Model(QAbstractTableModel):
-    COLS = ["utc", "db", "dt", "hz", "band", "msg", "country", "km"]
+    COLS = ["utc", "db", "dt", "hz", "band", "mode", "msg", "country", "km"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -216,6 +274,8 @@ class _Model(QAbstractTableModel):
                 return S.ui_font(13)
             if k == "band":
                 return S.mono_font(12, QFont.Weight.DemiBold)
+            if k == "mode":
+                return S.mono_font(12)
             return S.mono_font(12, QFont.Weight.DemiBold if k == "msg" else QFont.Weight.Normal)
         if role == Qt.ItemDataRole.TextAlignmentRole:          # everything left, under its header
             return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -277,6 +337,12 @@ class DigiWindow(GlassPanel):
         self.input.setToolTip(t("digi.input_tip"))
         self.input.activated.connect(self._input_chosen)
         head.addWidget(self.input)
+        head.addWidget(label(t("digi.nr"), S.ui_font(12), S.MUTED))
+        self.nr = QComboBox()
+        for lvl in Waterfall.FILTERS:
+            self.nr.addItem(t(f"digi.nr.{lvl}"), lvl)
+        self.nr.setToolTip(t("digi.nr_tip"))
+        head.addWidget(self.nr)
         self.pause = pill(t("digi.pause"))
         self.pause.setFixedHeight(34)
         self.pause.toggled.connect(self._pause_toggled)
@@ -336,6 +402,10 @@ class DigiWindow(GlassPanel):
         v.addLayout(tiles)
 
         self.fall = Waterfall()
+        lvl = getattr(self.cfg, "digi_wf_filter", 1)
+        self.fall.set_filter(lvl)
+        self.nr.setCurrentIndex(max(0, self.nr.findData(self.fall.filter)))
+        self.nr.currentIndexChanged.connect(lambda i: self._nr_changed(self.nr.itemData(i)))
         v.addWidget(self.fall)
         axis = QHBoxLayout()
         axis.setContentsMargins(0, 0, 0, 0)
@@ -368,7 +438,7 @@ class DigiWindow(GlassPanel):
         self.model = _Model(self)
         self.table = QTableView()
         setup_table(self.table, self.model,
-                    {"utc": 74, "db": 50, "dt": 50, "hz": 60, "band": 70, "msg": 230, "country": 130, "km": 70},
+                    {"utc": 74, "db": 50, "dt": 50, "hz": 60, "band": 70, "mode": 74, "msg": 230, "country": 130, "km": 70},
                     _Model.COLS, "msg", self.cfg, "digi")
         self.table.verticalHeader().setDefaultSectionSize(30)
         self.table.clicked.connect(self._row_clicked)
@@ -406,6 +476,8 @@ class DigiWindow(GlassPanel):
         self.rx.state.connect(self._on_state)
         if cat is not None and hasattr(cat, "freq_changed"):
             cat.freq_changed.connect(lambda _hz: self._show_dial())
+        if cat is not None and hasattr(cat, "state_changed"):
+            cat.state_changed.connect(lambda _st: self._sync_fall())
         self._clock = QTimer(self)
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick)
@@ -417,9 +489,20 @@ class DigiWindow(GlassPanel):
         self.hide()
 
     # ── open / close ──
+    def _sync_fall(self):
+        """No radio, no waterfall: grey notice when CAT is off or the radio does not answer."""
+        st = getattr(self.cat, "state", "off") if self.cat is not None else "off"
+        if st == "online":
+            self.fall.set_notice("")
+        elif st == "off" or not getattr(self.cfg, "cat_enabled", False):
+            self.fall.set_notice(t("digi.fall_cat_off"))
+        else:
+            self.fall.set_notice(t("digi.fall_offline"))
+
     def open(self):
         self._fill_inputs()
         self._show_dial()
+        self._sync_fall()
         self._ensure_layer()
         self.rx.start(self.cfg.digi_audio_device)
         self._clock.start()
@@ -504,6 +587,11 @@ class DigiWindow(GlassPanel):
         save_config(self.cfg)
         self._update_title()
         self._tick()
+
+    def _nr_changed(self, level: int):
+        self.fall.set_filter(level)
+        self.cfg.digi_wf_filter = self.fall.filter
+        save_config(self.cfg)
 
     def _pause_toggled(self, on: bool):
         self.rx.set_paused(on)
@@ -619,6 +707,7 @@ class DigiWindow(GlassPanel):
             new.append({"utc": utc, "db": f"{d.snr:+d}", "snr": d.snr, "dt": f"{d.dt:.1f}",
                         "hz": str(int(d.freq)), "msg": t("digi.js8_jsc") if d.text == "[JSC]" else d.text, "country": country, "km": km,
                         "band": band_of(dial + d.freq) if dial else "",
+                        "mode": self.rx.mode,                     # the mode it was received in
                         "kind": h.kind, "call": h.call, "first": False})
             marks.append((d.freq, h.call, KIND_COLOR.get(h.kind, S.CYAN_LIGHT)))
             self._dts.append(d.dt)

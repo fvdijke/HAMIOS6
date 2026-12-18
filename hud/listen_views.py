@@ -162,7 +162,7 @@ class _ListBase(QWidget):
     # ── own frequencies ──────────────────────────────────────────────────────
     def load_own(self):
         from modules import user_freqs as UF
-        self.own = [self.own_row(e) for e in UF.load()]
+        self.own = [self.own_row(e) for e in UF.load() if UF.shown_in(e, self.STORE)]
 
     def _own_changed(self, entry_id: str = ""):
         self.load_own()
@@ -492,3 +492,68 @@ class DigitalView(_ListBase):
             return None
         self.select_row(r)
         return self.own_detail(r) if r.get("_user") else self.detail(r)
+
+
+# ── Own list: all your own frequencies on one tab ────────────────────────────
+class UserView(_ListBase):
+    """Every own frequency that is set to show in the Own list (modules/user_freqs)."""
+    COLS = ["khz", "name", "mode", "utc", "days", "lists", "note", "tune"]
+    WIDTHS = {"khz": 110, "name": 240, "mode": 90, "utc": 120, "days": 90, "lists": 200, "tune": 90}
+    STRETCH = "note"
+    STORE = "user"
+
+    def __init__(self, core, parent=None):
+        super().__init__(core, parent)
+        self.search.setPlaceholderText(t("listen.user_search"))
+        from modules import user_freqs as UF
+        self.mode = self.combo(t("listen.mode"), [(m, m) for m in UF.MODES])
+        self.active_only = pill(t("listen.active_only"))
+        self.active_only.toggled.connect(lambda _on: self.apply_filter())
+        self.flt.addWidget(self.active_only)
+        self.own_bar.only.hide()                          # this list is own frequencies only
+        self.flt.addWidget(self.own_bar)
+        self.flt.addStretch(1)
+        self.empty = label(t("listen.user_empty"), S.ui_font(13), S.MUTED)
+        self.empty.setWordWrap(True)
+        self.layout().insertWidget(2, self.empty)
+        self.apply_filter()
+
+    def headers(self) -> dict:
+        return {"khz": "kHz", "name": t("ufreq.name"), "mode": t("listen.col.mode"), "utc": "UTC",
+                "days": t("ufreq.days"), "lists": t("ufreq.lists"), "note": t("listen.col.note")}
+
+    def own_row(self, e: dict) -> dict:
+        from .user_freqs_ui import STAR, active, radio_mode
+        on = active(e)
+        names = [t(f"ufreq.list.{k}") for k in e.get("lists", []) if k != "user"]
+        return {"_user": e, "_active": on, "khz": f"{STAR} {e['khz']:g}", "_khz_color": S.ACCENT,
+                "name": e["name"] or t("listen.own"), "_name_color": S.TEXT if on else S.MUTED,
+                "mode": radio_mode(e), "_mode_color": MODE_COLORS.get(radio_mode(e), S.TEXT),
+                "utc": e.get("utc") or t("listen.own_always"), "days": e.get("days") or t("listen.daily"),
+                "lists": " · ".join(names) or "—", "_lists_color": S.TEXT_2, "note": e.get("note", "")}
+
+    def apply_filter(self):
+        mode = self.mode.currentData()
+        rows = [r for r in self.own_rows() if (not mode or r["mode"] == mode)
+                and (not self.active_only.isChecked() or r["_active"])]
+        rows.sort(key=lambda r: r["_user"]["khz"])
+        self.model.set_rows(rows)
+        self.empty.setVisible(not self.own)
+        self.table.setVisible(bool(self.own))
+        self.status.setText(t("listen.user_count", n=len(rows), total=len(self.own)))
+
+    def detail(self, r: dict) -> dict:
+        return self.own_detail(r)
+
+    def find(self, fav: dict) -> dict | None:
+        return self.find_own(fav)
+
+    def status_for(self, fav: dict):
+        return (t("listen.own"), S.ACCENT) if self.find(fav) else None
+
+    def show_fav(self, fav: dict) -> dict | None:
+        r = self.find(fav)
+        if r is None:
+            return None
+        self.select_row(r)
+        return self.own_detail(r)

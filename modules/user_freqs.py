@@ -5,7 +5,8 @@ Kept in its own file, config/hamios_user_freqs.json, so an EiBi update or a
 new SpyStations list never touches it. The Listen page shows these entries in
 every list (Broadcast, Numbers stations, Digital modes).
 
-Entry: {"id", "khz", "name", "mode", "utc" ("HHMM-HHMM" or ""), "days", "note"}
+Entry: {"id", "khz", "name", "mode", "utc" ("HHMM-HHMM" or ""), "days", "note", "lists"}
+"lists": in which Listen lists it shows (LISTS); missing = all of them.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import uuid
 
 from ._appdir import APP_DIR
 
+LISTS = ("eibi", "spy", "digital", "user")       # Broadcast, Numbers stations, Digital modes, Own list
 MODES = ["AM", "USB", "LSB", "CW", "FM", "FT8", "FT4", "WSPR", "JS8Call", "RTTY", "DRM"]
 
 
@@ -34,9 +36,16 @@ def _clean(e: dict) -> dict | None:
     utc = str(e.get("utc", "") or "").strip()
     if utc and not valid_utc(utc):
         utc = ""
-    return {"id": str(e.get("id") or uuid.uuid4().hex[:12]), "khz": khz,
+    lists = e.get("lists")
+    lists = [k for k in LISTS if k in lists] if isinstance(lists, (list, tuple)) else list(LISTS)
+    return {"id": str(e.get("id") or uuid.uuid4().hex[:12]), "khz": khz, "lists": lists,
             "name": str(e.get("name", "") or "").strip(), "mode": str(e.get("mode", "") or "").strip(),
             "utc": utc, "days": str(e.get("days", "") or "").strip(), "note": str(e.get("note", "") or "").strip()}
+
+
+def shown_in(e: dict, key: str) -> bool:
+    """Does this own frequency show in list `key` (eibi / spy / digital / user)?"""
+    return key in e.get("lists", LISTS)
 
 
 def valid_utc(s: str) -> bool:

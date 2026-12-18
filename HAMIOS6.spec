@@ -25,7 +25,9 @@ a = Analysis(
         ('tools',                        'tools'),
     # h3 (via timezonefinder < 9) leest bij import zijn eigen pakketversie;
     # timezonefinder 9+ (Python 3.14) heeft h3 niet meer nodig
-    ] + (copy_metadata('h3') if importlib.util.find_spec('h3') else []) + copy_metadata('timezonefinder'),
+    ] + (copy_metadata('h3') if importlib.util.find_spec('h3') else []) + copy_metadata('timezonefinder')
+      # Hamlib (rigctld + dll's + licenties): packaging/windows/fetch_hamlib.py zet ze in ./hamlib
+      + ([('hamlib', 'hamlib')] if os.path.isfile(os.path.join('hamlib', 'rigctld.exe')) else []),
     hiddenimports=[
         'PySide6.QtCore',
         'PySide6.QtGui',

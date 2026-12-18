@@ -5,6 +5,8 @@ __pycache__/
 *.pyd
 *.egg-info/
 build/
+# Hamlib voor de Windows-EXE (packaging/windows/fetch_hamlib.py)
+/hamlib/
 
 # PyInstaller output — EXE distributed via GitHub Releases
 dist/

@@ -29,6 +29,8 @@ from hud.core import Core
 from hud.window import HudWindow
 
 _app = QApplication.instance() or QApplication([])
+from tests.test_hamlib import LIST as H_LIST
+from hud.strings import t as t_
 
 
 class HudPagesTests(unittest.TestCase):
@@ -114,6 +116,17 @@ class HudPagesTests(unittest.TestCase):
         pop.hide_popup()                                      # kruisje
         self.assertFalse(pop.isVisible())
         self.assertFalse(dock.overview.isChecked())
+
+    def test_path_tab_follows_path_layer(self):
+        self.win.dock.select("map")
+        side = self.win.views["map"].side
+        side.select("path")
+        self.core.set_layer("show_path", False)
+        self.assertFalse(side.path_off.isHidden())                 # only the hint
+        self.assertTrue(side._path_w.isHidden())
+        self.core.set_layer("show_path", True)
+        self.assertTrue(side.path_off.isHidden())
+        self.assertFalse(side._path_w.isHidden())
 
     def test_path_forecast_square_cells_and_fitting_panel(self):
         self.win.resize(1600, 1000)
@@ -328,6 +341,54 @@ class HudPagesTests(unittest.TestCase):
                     circle.assert_called_with(km)
                     self.core.set_layer(attr, False)
                     circle.assert_called_with(0)
+
+    def test_saved_cat_settings_fall_back(self):
+        from modules import cat_setups as CS
+        from hud.settings_page import SettingsScreen
+        self.addCleanup(lambda: os.path.exists(CS.path()) and os.remove(CS.path()))
+        self.cfg.cat_radio_type, self.cfg.cat_port, self.cfg.cat_baud = "Yaesu (FT-950/2000/DX/3000/5000)", "COM5", 38400
+        scr = SettingsScreen(self.core, self.win)
+        scr.show_tab("cat")
+        scr._cs_save()
+        self.assertEqual(scr.cs_msg.text(), t_("catsave.need_name"))       # no name: says so
+        self.assertEqual(CS.load(), [])
+        scr.cs_name.setText("FT-950 werkt")
+        scr._cs_save()
+        self.assertEqual([d["name"] for d in CS.load()], ["FT-950 werkt"])
+        self.assertEqual(CS.describe(CS.load()[0]["values"]), "Yaesu (FT-950/2000/DX/3000/5000) · COM5 · 38400")
+        self.cfg.cat_radio_type, self.cfg.cat_port, self.cfg.cat_baud = "Hamlib (300+ radios)", "COM9", 4800
+        scr._cs_use("FT-950 werkt")                                     # back to what worked
+        self.assertEqual((self.cfg.cat_radio_type, self.cfg.cat_port, self.cfg.cat_baud),
+                         ("Yaesu (FT-950/2000/DX/3000/5000)", "COM5", 38400))
+        self.assertEqual(scr.editors["cat_baud"][0].currentData(), 38400)
+        with mock.patch("hud.settings_page.QMessageBox.question",
+                        return_value=hud.settings_page.QMessageBox.StandardButton.Yes):
+            scr._cs_del("FT-950 werkt")
+        self.assertEqual(CS.load(), [])
+        scr.deleteLater()
+
+    def test_settings_hamlib_brand_and_model(self):
+        from modules import hamlib as H
+        from hud.settings_page import SettingsScreen
+        ms = H.parse_models(H_LIST)
+        with mock.patch.object(H, "find_rigctld", return_value="rigctld"), \
+                mock.patch.object(H, "list_models", return_value=ms), \
+                mock.patch.object(H, "version", return_value="Hamlib 4.7"):
+            self.cfg.cat_radio_type = "Yaesu (FT-950/2000/DX/3000/5000)"
+            scr = SettingsScreen(self.core, self.win)
+            scr.show_tab("cat")
+            self.assertTrue(scr.hl_box.isHidden())                    # alleen bij Hamlib
+            w = scr.editors["cat_radio_type"][0]
+            w.setCurrentIndex(w.findData("Hamlib (300+ radios)"))
+            self.assertFalse(scr.hl_box.isHidden())
+            self.assertEqual(scr.hl_brand.itemText(scr.hl_brand.count() - 1), "Hamlib")
+            scr.hl_brand.setCurrentText("Icom")
+            self.assertEqual((self.cfg.cat_hamlib_model, self.cfg.cat_hamlib_name), (3073, "Icom IC-7300"))
+            self.assertIn("beta", scr.hl_model.itemText(1))
+            scr.hl_model.setCurrentIndex(1)
+            self.assertEqual(self.cfg.cat_hamlib_model, 3094)
+            self.assertEqual(self.cat.radio_name, "Icom IC-7300MK2")
+            scr.deleteLater()
 
     def test_core_apply_settings_copies_new_object(self):
         from dataclasses import replace

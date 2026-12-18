@@ -24,7 +24,7 @@ from .strings import t
 
 class ListenPage(QWidget):
     backdrop = "blur"
-    TABS = ["eibi", "spy", "digital"]
+    TABS = ["eibi", "spy", "digital", "user"]
     current = ""
 
     def __init__(self, core, parent=None):
@@ -119,6 +119,9 @@ class ListenPage(QWidget):
         elif key == "spy":
             from .listen_views import SpyView
             w = SpyView(self._core)
+        elif key == "user":
+            from .listen_views import UserView
+            w = UserView(self._core)
         else:
             from .listen_views import DigitalView
             w = DigitalView(self._core)

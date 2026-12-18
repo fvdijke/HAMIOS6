@@ -51,6 +51,7 @@ jobs:
           mkdir -p "$SRC"
           git archive HEAD | tar -x -C "$SRC"
           cd "$SRC"
+          python packaging/windows/fetch_hamlib.py      # rigctld meeleveren (CAT voor 300+ radio's)
           python -m PyInstaller --noconfirm --clean HAMIOS6.spec
           ls -la dist
           mkdir -p "$GITHUB_WORKSPACE/out"

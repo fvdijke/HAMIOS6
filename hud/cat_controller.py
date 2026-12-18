@@ -66,6 +66,8 @@ class CatController(QObject):
     @property
     def radio_name(self) -> str:
         rtype = getattr(self._cfg, "cat_radio_type", "") or ""
+        if rtype.startswith("Hamlib (") and getattr(self._cfg, "cat_hamlib_name", ""):
+            return self._cfg.cat_hamlib_name
         # "Yaesu (FT-950/2000/DX/3000/5000)" → "Yaesu FT-950"
         if "(" in rtype:
             brand, models = rtype.split("(", 1)

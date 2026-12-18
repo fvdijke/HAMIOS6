@@ -16,7 +16,7 @@ import datetime as _dt
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLineEdit, QMenu,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLineEdit, QMenu,
                                QPushButton, QVBoxLayout, QWidget)
 
 from modules import user_freqs as UF
@@ -136,6 +136,18 @@ class UserFreqEditor(QDialog):
         for key, w in (("khz", self.khz), ("name", self.name), ("mode", self.mode), ("utc", self.utc),
                        ("days", self.days), ("note", self.note)):
             form.addRow(label(t(f"ufreq.{key}"), S.ui_font(13), S.TEXT_2), w)
+        # in which Listen lists it shows (new entries: all of them)
+        lists_row = QHBoxLayout()
+        lists_row.setSpacing(14)
+        self.lists: dict[str, QCheckBox] = {}
+        cur = self.entry.get("lists", UF.LISTS)
+        for key in UF.LISTS:
+            cb = QCheckBox(t(f"ufreq.list.{key}"))
+            cb.setChecked(key in cur)
+            lists_row.addWidget(cb)
+            self.lists[key] = cb
+        lists_row.addStretch(1)
+        form.addRow(label(t("ufreq.lists"), S.ui_font(13), S.TEXT_2), lists_row)
         v.addLayout(form)
         v.addWidget(label(t("ufreq.own_file"), S.ui_font(12), S.MUTED))
         self.msg = label("", S.ui_font(12), S.RED)
@@ -167,12 +179,17 @@ class UserFreqEditor(QDialog):
         if not 1 <= khz <= 3_000_000:
             self.msg.setText(t("ufreq.need_freq"))
             return
+        lists = [k for k, cb in self.lists.items() if cb.isChecked()]
+        if not lists:
+            self.msg.setText(t("ufreq.need_list"))
+            return
         utc = self.utc.text().strip()
         if utc and not UF.norm_utc(utc):
             self.msg.setText(t("ufreq.bad_utc"))
             return
         self.entry = UF.put(dict(self.entry, khz=khz, name=self.name.text(), mode=self.mode.currentText(),
-                                 utc=UF.norm_utc(utc), days=self.days.text(), note=self.note.text()))
+                                 utc=UF.norm_utc(utc), days=self.days.text(), note=self.note.text(),
+                                 lists=lists))
         changed(self.entry["id"])                     # lists re-sort and jump to it
         self.accept()
 
@@ -187,7 +204,7 @@ def open_editor(anchor: QWidget, entry: dict | None = None):
     from .sheet import open_sheet
     dlg = UserFreqEditor(entry)
     title = t("ufreq.edit_title") if (entry or {}).get("id") else t("ufreq.title")
-    open_sheet(anchor, dlg, title, size=(560, 470))
+    open_sheet(anchor, dlg, title, size=(620, 520))
     return dlg
 
 

@@ -245,6 +245,7 @@ def build() -> list[Tab]:
                 F("cat_data_mode", "choice", "cat.data_mode_lbl",
                   options=[("USB", "USB"), ("PKT-U", "PKT-U (DATA-U)")], tip="tip.cat_data_mode"),
             ], extra="cat_presets"),
+            Section("6:catsave.title", [], extra="cat_saved", note="6:catsave.note"),
             Section("sec.rotor", [
                 F("rotor_type", "choice", "rotor.type_lbl",
                   options=[("", "rotor.none"), ("gs232", "Yaesu GS-232 (COM)"),
@@ -276,6 +277,8 @@ def build() -> list[Tab]:
             ], note="about.lang_note"),
             Section("sec.deps", [], extra="deps"),
             Section("sec.files", [], extra="files"),
+            Section("6:lic.title", [], extra="licenses", wide=True),
+            Section("6:disc.title", [], extra="disclaimer", wide=True),
         ]),
     ]
 

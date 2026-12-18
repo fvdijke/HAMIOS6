@@ -6,6 +6,8 @@ HAMIOS 6 brings propagation, DX, satellites, meteor scatter, lightning and CAT c
 
 New in 6.4: a **digital-mode decoder** (beta, receive only) for FT8, FT4, WSPR, JT65, JT9 and JS8Call. It decodes the audio of your radio, follows the frequency and mode you pick under Listen › Digital modes, and puts every station it hears on the map in its band colour. HAMIOS never transmits. Listen also keeps your **own frequencies** in a separate file and shows them at their place in every list.
 
+New in 6.5: **CAT for 300+ radios** — choose your radio by brand and model from Hamlib's list; HAMIOS starts Hamlib's `rigctld` itself. Hamlib is included in the Windows EXE; on macOS `brew install hamlib`, on Linux/Raspberry Pi `sudo apt install libhamlib-utils`. **Save CAT settings** under a name to fall back on. **Own frequencies** can be edited from the detail panel, you choose per frequency in which Listen lists it shows, and the new **★ Own list** tab has them all together. The decoder gets a **Mode** column and an adjustable **noise filter** for the waterfall (display only). About now lists the licences of the components used, plus a disclaimer.
+
 Website and downloads: **[hamios.space](https://hamios.space)** · Releases: [fvdijke/HAMIOS](https://github.com/fvdijke/HAMIOS/releases/latest)
 
 ## Download

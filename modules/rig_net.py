@@ -125,3 +125,37 @@ class NetRig:
             return self._rprt_ok(self._cmd(f"M {_HAMLIB_MODES.get(m, 'USB')} 0"))
         self._rpc.rig.set_mode(_FLRIG_MODES.get(m, "USB"))
         return True
+
+    # ── Hamlib: verbindingstest en meters ──────────────────────────────────
+    def probe(self, timeout: float = 8.0) -> bool:
+        """Eerste vraag aan een net gestarte rigctld: die opent de radio pas nu (kan even duren)."""
+        if self._sock is None:
+            return False
+        self._sock.settimeout(timeout)
+        try:
+            return self.read_freq() > 0
+        except (OSError, ValueError):
+            return False
+        finally:
+            if self._sock is not None:
+                self._sock.settimeout(TIMEOUT_S)
+
+    def _num(self, line: str):
+        try:
+            reply = self._cmd(line)
+        except OSError:
+            raise
+        try:
+            return float(reply) if reply and not reply.startswith("RPRT") else None
+        except ValueError:
+            return None
+
+    def levels(self) -> dict:
+        """rigctld-meters (wat de radio niet kent blijft None)."""
+        if self.kind != "rigctld" or self._sock is None:
+            return {}
+        out = {"strength_db": self._num("l STRENGTH"), "ptt": self._num("t")}
+        if out["ptt"]:                       # alleen tijdens zenden zinvol (en scheelt verkeer)
+            out.update(swr=self._num("l SWR"), alc=self._num("l ALC"),
+                       watts=self._num("l RFPOWER_METER_WATTS"))
+        return out

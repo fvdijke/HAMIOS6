@@ -98,6 +98,7 @@ class Core(QObject):
     source_refresh_requested = Signal(str)   # 'nu verversen' voor bronnen buiten Core (zon)
     intervals_changed   = Signal()           # verversingstijden aangepast
     eibi_updated        = Signal()           # nieuwe EiBi-lijst opgeslagen
+    layer_changed       = Signal(str, bool)  # kaartlaag aan/uit (Lagen-menu)
     launches_updated    = Signal()           # lanceringen (Launch Library 2) of 'volgen' gewijzigd
     _launches_fetched   = Signal(object, bool)
 
@@ -705,6 +706,7 @@ class Core(QObject):
         if apply:
             apply()
         save_config(c)
+        self.layer_changed.emit(attr, bool(on))
 
     def _apply_lightning_zones(self):
         """Alarm- (rood) en waarschuwingszone (oranje) rond de QTH: elk apart aan/uit
@@ -1060,7 +1062,8 @@ class Core(QObject):
 
     # ── instellingen (v5-instellingenvenster) ───────────────────────────────
     _CAT_KEYS = ("cat_enabled", "cat_port", "cat_baud", "cat_databits", "cat_parity", "cat_stopbits",
-                 "cat_rtscts", "cat_dtr", "cat_rts", "cat_radio_type", "cat_civ_addr")
+                 "cat_rtscts", "cat_dtr", "cat_rts", "cat_radio_type", "cat_civ_addr",
+                 "cat_hamlib_model", "cat_rigctld_path")
 
     def apply_settings(self, new_cfg):
         """Het v5-venster geeft (mogelijk) een nieuw config-object door: neem de

@@ -132,12 +132,16 @@ button) sets frequency and mode on the radio via CAT — AM for broadcasts, the 
 stations, the data mode for digital. A numbers station shows all its frequencies as extra buttons.</p>
 <p>With <b>♡</b> you add the selection to your <b>Favourites</b> (one list for all three tabs, with whether it
 is on air now); click a favourite to jump to it. Update the EiBi schedule with <b>Update list</b>.</p>
-<p><b>★ Own</b>: your own frequencies, in their own file (an EiBi update leaves them alone). They are at the top of
-every list; <b>+ Own</b> adds one (the selected row is the start), right-click a row to copy, edit or delete.
+<p><b>★ Own</b>: your own frequencies, in their own file (an EiBi update leaves them alone). They sit at their place
+(by frequency) in the lists you choose per frequency under <b>Show in</b>: Broadcast, Numbers stations, Digital modes
+and the <b>★ Own list</b> tab, which has all of them together. <b>+ Own</b> adds one (the selected row is the start);
+to change one, select it and click <b>✎ Edit own frequency</b>, double-click it, or right-click it (copy, edit, delete).
 The <b>Tune</b> button of the frequency you tuned to turns green.</p>
 <p><b>Decoder</b> (in Digital modes): decodes FT8, FT4, WSPR, JT65, JT9 and JS8Call from the radio's audio and
 follows the mode and frequency picked in the list. <b>Receive only</b> — HAMIOS never transmits. Heard stations go
-on the map in their band colour; move the mouse over one to see what was received. <b>Clear map</b> removes them.</p>
+on the map in their band colour; move the mouse over one to see what was received. <b>Clear map</b> removes them.
+The <b>Noise filter</b> (Off / Light / Strong) calms the waterfall: it flattens the background and mutes steady
+carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio.</p>
 """),
     ("🖥 The six views", "Space", """
 <h3>Space</h3>
@@ -310,13 +314,17 @@ knop) zet frequentie en mode op de radio via CAT — AM voor omroepen, de mode v
 nummerstations, de datamode bij digitaal. Een nummerstation toont al zijn frequenties als extra knoppen.</p>
 <p>Met <b>♡</b> zet je de keuze bij je <b>Favorieten</b> (één lijst voor alle drie de tabbladen, met of hij nu
 uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij met <b>Lijst bijwerken</b>.</p>
-<p><b>★ Eigen</b>: je eigen frequenties, in een eigen bestand (een EiBi-update laat ze met rust). Ze staan bovenaan
-in elke lijst; <b>+ Eigen</b> voegt er een toe (de gekozen regel is het begin), rechtsklik op een regel om te
-kopiëren, bewerken of verwijderen. De <b>Tune</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
+<p><b>★ Eigen</b>: je eigen frequenties, in een eigen bestand (een EiBi-update laat ze met rust). Ze staan op hun plek
+(op frequentie) in de lijsten die je per frequentie kiest bij <b>Tonen in</b>: Omroep, Nummerstations, Digitale modes
+en het tabblad <b>★ Eigen lijst</b>, waar ze allemaal bij elkaar staan. <b>+ Eigen</b> voegt er een toe (de gekozen
+regel is het begin); aanpassen: kies hem en klik <b>✎ Eigen frequentie bewerken</b>, dubbelklik, of rechtsklik
+(kopiëren, bewerken, verwijderen). De <b>Tune</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
 <p><b>Decoder</b> (bij Digitale modes): decodeert FT8, FT4, WSPR, JT65, JT9 en JS8Call uit het geluid van de radio en
 volgt de mode en frequentie die je in de lijst kiest. <b>Alleen ontvangen</b> — HAMIOS zendt nooit. Gehoorde stations
 komen op de kaart in hun bandkleur; ga er met de muis op staan om te zien wat er is ontvangen. <b>Kaart wissen</b>
-haalt ze weg.</p>
+haalt ze weg. Het <b>Ruisfilter</b> (Uit / Licht / Sterk) maakt de waterfall rustiger: de achtergrond wordt vlak en
+vaste draaggolven en brom worden gedempt, zodat zwakke signalen opvallen. Het is alleen voor het beeld; de decoder
+krijgt altijd het onbewerkte geluid.</p>
 """),
     ("🖥 De zes schermen", "Ruimte", """
 <h3>Ruimte</h3>

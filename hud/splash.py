@@ -196,6 +196,8 @@ class SplashScreen(QWidget):
         if getattr(c, "cat_enabled", False):
             rtype = (getattr(c, "cat_radio_type", "") or "").split("(")
             radio = rtype[1].split("/")[0].strip(" )") if len(rtype) > 1 else rtype[0].strip()
+            if rtype[0].strip() == "Hamlib" and getattr(c, "cat_hamlib_name", ""):
+                radio = c.cat_hamlib_name
             parts.append(t("splash.radio_on", radio=radio, port=getattr(c, "cat_port", "") or "—"))
         last = getattr(c, "last_session", "") or ""
         if last:
