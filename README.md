@@ -4,6 +4,8 @@
 
 HAMIOS 6 brings propagation, DX, satellites, meteor scatter, lightning and CAT control together in the "Focus HUD": a full-screen world map with glass panels and six views in a dock (Map, Bands, Sats, Space, Console, Listen). English, Dutch, German and French.
 
+New in 6.4: a **digital-mode decoder** (beta, receive only) for FT8, FT4, WSPR, JT65, JT9 and JS8Call. It decodes the audio of your radio, follows the frequency and mode you pick under Listen › Digital modes, and puts every station it hears on the map in its band colour. HAMIOS never transmits. Listen also keeps your **own frequencies** in a separate file and shows them at their place in every list.
+
 Website and downloads: **[hamios.space](https://hamios.space)** · Releases: [fvdijke/HAMIOS](https://github.com/fvdijke/HAMIOS/releases/latest)
 
 ## Download
@@ -49,6 +51,7 @@ HAMIOS6/
 ├── HAMIOS6.py      entry point
 ├── hud/            the Focus HUD interface
 ├── modules/        calculation and data modules (propagation, satellites, CAT, …)
+│   └── digi/       digital-mode decoders (FT8/FT4, WSPR, JT65, JT9, JS8Call)
 ├── packaging/      build scripts: Windows EXE, macOS DMG, Linux AppImage
 └── tests/          unit and window tests (offscreen)
 ```
