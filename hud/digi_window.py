@@ -10,7 +10,8 @@ listening and frees the sound card.
   tiles    cycle with countdown · audio level · PC clock (from the median DT) · last cycle
   fall     waterfall 0–3000 Hz with the decodes of the last cycle marked
   table    UTC · dB · DT · Hz · message · country · km  (CQ green, calls you orange)
-Clicking a line picks that station: its path is drawn on the map.
+Clicking a line picks that station: its path is drawn on the decoder's own map
+(hud/digi_map.py, button ◱ Map), which has its own layers, apart from the main map.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from modules.digi.receiver import DigiReceiver, input_devices
 
 from . import style as S
 from .glass import GlassPanel, caps_label, label
+from .image_pane import ImagePane
 from .listen_common import FIELD_QSS, pill, setup_table
 from .strings import t
 
@@ -290,7 +292,8 @@ class _Model(QAbstractTableModel):
 class DigiWindow(GlassPanel):
     closed = Signal()
     station_picked = Signal(str)
-    view_toggle = Signal()            # main screen: map <-> Listen › Digital modes
+    map_toggle = Signal()             # the decoder's own map: open / close
+    _file_done = Signal(object, str)  # recording decoded in a thread: (result, name)
 
     def __init__(self, core, cat=None, parent=None):
         # dicht glas: de panelen eronder mogen niet door de tabel heen te lezen zijn
@@ -302,7 +305,17 @@ class DigiWindow(GlassPanel):
         self._sel_hz = 0                  # frequency picked in Listen › Digital modes
         self.setStyleSheet(FIELD_QSS)
         self._filter = "all"
-        self._layer = None
+        from modules.digi.map_layer import DigiStationsLayer
+        self._layer = DigiStationsLayer()   # on the decoder's own map (hud/digi_map.py)
+        self._main_layer = None             # a twin on the main map: same stations, own item
+        m = getattr(core, "map", None)
+        if m is not None and hasattr(m, "scene"):
+            self._main_layer = DigiStationsLayer()
+            m.scene().addItem(self._main_layer)
+            if hasattr(m, "add_hover_layer"):
+                m.add_hover_layer(self._main_layer)      # mouse over a station: what was received
+        for lay in self._layers():
+            lay.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
         self._picked = ""
         self._dts: list[float] = []
 
@@ -314,6 +327,8 @@ class DigiWindow(GlassPanel):
         head.setSpacing(10)
         self.title = label("", S.display_font(18), S.TEXT)
         head.addWidget(self.title)
+        from .glass import beta_badge
+        head.addWidget(beta_badge(), 0, Qt.AlignmentFlag.AlignVCenter)      # all decoders are beta
         self.chip = label("", S.ui_font(12, QFont.Weight.DemiBold), S.GREEN)
         head.addWidget(self.chip)
         head.addStretch(1)
@@ -322,7 +337,8 @@ class DigiWindow(GlassPanel):
         self.soon = label("", S.ui_font(12, QFont.Weight.DemiBold), S.AMBER)
         self.soon.hide()
         head.addWidget(self.soon)
-        self.mode = QComboBox()
+        self.mode = QComboBox(self)               # backing store of the digital mode (the buttons drive it)
+        self.mode.hide()
         for name, sp in SPECS.items():            # modes without a decoder yet: listed, greyed out
             self.mode.addItem(name if sp.ready else f"{name} · {t('digi.soon')}", name)
             if not sp.ready:
@@ -330,7 +346,6 @@ class DigiWindow(GlassPanel):
         self.mode.setCurrentIndex(self.mode.findData(self.rx.mode))
         self.mode.setToolTip(t("digi.mode_tip"))
         self.mode.currentIndexChanged.connect(lambda i: self._mode_changed(self.mode.itemData(i)))
-        head.addWidget(self.mode)
         head.addWidget(label(t("digi.input"), S.ui_font(12), S.MUTED))
         self.input = QComboBox()
         self.input.setMinimumWidth(200)
@@ -349,6 +364,29 @@ class DigiWindow(GlassPanel):
         head.addWidget(self.pause)
         v.addLayout(head)
 
+        # mode buttons: digital modes | picture modes
+        from modules.imaging.live import KINDS
+        mrow = QHBoxLayout()
+        mrow.setSpacing(6)
+        self._mode_btns: dict[str, QPushButton] = {}
+
+        def group(caption, names):
+            mrow.addWidget(label(caption, S.ui_font(10, QFont.Weight.DemiBold), S.MUTED))
+            for name in names:
+                b = pill(name)
+                b.setFixedHeight(32)
+                b.setToolTip(t(f"img.tip.{name}") if name in KINDS else t("img.tip.digital", mode=name))
+                b.clicked.connect(lambda _c=False, n=name: self._mode_btn(n))
+                mrow.addWidget(b)
+                self._mode_btns[name] = b
+        group(t("img.digital"), [n for n, sp in SPECS.items() if sp.ready])
+        mrow.addSpacing(10)
+        group(t("img.pictures"), list(KINDS))
+        mrow.addStretch(1)
+        v.addLayout(mrow)
+        self._pic = ""                    # "" = digital modes, else SSTV / WEFAX
+        self._imager = None
+
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         w, tv = _tile()
@@ -366,6 +404,7 @@ class DigiWindow(GlassPanel):
         row.addStretch(1)
         tv.addLayout(row)
         tiles.addWidget(w, 3)
+        self._digi_tiles = [w]
         w, tv = _tile()
         self.audio_lbl = label(t("digi.audio"), S.ui_font(11), S.MUTED)
         tv.addWidget(self.audio_lbl)
@@ -381,14 +420,25 @@ class DigiWindow(GlassPanel):
         tv.addWidget(label(t("digi.clock"), S.ui_font(11), S.MUTED))
         self.clock_lbl = label(t("digi.clock_wait"), S.mono_font(13, QFont.Weight.DemiBold), S.MUTED)
         tv.addWidget(self.clock_lbl)
+        self.sync_btn = QPushButton(t("digi.clock_sync"))      # clock off: let the system set it right
+        self.sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sync_btn.setToolTip(t("digi.clock_sync_tip"))
+        self.sync_btn.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent; border: 1px solid"
+                                    " rgba(255,154,31,0.5); border-radius: 6px; padding: 2px 8px; font-size: 11px; }"
+                                    f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}")
+        self.sync_btn.clicked.connect(self._sync_clock)
+        self.sync_btn.hide()
+        tv.addWidget(self.sync_btn)
         tiles.addWidget(w, 3)
+        self._digi_tiles.append(w)
         w, tv = _tile()
         tv.addWidget(label(t("digi.last"), S.ui_font(11), S.MUTED))
         self.last_lbl = label("—", S.mono_font(12, QFont.Weight.DemiBold))
         tv.addWidget(self.last_lbl)
         tiles.addWidget(w, 6)
-        # main screen behind the decoder: map <-> mode list (cyan, as big as a tile)
-        self.view_btn = QPushButton(t("digi.to_list"))
+        self._digi_tiles.append(w)
+        # the decoder's own map: open / close (cyan, as big as a tile)
+        self.view_btn = QPushButton(t("digi.to_map"))
         self.view_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.view_btn.setFont(S.ui_font(13, QFont.Weight.DemiBold))
         self.view_btn.setFixedWidth(112)
@@ -397,7 +447,8 @@ class DigiWindow(GlassPanel):
             f"QPushButton {{ color: {S.CYAN}; background: rgba(63,208,255,0.1);"
             " border: 1px solid rgba(63,208,255,0.55); border-radius: 12px; padding: 0 10px; }"
             "QPushButton:hover { background: rgba(63,208,255,0.2); }")
-        self.view_btn.clicked.connect(self.view_toggle.emit)
+        self.view_btn.setToolTip(t("digi.to_map_tip"))
+        self.view_btn.clicked.connect(self.map_toggle.emit)
         tiles.addWidget(self.view_btn)
         v.addLayout(tiles)
 
@@ -415,6 +466,10 @@ class DigiWindow(GlassPanel):
             axis.addWidget(label(str(hz) + (" Hz" if hz == 0 else ""), S.mono_font(10), S.MUTED))
         v.addLayout(axis)
 
+        self.digi_box = QWidget()          # list, filters and footer of the digital modes
+        dv = QVBoxLayout(self.digi_box)
+        dv.setContentsMargins(0, 0, 0, 0)
+        dv.setSpacing(10)
         flt = QHBoxLayout()
         flt.setSpacing(6)
         self._fbtns = {}
@@ -433,7 +488,7 @@ class DigiWindow(GlassPanel):
         self.search.setFixedWidth(220)
         self.search.textChanged.connect(lambda _s: self._refilter())
         flt.addWidget(self.search)
-        v.addLayout(flt)
+        dv.addLayout(flt)
 
         self.model = _Model(self)
         self.table = QTableView()
@@ -442,7 +497,7 @@ class DigiWindow(GlassPanel):
                     _Model.COLS, "msg", self.cfg, "digi")
         self.table.verticalHeader().setDefaultSectionSize(30)
         self.table.clicked.connect(self._row_clicked)
-        v.addWidget(self.table, 1)
+        dv.addWidget(self.table, 1)
 
         foot = QHBoxLayout()
         foot.setSpacing(14)
@@ -468,10 +523,21 @@ class DigiWindow(GlassPanel):
         foot.addStretch(1)
         self.foot = label(t("digi.foot"), S.ui_font(12), S.MUTED)
         foot.addWidget(self.foot)
-        v.addLayout(foot)
+        dv.addLayout(foot)
+        v.addWidget(self.digi_box, 1)
+        self.pic = ImagePane()             # SSTV / WEFAX
+        self.pic.hide()
+        self.pic.save_clicked.connect(self._save_pic)
+        self.pic.restart_clicked.connect(self._restart_pic)
+        self.pic.open_clicked.connect(self._open_recording)
+        self.pic.folder_clicked.connect(self._open_pic_folder)
+        self.pic.lpm_changed.connect(self._lpm_chosen)
+        v.addWidget(self.pic, 1)
+        self._file_done.connect(self._on_file_done)
 
         self.rx.decoded.connect(self._on_decoded)
         self.rx.level.connect(self._on_level)
+        self.rx.level.connect(self.pic.set_level)
         self.rx.spectrum.connect(self.fall.add_line)
         self.rx.state.connect(self._on_state)
         if cat is not None and hasattr(cat, "freq_changed"):
@@ -483,9 +549,10 @@ class DigiWindow(GlassPanel):
         self._clock.timeout.connect(self._tick)
         self._prune = QTimer(self)
         self._prune.setInterval(60_000)
-        self._prune.timeout.connect(lambda: self._layer and self._layer.prune())
+        self._prune.timeout.connect(lambda: [lay.prune() for lay in self._layers()])
         self._update_title()
         self._on_state("off")
+        self._set_pic(getattr(self.cfg, "digi_pic_mode", "") or "", save=False)
         self.hide()
 
     # ── open / close ──
@@ -503,14 +570,17 @@ class DigiWindow(GlassPanel):
         self._fill_inputs()
         self._show_dial()
         self._sync_fall()
-        self._ensure_layer()
+        for lay in self._layers():
+            lay.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
         self.rx.start(self.cfg.digi_audio_device)
+        self._start_imager()
         self._clock.start()
         self._prune.start()
         self._tick()
         self.show()
 
     def hide_window(self):
+        self._stop_imager()
         self.rx.stop()
         self._clock.stop()
         self._prune.stop()
@@ -523,20 +593,6 @@ class DigiWindow(GlassPanel):
             self.hide_window()
             return
         super().keyPressEvent(ev)
-
-    # ── map ──
-    def _ensure_layer(self):
-        m = getattr(self.core, "map", None)
-        if m is None or self._layer is not None:
-            if self._layer is not None:
-                self._layer.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
-            return
-        from modules.digi.map_layer import DigiStationsLayer
-        self._layer = DigiStationsLayer()
-        self._layer.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
-        m._scene.addItem(self._layer)
-        if hasattr(m, "add_hover_layer"):
-            m.add_hover_layer(self._layer)              # mouse over a station: what was received
 
     # ── controls ──
     def _fill_inputs(self):
@@ -558,18 +614,39 @@ class DigiWindow(GlassPanel):
         if not self.isHidden():
             self.fall.clear()
             self.rx.start(dev)
+            self._start_imager()
 
-    def set_on_map(self, on_map: bool):
-        """The main screen behind the decoder changed: the button offers the other one."""
-        self.view_btn.setText(t("digi.to_list") if on_map else t("digi.to_map"))
-        self.view_btn.setToolTip(t("digi.to_list_tip") if on_map else t("digi.to_map_tip"))
+    def _layers(self) -> list:
+        """The stations layer of the decoder map and its twin on the main map."""
+        return [lay for lay in (self._layer, self._main_layer) if lay is not None]
+
+    def set_map_open(self, is_open: bool):
+        """The decoder map opened or closed: the button offers the other one."""
+        self.view_btn.setText(t("digi.map_close") if is_open else t("digi.to_map"))
+        self.view_btn.setToolTip(t("digi.map_close_tip") if is_open else t("digi.to_map_tip"))
+
+    def pick_call(self, call: str):
+        """Station clicked on the decoder map: picked as if clicked in the list."""
+        self._picked = call or ""
+        for lay in self._layers():
+            lay.set_selected(self._picked)
+        self.station_picked.emit(self._picked)
 
     def set_station(self, hz: int, mode: str):
         """Frequency and mode picked in Listen › Digital modes: the decoder follows."""
         self._sel_hz = int(hz or 0)
+        from modules.imaging.live import KINDS
+        if mode in KINDS:                       # a picture-mode frequency: that decoder
+            self.soon.hide()
+            if self._pic != mode:
+                self._set_pic(mode)
+            self._show_dial()
+            return
         sp = mode_spec(mode)
         if sp is not None and sp.ready:
             self.soon.hide()
+            if self._pic:
+                self._set_pic("")
             i = self.mode.findData(sp.name)
             if i >= 0 and i != self.mode.currentIndex():
                 self.mode.setCurrentIndex(i)
@@ -586,7 +663,154 @@ class DigiWindow(GlassPanel):
         self.cfg.digi_mode = mode
         save_config(self.cfg)
         self._update_title()
+        self._sync_mode_btns()
         self._tick()
+
+    # ── picture modes (SSTV / WEFAX) ──
+    def _mode_btn(self, name: str):
+        from modules.imaging.live import KINDS
+        if name in KINDS:
+            self._set_pic(name)
+            return
+        if self._pic:
+            self._set_pic("")
+        i = self.mode.findData(name)
+        if i >= 0 and i != self.mode.currentIndex():
+            self.mode.setCurrentIndex(i)
+        self._sync_mode_btns()
+
+    def _sync_mode_btns(self):
+        cur = self._pic or self.rx.mode
+        for n, b in self._mode_btns.items():
+            b.setChecked(n == cur)
+
+    def _set_pic(self, kind: str, save: bool = True):
+        """Switch between the digital modes ("") and a picture mode."""
+        self._stop_imager()
+        self._pic = kind
+        if save:
+            self.cfg.digi_pic_mode = kind
+            save_config(self.cfg)
+        self.rx.decode_enabled = not kind
+        self.digi_box.setVisible(not kind)
+        for w in self._digi_tiles:
+            w.setVisible(not kind)
+        self.view_btn.setVisible(not kind)
+        self.pic.setVisible(bool(kind))
+        if kind:
+            self.pic.set_kind(kind, getattr(self.cfg, "digi_wefax_lpm", 0))
+            if self.rx.is_running():
+                self._start_imager()
+        self._update_title()
+        self._sync_mode_btns()
+
+    def _start_imager(self):
+        self._stop_imager()
+        if not self._pic or not self.rx.rate:
+            return
+        from modules.imaging.live import LiveImager
+        lpm = getattr(self.cfg, "digi_wefax_lpm", 0) or None
+        self._imager = LiveImager(self._pic, self.rx.rate, lpm, self)
+        self._imager.update.connect(self.pic.show_snapshot)
+        self._imager.done.connect(self._pic_done)
+        self.rx.taps[:] = [self._imager.feed]
+        self._imager.start()
+
+    def _stop_imager(self):
+        self.rx.taps.clear()
+        if self._imager is not None:
+            self._imager.stop()
+            self._imager = None
+
+    @staticmethod
+    def pic_dir() -> str:
+        import os
+        from modules._appdir import APP_DIR
+        d = os.path.join(APP_DIR, "images")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def _write_pic(self, kind: str, res, started: float = 0.0) -> str:
+        import os
+        from modules.imaging.files import write_png
+        from modules.imaging.live import image_of
+        img = image_of(kind, res)
+        if img is None:
+            return ""
+        when = _dt.datetime.fromtimestamp(started or time.time(), _dt.timezone.utc).strftime("%Y%m%d_%H%M%S")
+        extra = ""
+        if kind == "SSTV":
+            extra = "_" + res.mode.name.replace(" ", "")
+        elif kind == "WEFAX":
+            extra = f"_{res.lpm}lpm"
+        name = f"{kind.lower()}_{when}{extra}.png"
+        write_png(os.path.join(self.pic_dir(), name), img)
+        return name
+
+    def _pic_done(self, snap):
+        try:
+            name = self._write_pic(snap.kind, snap.result, snap.started)
+        except OSError:
+            name = ""
+        self.pic.show_done(snap, name)
+
+    def _save_pic(self):
+        res = self.pic.current_result()
+        if res is None:
+            return
+        try:
+            name = self._write_pic(self.pic.kind, res)
+        except OSError:
+            return
+        self.pic.saved.setText(t("img.saved", name=name))
+
+    def _restart_pic(self):
+        if self._imager is not None:
+            self._imager.reset()
+        self.pic.clear()
+
+    def _lpm_chosen(self, lpm: int):
+        self.cfg.digi_wefax_lpm = int(lpm or 0)
+        save_config(self.cfg)
+        if self._imager is not None:
+            self._imager.set_lpm(lpm or None)
+        self.pic.clear()
+
+    def _open_pic_folder(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.pic_dir()))
+
+    def _open_recording(self):
+        from PySide6.QtWidgets import QFileDialog
+        path, _f = QFileDialog.getOpenFileName(self, t("img.open"), "", "WAV (*.wav)")
+        if path:
+            self.decode_recording(path)
+
+    def decode_recording(self, path: str, wait: bool = False):
+        """Decode a WAV recording in the current picture mode (in a thread)."""
+        import os
+        import threading
+        from modules.imaging.files import read_wav
+        from modules.imaging.live import decode_file
+        kind, name = self._pic or "SSTV", os.path.basename(path)
+        lpm = getattr(self.cfg, "digi_wefax_lpm", 0) or None
+        self.pic.show_decoding(name)
+
+        def work():
+            try:
+                x, rate = read_wav(path)
+                res = decode_file(kind, x, rate, lpm)
+            except Exception:
+                res = None
+            self._file_done.emit(res, name)
+        th = threading.Thread(target=work, daemon=True, name="imaging-file")
+        th.start()
+        if wait:
+            th.join()
+
+    def _on_file_done(self, res, name: str):
+        self.pic.show_file(res, name)
 
     def _nr_changed(self, level: int):
         self.fall.set_filter(level)
@@ -598,7 +822,7 @@ class DigiWindow(GlassPanel):
         self.pause.setText(t("digi.resume") if on else t("digi.pause"))
 
     def _update_title(self):
-        self.title.setText(t("digi.title", mode=self.rx.mode))
+        self.title.setText(t("digi.title", mode=self._pic or self.rx.mode))
 
     def _dial_hz(self) -> int:
         """Dial frequency: from the radio (CAT online), else the one picked in the list (0 = unknown)."""
@@ -665,17 +889,16 @@ class DigiWindow(GlassPanel):
 
     def clear_map(self):
         """Stations and paths off the map (the list of messages stays)."""
-        if self._layer is not None:
-            self._layer.clear()
+        for lay in self._layers():
+            lay.clear()
+            lay.set_hidden_bands(())
         self._hidden_bands.clear()
-        if self._layer is not None:
-            self._layer.set_hidden_bands(())
         self._refresh_bands()
 
     def _band_toggled(self, band: str, on: bool):
         (self._hidden_bands.discard if on else self._hidden_bands.add)(band)
-        if self._layer is not None:
-            self._layer.set_hidden_bands(self._hidden_bands)
+        for lay in self._layers():
+            lay.set_hidden_bands(self._hidden_bands)
 
     def _set_filter(self, key: str):
         self._filter = key
@@ -697,8 +920,8 @@ class DigiWindow(GlassPanel):
                 lat, lon, country = pos
                 dist, brg = ST.distance_bearing(self.cfg.qth_lat, self.cfg.qth_lon, lat, lon)
                 km = f"{dist:,.0f}".replace(",", " ")
-                if self._layer is not None:
-                    self._layer.add(h.call, lat, lon, h.kind, res.slot_start,
+                for lay in self._layers():
+                    lay.add(h.call, lat, lon, h.kind, res.slot_start,
                                     {"country": country, "grid": h.grid, "km": km, "bearing": brg,
                                      "snr": d.snr, "freq": d.freq, "msg": d.text, "mode": self.rx.mode,
                                      "dial_hz": self._dial_hz()})
@@ -734,6 +957,16 @@ class DigiWindow(GlassPanel):
             self.clock_lbl.setText(t("digi.clock_bad", dt=txt))
             col = S.AMBER if abs(med) <= 1.5 else S.RED
         self.clock_lbl.setStyleSheet(f"color: {col}; background: transparent;")
+        self.sync_btn.setVisible(abs(med) > 0.5)
+
+    def _sync_clock(self):
+        """Clock button: the system synchronises with its time server (asks permission first)."""
+        from modules import clock_sync
+        ok = clock_sync.sync()
+        self._dts.clear()                                 # measure again from the next decodes
+        self.sync_btn.hide()
+        self.clock_lbl.setText(t("digi.clock_synced") if ok else t("digi.clock_sync_fail"))
+        self.clock_lbl.setStyleSheet(f"color: {S.MUTED if ok else S.RED}; background: transparent;")
 
     def _refilter(self):
         q = self.search.text().strip().upper()
@@ -751,6 +984,6 @@ class DigiWindow(GlassPanel):
     def _row_clicked(self, index):
         r = self.model.rows[index.row()]
         self._picked = r.get("call", "")
-        if self._layer is not None:
-            self._layer.set_selected(self._picked)
+        for lay in self._layers():
+            lay.set_selected(self._picked)
         self.station_picked.emit(self._picked)

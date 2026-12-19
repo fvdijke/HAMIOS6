@@ -24,7 +24,7 @@ from .strings import t
 
 class ListenPage(QWidget):
     backdrop = "blur"
-    TABS = ["eibi", "spy", "digital", "user"]
+    TABS = ["eibi", "spy", "digital", "image", "user"]
     current = ""
 
     def __init__(self, core, parent=None):
@@ -88,6 +88,8 @@ class ListenPage(QWidget):
         core.cat.state_changed.connect(self._digi_btn_state)
         self._digi_btn_state()
         set_tune_check(lambda: gate.ok)                  # Tune-knoppen in de lijsten grijs zonder radio
+        from .tuned import BUS
+        BUS.changed.connect(self._repaint_lists)         # tuned elsewhere: green button in the list too
         on(self, gate.changed, lambda _ok: [w.viewport().update()
                                             for w in self.findChildren(QAbstractItemView)])
         self.side.tune.connect(self._tune)
@@ -119,6 +121,9 @@ class ListenPage(QWidget):
         elif key == "spy":
             from .listen_views import SpyView
             w = SpyView(self._core)
+        elif key == "image":
+            from .listen_views import PictureView
+            w = PictureView(self._core)
         elif key == "user":
             from .listen_views import UserView
             w = UserView(self._core)
@@ -143,7 +148,7 @@ class ListenPage(QWidget):
         for k, b in self.tab_buttons.items():
             b.setChecked(k == key)
         self.current = key
-        self.digi_btn.setVisible(key == "digital")
+        self.digi_btn.setVisible(key in ("digital", "image"))
         self.side.set_detail(self._details.get(key))
         self.side.say("")
         self.side.refresh_favs()
@@ -165,11 +170,17 @@ class ListenPage(QWidget):
         self._details[key] = d
         fav = d.get("fav") or {}
         win = self.window()
-        if key == "digital" and fav.get("khz") and hasattr(win, "digi_pick"):
-            win.digi_pick(int(round(float(fav["khz"]) * 1000)), fav.get("mode", ""))   # decoder follows
+        if key in ("digital", "image") and fav.get("khz") and hasattr(win, "digi_pick"):
+            hz = fav.get("dial_hz") or int(round(float(fav["khz"]) * 1000))
+            win.digi_pick(int(hz), fav.get("mode", ""), fav.get("radio", ""))                         # decoder follows
         if key == self.current:
             self.side.set_detail(d)
             self.side.say("")
+
+    def _repaint_lists(self):
+        from PySide6.QtWidgets import QAbstractItemView
+        for w in self.findChildren(QAbstractItemView):
+            w.viewport().update()
 
     def _tune(self, hz: int, mode: str, what: str):
         ok, msg = self._core.tune(int(hz), mode or None)

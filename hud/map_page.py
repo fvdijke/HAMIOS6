@@ -243,12 +243,15 @@ class RecRow(QFrame):
         self.tune.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tune.setFont(S.ui_font(12, QFont.Weight.DemiBold))
         from PySide6.QtGui import QFontMetrics
-        tw = QFontMetrics(self.tune.font()).horizontalAdvance(self.tune.text())
-        self.tune.setFixedSize(max(58, tw + 22), 24)        # 'Afstemmen' past ook
+        fm = QFontMetrics(self.tune.font())
+        tw = max(fm.horizontalAdvance(t("brief.tune")), fm.horizontalAdvance(t("con.tuned")))
+        self.tune.setFixedSize(max(58, tw + 22), 24)        # 'Afstemmen' en 'Afgestemd' passen
         self.tune.setStyleSheet(f"QPushButton {{ color: {S.ACCENT}; background: transparent;"
                                 f" border: 1px solid rgba(255,154,31,0.5); border-radius: 6px; }}"
                                 f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}"
                                 f"QPushButton:disabled {{ color: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.10); background: transparent; }}")
+        from . import tuned as TU
+        TU.mark(self.tune, lambda: int(round(self.rec.freq_khz * 1000)) if self.rec is not None else None)
         self.tune.clicked.connect(lambda: self.picked.emit(self.rec))
         for w in (self.band, self.freq):
             h.addWidget(w)
@@ -260,6 +263,8 @@ class RecRow(QFrame):
         from modules.advice_panel import _region
         self.rec = r
         self.band.setText(r.band)
+        from modules.band_colors import band_color
+        self.band.setStyleSheet(f"color: {band_color(r.band)}; background: transparent;")   # band colour
         self.freq.setText(f"{r.mode} {r.freq_khz / 1000:.3f}")
         self.dest.setText(f"→ {_region(r.region)}")
         self.bar.set_value(r.eff, r.pct)
@@ -274,6 +279,8 @@ class RecRow(QFrame):
             ev, c = tr("adv.conf.model", p=r.pct), S.MUTED
         self.evid.setText(ev)
         self.evid.setStyleSheet(f"color: {c}; background: transparent;")
+        from . import tuned as TU
+        TU.refresh(self.tune)
 
     def mousePressEvent(self, ev):
         if ev.button() == Qt.MouseButton.LeftButton and self.rec is not None:
@@ -394,6 +401,7 @@ class BriefingCard(GlassPanel):
             else:
                 row.set_rec(rec)
                 row.show()
+        self.sync_tuned()
         items = adv.timeline[: self.MAX_COMING]
         if items:
             parts = [f"{_adv.fmt_hhmm(it.time)}  {it.icon} {tr(it.key, **it.params)}" for it in items]
@@ -452,8 +460,19 @@ class BriefingCard(GlassPanel):
                              f"<span style='color:{S.TEXT_2}'>" + "&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts)
                              + f"</span>&nbsp;&nbsp;<span style='color:{m}'>({t('brief.local')})</span>")
 
+    def sync_tuned(self):
+        """Green Tune button on the recommendation the radio was tuned to."""
+        from . import tuned as TU
+        for r in self.rows:
+            TU.refresh(r.tune)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.sync_tuned()                               # tuned elsewhere (Listen) meanwhile
+
     def _pick(self, rec):
         ok, msg = self._core.show_rec(rec)
+        self.sync_tuned()
         if ok is None:
             from modules.advice_panel import _region
             text, color = tr("adv.path_only", label=f"{rec.band} → {_region(rec.region)}"), S.MUTED
@@ -666,6 +685,7 @@ _CHECK_QSS = (f"QCheckBox, QRadioButton {{ color: {S.TEXT}; background: transpar
 class LayersPopup(GlassPanel):
     """Kaartstijl, kaartlagen en (per scherm) welke panelen zichtbaar zijn.
     panels: [(sleutel, label, get() -> bool, set(bool))]"""
+    _stay_on_top = True          # stays above panels brought to the front with a click
 
     def __init__(self, core, parent=None, panels: list | None = None, orbits: bool = False,
                  reset_positions=None):

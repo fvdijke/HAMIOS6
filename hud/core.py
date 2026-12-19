@@ -758,6 +758,9 @@ class Core(QObject):
         ok, msg = _cat_send(int(hz), mode)
         if ok and self.cat is not None:
             self.cat.note_tuned(int(hz), mode)
+        if ok:
+            from .listen_common import set_tuned
+            set_tuned(int(hz))                     # every Tune button of this frequency turns green
         return ok, msg
 
     def snr_db(self) -> float:

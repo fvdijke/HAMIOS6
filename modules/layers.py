@@ -1680,16 +1680,9 @@ def _call_to_latlon(call: str) -> tuple[float, float] | None:
 
 
 def _band_color(freq_khz: float) -> QColor:
-    if freq_khz < 2100:  return QColor(180,   0, 200)  # 160m
-    if freq_khz < 5000:  return QColor(220,  50,  50)  # 80m
-    if freq_khz < 7500:  return QColor(255, 140,   0)  # 40m
-    if freq_khz < 11000: return QColor(255, 220,   0)  # 30m
-    if freq_khz < 15500: return QColor( 50, 200,  50)  # 20m
-    if freq_khz < 19000: return QColor(100, 240, 100)  # 17m
-    if freq_khz < 22000: return QColor(  0, 220, 220)  # 15m
-    if freq_khz < 26000: return QColor(100, 180, 255)  # 12m
-    if freq_khz < 32000: return QColor( 50, 100, 255)  # 10m
-    return QColor(150, 0, 255)                          # 6m+
+    """Colour of the band of a frequency: the app's band colours (modules/band_colors.py)."""
+    from .band_colors import band_color_khz
+    return QColor(band_color_khz(freq_khz))
 
 
 class _DXFetchThread(QThread):

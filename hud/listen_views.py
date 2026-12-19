@@ -494,6 +494,96 @@ class DigitalView(_ListBase):
         return self.own_detail(r) if r.get("_user") else self.detail(r)
 
 
+# ── Picture modes: SSTV, WEFAX ──────────────────────────────────────────
+class PictureView(_ListBase):
+    """Frequencies for the picture decoders (modules/image_freqs). WEFAX is listed by its carrier;
+    Tune puts the radio 1.9 kHz lower on USB."""
+    COLS = ["mhz", "mode", "station", "radio", "region", "note", "tune"]
+    WIDTHS = {"mhz": 120, "mode": 90, "station": 170, "radio": 70, "region": 140, "tune": 90}
+    STRETCH = "note"
+    STORE = "image"
+
+    def __init__(self, core, parent=None):
+        super().__init__(core, parent)
+        from modules import image_freqs as IF
+        self.all = []
+        for khz, m, radio, station, reg, note in IF.FREQS:
+            self.all.append({"_khz": khz, "_dial": IF.dial_khz(khz, m), "mhz": f"{khz / 1000:.4f}", "mode": m,
+                             "_mode_color": MODE_COLORS.get(m, S.TEXT), "station": station, "radio": radio,
+                             "region": t(f"listen.pic.r.{reg}") if reg else "",
+                             "note": t(f"listen.pic.n.{note}") if note else "", "band": _band(khz)})
+        self.search.setPlaceholderText(t("listen.pic_search"))
+        self.mode = self.combo(t("listen.mode"), [(m, m) for m in ("SSTV", "WEFAX")])
+        self.flt.addWidget(self.own_bar)
+        self.flt.addStretch(1)
+        self.flt.addWidget(label(t("listen.pic_src"), S.ui_font(12), S.MUTED))
+        self.apply_filter()
+
+    def headers(self) -> dict:
+        return {"mhz": "MHz", "mode": t("listen.col.mode"), "station": t("listen.col.station"),
+                "radio": t("listen.col.radio"), "region": t("listen.col.region"), "note": t("listen.col.note")}
+
+    def own_row(self, e: dict) -> dict:
+        from .user_freqs_ui import STAR
+        m = e.get("mode", "")
+        return {"_user": e, "mhz": f"{STAR} {e['khz'] / 1000:.4f}", "_mhz_color": S.ACCENT, "mode": m,
+                "_mode_color": MODE_COLORS.get(m, S.TEXT), "station": e["name"] or t("listen.own"),
+                "radio": m, "region": t("listen.own"), "_region_color": S.ACCENT, "note": e.get("note", "")}
+
+    def apply_filter(self):
+        q = self.search.text().strip().lower().replace(",", ".")
+        mode = self.mode.currentData()
+        own = self.own_rows()
+        if self.only_own():
+            self.model.set_rows(own)
+            self.status.setText(t("listen.dig_count", n=len(own), total=len(self.all) + len(self.own)))
+            return
+        rows = [r for r in self.all if (not mode or r["mode"] == mode) and
+                (not q or q in f"{r['_khz']:g} {r['mhz']} {r['mode']} {r['station']} {r['region']} {r['note']}".lower())]
+        rows = own + rows
+        rows.sort(key=lambda r: r["_user"]["khz"] if r.get("_user") else r["_khz"])
+        self.model.set_rows(rows)
+        self.status.setText(t("listen.pic_count", n=len(rows), total=len(self.all) + len(self.own)))
+
+    def detail(self, r: dict) -> dict:
+        mhz = f"{r['_khz'] / 1000:.4f}".rstrip("0").rstrip(".")
+        dial = r["_dial"]
+        facts = [(t("listen.fact.mode"), r["mode"], r["_mode_color"]),
+                 (t("listen.col.radio"), r["radio"], None),
+                 (t("listen.col.region"), r["region"] or "—", None),
+                 (t("listen.fact.dial"), f"{dial:g} kHz", None)]
+        if r["mode"] == "WEFAX":
+            facts.insert(3, (t("listen.pic.carrier"), f"{r['_khz']:g} kHz", None))
+        hz = int(round(dial * 1000))
+        return {
+            "big": f"{mhz} MHz", "name": f"{r['station']} · {r['mode']}",
+            "info": " · ".join(x for x in (r["region"], r["note"], t(f"listen.pic.how.{r['mode']}")) if x),
+            "facts": facts,
+            "tunes": [(t("listen.tune_mhz", mhz=f"{dial / 1000:.4f}", mode=r["radio"]), hz, r["radio"])],
+            "fav": {"khz": r["_khz"], "name": f"{r['station']} {r['mode']}", "mode": r["mode"], "tab": "image",
+                    "dial_hz": hz, "radio": r["radio"]},
+        }
+
+    def find(self, fav: dict) -> dict | None:
+        if fav.get("user"):
+            return self.find_own(fav)
+        k = float(fav.get("khz", 0))
+        return next((r for r in self.all if abs(r["_khz"] - k) < 0.01), None)
+
+    def status_for(self, fav: dict):
+        r = self.find(fav)
+        if r is not None and r.get("_user"):
+            return (t("listen.own"), S.ACCENT)
+        return (r["mode"], MODE_COLORS.get(r["mode"], S.CYAN)) if r else None
+
+    def show_fav(self, fav: dict) -> dict | None:
+        r = self.find(fav)
+        if r is None:
+            return None
+        self.select_row(r)
+        return self.own_detail(r) if r.get("_user") else self.detail(r)
+
+
 # ── Own list: all your own frequencies on one tab ────────────────────────────
 class UserView(_ListBase):
     """Every own frequency that is set to show in the Own list (modules/user_freqs)."""

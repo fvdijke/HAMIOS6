@@ -14,6 +14,12 @@ import re
 from dataclasses import dataclass
 
 _GRID = re.compile(r"^[A-R]{2}[0-9]{2}$")
+
+
+def _is_grid(w: str) -> bool:
+    """A 4-character locator in a message. "RR73" looks like one (Arctic Ocean, near the
+    date line) but in FT8/FT4 it always means "roger, 73": never a position (as WSJT-X)."""
+    return bool(_GRID.match(w)) and w != "RR73"
 _CALL = re.compile(r"^(?=.*\d)[A-Z0-9/]{3,11}$")
 
 
@@ -50,7 +56,7 @@ def who(text: str, mycall: str = "") -> Heard:
     if w[0].endswith(":") and len(w[0]) > 1:          # JS8Call: FROM: TO CMD ... / FROM: @HB HEARTBEAT GRID
         call = _clean(w[0][:-1])
         to = w[1] if len(w) > 1 else ""
-        grid = w[-1] if len(w) > 2 and _GRID.match(w[-1]) else ""
+        grid = w[-1] if len(w) > 2 and _is_grid(w[-1]) else ""
         if "CQ" in w[1:]:
             kind = "cq"
         else:
@@ -70,15 +76,15 @@ def who(text: str, mycall: str = "") -> Heard:
         if len(rest) >= 2 and not is_call(_clean(rest[0])) and is_call(_clean(rest[1])):
             rest = rest[1:]                           # CQ DX / CQ EU / CQ 123
         call = _clean(rest[0]) if rest else ""
-        grid = rest[1] if len(rest) > 1 and _GRID.match(rest[1]) else ""
+        grid = rest[1] if len(rest) > 1 and _is_grid(rest[1]) else ""
         return Heard(call if is_call(call) else "", grid, "cq", "")
     if w[0] in ("QRZ", "DE") and len(w) >= 2:
         call = _clean(w[1])
-        grid = w[2] if len(w) > 2 and _GRID.match(w[2]) else ""
+        grid = w[2] if len(w) > 2 and _is_grid(w[2]) else ""
         return Heard(call if is_call(call) else "", grid, "", "")
     if len(w) >= 2 and (is_call(_clean(w[0])) or w[0] == "<...>") and is_call(_clean(w[1])):
         to, call = _clean(w[0]), _clean(w[1])
-        grid = w[2] if len(w) > 2 and _GRID.match(w[2]) else ""
+        grid = w[2] if len(w) > 2 and _is_grid(w[2]) else ""
         kind = "me" if me and _base(to) == me else ""
         return Heard(call, grid, kind, to)
     return Heard()

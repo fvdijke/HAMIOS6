@@ -67,7 +67,7 @@ class _SMeter(QWidget):
         super().__init__(parent)
         self.frac = 0.0
         self.active = False
-        self.setFixedHeight(14)
+        self.setFixedHeight(6)                   # compact: in its own card next to PWR / SWR / ALC
 
     def set_value(self, frac):
         self.active = frac is not None
@@ -78,6 +78,7 @@ class _SMeter(QWidget):
         p = QPainter(self)
         n = self.SEGS
         gap = 2
+        gap = 1
         w = (self.width() - gap * (n - 1)) / n
         lit = round(self.frac * n)
         s9 = round(128 / 255 * n)
@@ -142,8 +143,25 @@ def _s_text(raw: int) -> str:
     return f"S9+{round((raw - 128) / 127 * 6) * 10}"
 
 
+class _SCard(_MeterCard):
+    """The S-meter as a small card like PWR / SWR / ALC, with the segmented bar."""
+
+    def __init__(self, parent=None):
+        super().__init__("S", S.CYAN, parent)
+        lay = self.layout()
+        lay.removeWidget(self.bar)
+        self.bar.deleteLater()
+        self.bar = _SMeter()
+        lay.addWidget(self.bar)
+
+    def set_value(self, text: str, frac):
+        self.val.setText(text)
+        self.bar.set_value(frac)
+
+
 class RigPanel(GlassPanel):
-    MODES = ["LSB", "USB", "CW", "FT8", "AM", "FM"]
+    # radio modes (row of its own; later more radio controls go in that row too)
+    MODES = ["LSB", "USB", "CW", "CW-R", "AM", "FM", "RTTY", "DATA"]
     STEPS = [(-1000, "−1k"), (-100, "−100"), (100, "+100"), (1000, "+1k")]
 
     def __init__(self, core, parent=None):
@@ -179,19 +197,12 @@ class RigPanel(GlassPanel):
         # ── meters + bediening ───────────────────────────────────────────────
         mid = QVBoxLayout()
         mid.setSpacing(8)
-        srow = QHBoxLayout()
-        srow.setSpacing(10)
-        srow.addWidget(label("S", S.ui_font(11), S.MUTED))
-        self.smeter = _SMeter()
-        self.smeter.setToolTip(t("con.meters_tip"))
-        srow.addWidget(self.smeter, 1)
-        self.s_val = label("—", S.mono_font(13), S.TEXT)
-        self.s_val.setFixedWidth(60)
-        self.s_val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        srow.addWidget(self.s_val)
-        mid.addLayout(srow)
         mrow = QHBoxLayout()
         mrow.setSpacing(10)
+        self.m_s = _SCard()
+        self.smeter, self.s_val = self.m_s.bar, self.m_s.val
+        self.m_s.setToolTip(t("con.meters_tip"))
+        mrow.addWidget(self.m_s, 1)
         self.m_pwr = _MeterCard("PWR", S.CYAN)
         self.m_swr = _MeterCard("SWR", S.GREEN)
         self.m_alc = _MeterCard("ALC", S.CYAN)
@@ -220,16 +231,22 @@ class RigPanel(GlassPanel):
                                  f"QLineEdit:focus {{ border-color: {S.ACCENT}; }}")
         self.entry.returnPressed.connect(self._enter)
         ctl.addWidget(self.entry)
-        ctl.addSpacing(8)
-        self.mode_btns: dict = {}
-        for m in self.MODES:
-            b = _btn(m, 48, h=28, checkable=True, min_w=38)
-            b.clicked.connect(lambda _=False, mm=m: self._set_mode(mm))
-            ctl.addWidget(b)
-            self.mode_btns[m] = b
         self.msg = label("", S.ui_font(12), S.MUTED)
         ctl.addWidget(self.msg, 1)
         mid.addLayout(ctl)
+        # radio controls: the modes now; later buttons for more radio settings go in this row
+        self.radio_row = QHBoxLayout()
+        self.radio_row.setSpacing(6)
+        self.radio_row.addWidget(label(t("con.mode"), S.ui_font(11), S.MUTED))
+        self.mode_btns: dict = {}
+        for m in self.MODES:
+            b = _btn(m, 52, h=28, checkable=True, min_w=40)
+            b.setToolTip(t("con.mode_tip", mode=m) if m != "DATA" else t("con.mode_data_tip"))
+            b.clicked.connect(lambda _=False, mm=m: self._set_mode(mm))
+            self.radio_row.addWidget(b)
+            self.mode_btns[m] = b
+        self.radio_row.addStretch(1)
+        mid.addLayout(self.radio_row)
         h.addLayout(mid, 1)
 
         # ── RX / TX ──────────────────────────────────────────────────────────
@@ -306,8 +323,11 @@ class RigPanel(GlassPanel):
         self.chip_band.setText(cat.band or "—")
         self.chip_mode.setVisible(online)
         self.chip_band.setVisible(online)
+        from modules.panels5 import _CAT_DIGITAL
+        cur = (cat.mode or "").upper()
+        cur = "DATA" if cur in _CAT_DIGITAL else cur        # FT8, FT4, JS8 … run in the data mode
         for m, b in self.mode_btns.items():
-            b.setChecked(m == cat.mode)
+            b.setChecked(m == cur)
         self._style_bands()
         if not online:
             self.set_meters({})
@@ -869,6 +889,8 @@ class StationPanel(GlassPanel):
         self.btn_tune.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_tune.setStyleSheet(_PRIMARY_QSS)
         self.btn_tune.clicked.connect(self._tune_and_turn)
+        from . import tuned as TU
+        TU.mark(self.btn_tune, lambda: int(round(self.w.freq_khz * 1000)) if getattr(self, "w", None) else None)
         row.addWidget(self.btn_tune, 1)
         from .glass import IconButton, icon
         self.btn_watch = IconButton(icon("star"), t("con.watch"), size=44)
@@ -917,6 +939,8 @@ class StationPanel(GlassPanel):
         tune_txt = t("con.tune_to", f=f"{w.freq_khz / 1000:.3f}")
         self.btn_tune.setText(t("con.tune_turn", tune=tune_txt, az=f"{w.bearing:.0f}") if rotor else tune_txt)
         self.btn_turn.setText(t("con.turn_to", az=f"{w.bearing:.0f}"))
+        from . import tuned as TU
+        TU.refresh(self.btn_tune)
         on_wl = w.call in (getattr(c, "watchlist", []) or [])
         self.btn_watch._accent = on_wl                 # oranje vlak = staat op de watchlist
         self.btn_watch.update()

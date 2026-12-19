@@ -44,6 +44,17 @@ def label(text: str = "", font: QFont | None = None, color: str = S.TEXT,
     return lb
 
 
+def beta_badge(parent=None) -> QLabel:
+    """Small 'BETA' tag: the decoders are still being tested (title rows of the decoder windows)."""
+    from .strings import t
+    lb = QLabel(t("beta.badge"), parent)
+    lb.setFont(S.ui_font(10, QFont.Weight.Bold))
+    lb.setStyleSheet(f"color: {S.ACCENT_INK}; background: {S.AMBER}; border-radius: 5px; padding: 1px 6px;")
+    lb.setToolTip(t("beta.tip"))
+    lb.setObjectName("beta")
+    return lb
+
+
 def caps_label(text: str, parent=None) -> QLabel:
     """Kleine kapitalen-kop zoals 'SPACE WEATHER' in de mock-ups."""
     f = S.ui_font(11, QFont.Weight.DemiBold)

@@ -89,6 +89,26 @@ class HudPagesTests(unittest.TestCase):
         self.assertTrue(page.rig.band_btns["20m"].isChecked())
         self.assertTrue(page.rig.band_btns["20m"].isEnabled())
 
+    def test_console_mode_row_and_compact_s_meter(self):
+        self.win.dock.select("console")
+        page = self.win.views["console"]
+        rig = page.rig
+        self.assertEqual(list(rig.mode_btns), ["LSB", "USB", "CW", "CW-R", "AM", "FM", "RTTY", "DATA"])
+        self.assertFalse(rig.mode_btns["USB"].isEnabled())                # CAT off
+        self.cat._from_thread.emit(14_074_000)
+        _app.processEvents()
+        self.assertTrue(rig.mode_btns["USB"].isEnabled())
+        self.cat.mode = "FT8"                                             # a digital work mode -> DATA lit
+        rig.refresh()
+        self.assertTrue(rig.mode_btns["DATA"].isChecked())
+        self.cat.mode = "LSB"
+        rig.refresh()
+        self.assertTrue(rig.mode_btns["LSB"].isChecked())
+        self.assertFalse(rig.mode_btns["DATA"].isChecked())
+        self.assertLessEqual(rig.smeter.height(), 8)                      # the S-meter is a small card now
+        rig.set_meters({"s": 160, "tx": False})
+        self.assertTrue(rig.s_val.text().startswith("S9+"))
+
     def test_console_select_station_and_watchlist(self):
         page = self.win.views["console"]
         w = Workable("K3IE", 40.0, -76.0, 21045.0, "15m", 80, 290, 6000, "YO9HP", "United States")

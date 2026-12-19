@@ -26,11 +26,7 @@ from .theme import surface_bg as _surface_bg
 
 _LEVEL_CLR = {0: "#EF5350", 1: "#FFA726", 2: "#8BC34A", 3: "#4CAF50"}
 _EVENT_CLR = {"red": "#EF5350", "amber": "#FFA726", "green": "#66BB6A", "info": "#4FC3F7"}
-_BAND_CLR = {
-    "160m": "#9575CD", "80m": "#5C6BC0", "60m": "#42A5F5", "40m": "#26C6DA",
-    "30m": "#26A69A", "20m": "#66BB6A", "17m": "#D4E157", "15m": "#FFCA28",
-    "12m": "#FFA726", "10m": "#EF5350", "6m": "#EC407A",
-}
+from .band_colors import BAND_COLORS as _BAND_CLR   # one palette for the whole app
 _MAX_RECS, _MAX_EVENTS, _MAX_TL = 5, 5, 6
 # Meldingen die alleen het advies kent → ook naar het meldingen-paneel.
 # K-storm en zonnevlammen (R) bewaakt het meldingen-paneel zelf met de drempels

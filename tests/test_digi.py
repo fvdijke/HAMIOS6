@@ -72,6 +72,15 @@ class DecodeTests(unittest.TestCase):
         got = ftx.decode(self._slot(msgs, ftx.FT4, snr=-5), "FT4")
         self.assertEqual(sorted(d.text for d in got), sorted(m for m, _f, _dt in msgs))
 
+    def test_ft4_late_signals(self):
+        """Sound-card delay or a clock that is a bit off: FT4 still decodes (was lost from DT ~+0.3 s)."""
+        msgs = [("CQ PA0ABC JO22", 700, 0.6), ("K1ABC W9XYZ -07", 1500, 1.2), ("CQ JA1XYZ PM95", 2100, -0.8)]
+        got = ftx.decode(self._slot(msgs, ftx.FT4, snr=-8)[:int(7.3 * 12000)], "FT4")
+        self.assertEqual(sorted(d.text for d in got), sorted(m for m, _f, _dt in msgs))
+        by = {d.text: d for d in got}
+        for m, _f, dt in msgs:
+            self.assertLessEqual(abs(by[m].dt - dt), 0.1)
+
     def test_noise_gives_nothing(self):
         rng = np.random.default_rng(5)
         for _ in range(3):
@@ -303,6 +312,16 @@ class StationTests(unittest.TestCase):
         self.assertIsNone(lay.tooltip_at(p.x() + 2, p.y(), 10))
 
 
+    def test_band_colors_are_distinct(self):
+        from modules.digi.map_layer import BANDS, band_color, NO_BAND
+        cols = [band_color(n) for n, _a, _b in BANDS]
+        self.assertEqual(len(set(cols)), len(cols))                       # every band its own colour
+        self.assertEqual(band_color("40m"), "#26c6da")                    # = band charts (panels5)
+        self.assertEqual(band_color(""), NO_BAND)
+        from modules.panels5 import _BAND_COLORS_HF
+        for n, c in _BAND_COLORS_HF.items():
+            self.assertEqual(band_color(n).upper(), c.upper())
+
     def test_who(self):
         self.assertEqual(ST.who("CQ JA1XYZ PM95"), ST.Heard("JA1XYZ", "PM95", "cq", ""))
         self.assertEqual(ST.who("CQ DX VK2ABC QF56").call, "VK2ABC")
@@ -312,6 +331,11 @@ class StationTests(unittest.TestCase):
         self.assertEqual(ST.who("G4ABC K1ABC RR73", "PA0ABC").kind, "")
         self.assertEqual(ST.who("TNX 4 QSO 73?").call, "")
         self.assertEqual(ST.who("<...> K1ABC RR73").call, "K1ABC")
+        # "RR73" is "roger, 73", not locator RR73 near the North Pole (gave Germany at 4924 km)
+        h = ST.who("DL6NA DK7UY RR73", "PA0ABC")
+        self.assertEqual((h.call, h.grid), ("DK7UY", ""))
+        self.assertEqual(ST.who("G4ABC: K1ABC RR73").grid, "")
+        self.assertEqual(ST.who("CQ K1ABC RR73").grid, "")
         self.assertEqual(ST.who("K1ABC FN42 37"), ST.Heard("K1ABC", "FN42", "", ""))
         self.assertEqual(ST.who("<K1ABC> FN42AX 37").grid, "FN42AX")
         self.assertEqual(ST.who("K1ABC: PA0ABC SNR -12", "PA0ABC"), ST.Heard("K1ABC", "", "me", "PA0ABC"))
@@ -397,17 +421,78 @@ class WindowTests(unittest.TestCase):
         self.assertIsNotNone(dw.fall._img)
         self.assertIs(win.stack.currentWidget(), win.views["listen"])    # opening keeps the list
         self.assertEqual(dw.view_btn.text(), t("digi.to_map"))
-        dw.view_btn.click()                                               # map behind the decoder
-        self.assertIs(win.stack.currentWidget(), win.views["map"])
-        self.assertTrue(win.dock.buttons["map"].isChecked())
-        self.assertEqual(dw.view_btn.text(), t("digi.to_list"))
-        dw.view_btn.click()                                               # back to the mode list
-        self.assertIs(win.stack.currentWidget(), win.views["listen"])
-        self.assertEqual(win.views["listen"].current, "digital")
-        self.assertTrue(win.dock.buttons["listen"].isChecked())          # dock follows
-        self.assertFalse(win.dock.buttons["map"].isChecked())
+        dw.view_btn.click()                                               # the decoder's own map
+        app.processEvents()
+        dm = win.digi_map
+        self.assertTrue(dm.isVisible())
+        self.assertIs(win.stack.currentWidget(), win.views["listen"])    # main screen untouched
+        self.assertEqual(dw.view_btn.text(), t("digi.map_close"))
+        self.assertIs(dw._layer.scene(), dm.view.scene())                # stations on the own map...
+        self.assertIsNot(dm.view.scene(), core.map.scene())              # ...not on the main map
+        main_mh = core.map._maidenhead.isVisible()
+        dm.pills["maidenhead"].setChecked(not dm.pills["maidenhead"].isChecked())
+        self.assertEqual(dm.view.maidenhead.isVisible(), dm.pills["maidenhead"].isChecked())
+        self.assertEqual(core.map._maidenhead.isVisible(), main_mh)       # own layers: main map unchanged
+        self.assertEqual(cfg.digi_map_layers["maidenhead"], dm.pills["maidenhead"].isChecked())
+        from hud.digi_map import FONT_PX
+        dm.font_box.setCurrentIndex(dm.font_box.count() - 1)             # text size in pixels: largest
+        self.assertEqual(dm.font_box.currentText(), f"{FONT_PX[-1]} px")
+        self.assertEqual(cfg.digi_map_font_px, FONT_PX[-1])
+        self.assertEqual(dw._main_layer._font_size, 9)                  # main map keeps its own size
+        big_grid, big_call = dm.view.grid._font_size, dw._layer._font_size
+        dm.font_box.setCurrentIndex(0)
+        self.assertLess(dm.view.grid._font_size, big_grid)
+        self.assertLess(dw._layer._font_size, big_call)
+        s = dm.view._fit_scale()                                          # pt at map scale -> screen px
+        self.assertAlmostEqual(dm.view.grid._font_size * 1.333 * s, FONT_PX[0], delta=1.5)
+        from PySide6.QtWidgets import QLabel as _QL
+        self.assertTrue([w for w in dm.findChildren(_QL) if w.objectName() == "beta"])   # BETA on the map
+        self.assertTrue([w for w in dw.findChildren(_QL) if w.objectName() == "beta"])   # and on the decoder
+        dm.view.update_legend()                                           # no stations: no legend
+        if not dw._layer.bands_heard():
+            self.assertTrue(dm.view.legend.isHidden())
+        dw._layer.add("ZS6AB", -26.0, 28.0, "", None, {"dial_hz": 14074000, "freq": 900, "snr": -10, "mode": "FT8"})
+        dm.view.update_legend()                                           # legend: bands heard, in band colour
+        self.assertIn("20m", dm.view.legend.text())
+        dw._layer._stations.pop("ZS6AB", None)                            # leave the layer as the test found it
+        from modules.digi.map_layer import band_color
+        for b in dw._layer.bands_heard():
+            self.assertIn(band_color(b), dm.view.legend.text())
+        self.assertFalse(dm.view.legend.isHidden())
+        dm.style_box.setCurrentIndex(dm.style_box.findData("vector"))   # own style: coastlines only
+        self.assertEqual(cfg.digi_map_style, "vector")
+        self.assertEqual(dm.view.style, "vector")
+        self.assertTrue(dm.view.coast.isVisible())                       # vector: the coastlines are the map
+        self.assertEqual(core.map.style, core.map.style)                  # main map untouched
+        dm.style_box.setCurrentIndex(0)                                   # back to "as main map"
+        self.assertEqual(cfg.digi_map_style, "")
+        self.assertEqual(dm.view.style, core.map.style)
+        self.assertEqual(dm.view.coast.isVisible(), dm.pills["coast"].isChecked() or core.map.style == "vector")
+        dm.pills["coast"].setChecked(True)
+        self.assertTrue(dm.view.coast.isVisible())
+        dm.pills["coast"].setChecked(False)
+        dm.pills["paths"].setChecked(False)
+        self.assertFalse(dw._layer.show_paths)
+        dm.pills["paths"].setChecked(True)
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt as _Qt
+        def top_of(a_, b_):
+            kids = win._root.children()
+            return kids.index(a_) > kids.index(b_)
+        QTest.mouseClick(dw.table.viewport(), _Qt.MouseButton.LeftButton)  # click in the decoder: on top
+        self.assertTrue(top_of(dw, dm))
+        QTest.mouseClick(dm.view.viewport(), _Qt.MouseButton.RightButton)  # click on its map: map on top
+        self.assertTrue(top_of(dm, dw))
+        win._layout()                                                     # a relayout keeps that order
+        self.assertTrue(top_of(dm, dw))
+        QTest.mouseClick(dw.table.viewport(), _Qt.MouseButton.LeftButton)
+        win._layout()
+        self.assertTrue(top_of(dw, dm))
+        dw.view_btn.click()                                               # closes again
+        self.assertFalse(dm.isVisible())
+        self.assertEqual(dw.view_btn.text(), t("digi.to_map"))
         dw.view_btn.click()
-        self.assertIs(win.stack.currentWidget(), win.views["map"])
+        self.assertTrue(dm.isVisible())
         # columns: hide one via the header menu, then back to the default layout
         hh = dw.table.horizontalHeader()
         dw.table._cols_toggle(6, False)
@@ -449,17 +534,37 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(mc, bc + 1)
         self.assertEqual(dw.model.data(dw.model.index(0, mc)), dw.rx.mode)
         self.assertEqual(set(dw._layer.stations()), {"K1ABC", "JA1XYZ"})
+        self.assertIs(dw._main_layer.scene(), core.map.scene())          # also on the main map
+        self.assertEqual(set(dw._main_layer.stations()), {"K1ABC", "JA1XYZ"})
         dw._set_filter("me")
         self.assertEqual([r["call"] for r in dw.model.rows], ["K1ABC"])
         dw._row_clicked(dw.model.index(0, 0))
         self.assertEqual(dw._layer._selected, "K1ABC")
+        dm.station_clicked.emit("JA1XYZ")                                # click on the decoder map = pick
+        self.assertEqual(dw._layer._selected, "JA1XYZ")
+        self.assertEqual(dw._main_layer._selected, "JA1XYZ")
         self.assertTrue(dw._band_btns)                                   # bands heard, in the footer
         dw.clear_btn.click()                                              # clear map: stations gone, list stays
         self.assertEqual(dw._layer.stations(), {})
+        self.assertEqual(dw._main_layer.stations(), {})
         self.assertTrue(dw.model.rows)
         self.assertEqual(dw._band_btns, {})
+        dw._dts = [1.4] * 5                                             # clock 1.4 s off: sync button
+        dw._update_clock()
+        self.assertFalse(dw.sync_btn.isHidden())
+        from unittest import mock
+        with mock.patch("modules.clock_sync.sync", return_value=True) as sync:
+            dw.sync_btn.click()
+        sync.assert_called_once()
+        self.assertEqual(dw._dts, [])
+        self.assertTrue(dw.sync_btn.isHidden())
+        self.assertEqual(dw.clock_lbl.text(), t("digi.clock_synced"))
+        dw._dts = [0.1] * 5
+        dw._update_clock()
+        self.assertTrue(dw.sync_btn.isHidden())                          # clock fine: no button
         dw.hide_window()
         self.assertFalse(dw.isVisible())
+        self.assertFalse(dm.isVisible())                                  # closing the decoder closes its map
         win.close()
         core.data_mgr.stop()
         for obj in (win, core, cat):

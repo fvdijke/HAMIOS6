@@ -232,6 +232,11 @@ class Decoder:
     MAX_CANDIDATES = 140
     LDPC_ITERS = 25
     SNR_OFFSET = -27.0      # 10*log10(tone spacing / 2500 Hz) for FT8, calibrated with the tests
+    # Where symbol 0 may start, in symbols (DT = (t0 - 1) * symbol - start). FT8: -2.3 … +2.5 s.
+    # FT4 needs its own range: with the same symbol count (FT8's -10…20) its 48 ms symbols only
+    # allowed DT up to ~+0.3 s, so a little sound-card delay or clock offset lost every FT4
+    # signal. Now -1.3 … +1.9 s: the whole 5 s signal still fits in the 7.3 s that is decoded.
+    T0_RANGE = {"FT8": (-10, 20), "FT4": (-15, 50)}
 
     def __init__(self, mode: Mode | str = FT8, f_min: float = 200.0, f_max: float = 3000.0):
         self.mode = MODES[mode] if isinstance(mode, str) else mode
@@ -273,7 +278,7 @@ class Decoder:
         for ts in range(self.TIME_OSR):
             for fs in range(self.FREQ_OSR):
                 a = wf[:, ts, fs, :].astype(np.int64)
-                for t0 in range(-10, 20):
+                for t0 in range(*self.T0_RANGE.get(m.name, (-10, 20))):
                     score = np.zeros(nf, dtype=np.int64)
                     navg = 0
                     for idx, (sym, tone) in enumerate(m.sync):

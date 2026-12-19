@@ -137,9 +137,13 @@ is on air now); click a favourite to jump to it. Update the EiBi schedule with <
 and the <b>★ Own list</b> tab, which has all of them together. <b>+ Own</b> adds one (the selected row is the start);
 to change one, select it and click <b>✎ Edit own frequency</b>, double-click it, or right-click it (copy, edit, delete).
 The <b>Tune</b> button of the frequency you tuned to turns green.</p>
-<p><b>Decoder</b> (in Digital modes): decodes FT8, FT4, WSPR, JT65, JT9 and JS8Call from the radio's audio and
+<p><b>Picture modes</b> (Listen tab): SSTV and WEFAX frequencies. For WEFAX the list shows the carrier; <b>Tune</b> puts the radio on USB 1.9 kHz lower. A row opens the decoder in that mode.</p>
+<p><b>Decoder</b> (in Digital modes and Picture modes) — <b>beta</b>: the decoders are still being tested, so decodes can be missed or wrong. It decodes FT8, FT4, WSPR, JT65, JT9 and JS8Call (buttons <b>DIGITAL</b>) and SSTV and WEFAX pictures (buttons <b>PICTURE</b>: the picture grows next to a card with what is decoded — mode, VIS code, lines, sync, slant — and is saved as PNG when complete) from the radio's audio and
 follows the mode and frequency picked in the list. <b>Receive only</b> — HAMIOS never transmits. Heard stations go
-on the map in their band colour; move the mouse over one to see what was received. <b>Clear map</b> removes them.
+on the decoder's own map (<b>◱ Map</b>), apart from the main map and with its own layers (paths, callsigns,
+day/night, grey line, grid, Maidenhead), in their band colour; move the mouse over one to see what was received,
+click one to pick it. They also appear on the main map. <b>Clear map</b> removes them. When the PC clock is more than
+half a second off, <b>⟳ Set clock right</b> lets the system synchronise it (asks for permission).
 The <b>Noise filter</b> (Off / Light / Strong) calms the waterfall: it flattens the background and mutes steady
 carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio.</p>
 """),
@@ -319,9 +323,13 @@ uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij m
 en het tabblad <b>★ Eigen lijst</b>, waar ze allemaal bij elkaar staan. <b>+ Eigen</b> voegt er een toe (de gekozen
 regel is het begin); aanpassen: kies hem en klik <b>✎ Eigen frequentie bewerken</b>, dubbelklik, of rechtsklik
 (kopiëren, bewerken, verwijderen). De <b>Tune</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
-<p><b>Decoder</b> (bij Digitale modes): decodeert FT8, FT4, WSPR, JT65, JT9 en JS8Call uit het geluid van de radio en
+<p><b>Beeldmodes</b> (tabblad bij Luisteren): SSTV- en WEFAX-frequenties. Bij WEFAX staat de draaggolf in de lijst; <b>Tune</b> zet de radio op USB, 1,9 kHz lager. Een regel opent de decoder in die mode.</p>
+<p><b>Decoder</b> (bij Digitale modes en Beeldmodes) — <b>beta</b>: de decoders worden nog getest, dus meldingen kunnen ontbreken of fout zijn. Hij decodeert FT8, FT4, WSPR, JT65, JT9 en JS8Call (knoppen <b>DIGITAAL</b>) en SSTV- en WEFAX-beelden (knoppen <b>BEELD</b>: het beeld groeit naast een kaart met wat hij decodeert — mode, VIS-code, regels, sync, scheefstand — en wordt als PNG bewaard als het compleet is) uit het geluid van de radio en
 volgt de mode en frequentie die je in de lijst kiest. <b>Alleen ontvangen</b> — HAMIOS zendt nooit. Gehoorde stations
-komen op de kaart in hun bandkleur; ga er met de muis op staan om te zien wat er is ontvangen. <b>Kaart wissen</b>
+komen op de eigen kaart van de decoder (<b>◱ Kaart</b>), los van de hoofdkaart en met eigen lagen (lijnen, roepnamen,
+dag/nacht, grijze lijn, raster, Maidenhead), in hun bandkleur; ga er met de muis op staan om te zien wat er is
+ontvangen, klik er een om hem te kiezen. Ze staan ook op de hoofdkaart. Staat de pc-klok meer dan een halve seconde
+verkeerd, dan zet <b>⟳ Klok gelijkzetten</b> hem via het systeem gelijk (vraagt om toestemming). <b>Kaart wissen</b>
 haalt ze weg. Het <b>Ruisfilter</b> (Uit / Licht / Sterk) maakt de waterfall rustiger: de achtergrond wordt vlak en
 vaste draaggolven en brom worden gedempt, zodat zwakke signalen opvallen. Het is alleen voor het beeld; de decoder
 krijgt altijd het onbewerkte geluid.</p>
@@ -647,8 +655,8 @@ FIGURES = [
     ("listen", "Listen", "Luisteren", [
         ("lists", "Broadcast (EiBi), numbers stations and digital modes, with search and filters.",
                   "Omroep (EiBi), nummerstations en digitale modes, met zoeken en filters."),
-        ("selected", "Selected: details, Tune, favourite and your notes.",
-                     "Gekozen: details, Afstemmen, favoriet en je notities."),
+        ("selected", "Selected: details, Tune, favourite and your notes for that frequency.",
+                     "Gekozen: details, Afstemmen, favoriet en je notities bij die frequentie."),
     ]),
     ("space", "Space", "Ruimte", [
         ("solar", "Solar and ionosphere values.", "Zon- en ionosfeerwaarden."),

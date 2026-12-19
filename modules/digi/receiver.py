@@ -188,6 +188,8 @@ class DigiReceiver(QObject):
         self._collector: SlotCollector | None = None
         self._busy = False
         self._state = "off"
+        self.decode_enabled = True                # off while a picture mode (SSTV/WEFAX/APT) listens
+        self.taps: list = []                      # callables getting every audio block (mono float32)
         self._result.connect(self._on_result)
         self._timer = QTimer(self)
         self._timer.setInterval(100)
@@ -196,6 +198,11 @@ class DigiReceiver(QObject):
     # ── control ──
     def is_running(self) -> bool:
         return self._source is not None
+
+    @property
+    def rate(self) -> int:
+        """Sample rate of the sound input (0 while stopped)."""
+        return self._fmt.sampleRate() if self._fmt is not None and self._source is not None else 0
 
     def current_state(self) -> str:
         return self._state
@@ -288,6 +295,9 @@ class DigiReceiver(QObject):
             x = x[:len(x) // ch * ch].reshape(-1, ch)[:, 0]     # left channel (the radio)
         if self._collector is not None:
             self._collector.feed(x, time.time())
+        if not self.paused:
+            for tap in list(self.taps):
+                tap(x)
 
     def _tick(self):
         c = self._collector
@@ -300,6 +310,8 @@ class DigiReceiver(QObject):
         if self._busy:
             return
         got = c.poll(time.time())
+        if not self.decode_enabled:
+            return
         if got is None or self.paused:
             return
         start, audio = got

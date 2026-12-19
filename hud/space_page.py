@@ -104,15 +104,33 @@ class SpacePage(QWidget):
         lw = min(400, int(w * 0.28))
         rw = min(440, int(w * 0.30))
         mw = w - lw - rw - 2 * g
-        top = int(h * 0.42)
+        # side columns: each panel as tall as its content (with visible panel edges, panels that
+        # filled the column looked stretched: rows spread out, empty space at the bottom)
+        top, bot = self._fit_column(self.solar, self.storm, lw, h, g)
         self.solar.setGeometry(x0, 0, lw, top)
-        self.storm.setGeometry(x0, top + g, lw, h - top - g)
+        self.storm.setGeometry(x0, top + g, lw, bot)
         ch = int(h * 0.47)
         self.charts.setGeometry(x0 + lw + g, 0, mw, ch)
         self.meteor.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
         # zes tabbladen: past het niet, dan de kop 'Grafieken' weg (de knoppen zeggen genoeg)
         need = sum(b.sizeHint().width() for b in self.chart_buttons) + 6 * self.chart_bar.spacing() + 32
         self.charts_caps.setVisible(need + self.charts_caps.sizeHint().width() + 12 <= mw)
-        ih = int(h * 0.48)
+        ih, sh = self._fit_column(self.iono, self.sun, rw, h, g)
         self.iono.setGeometry(x0 + w - rw, 0, rw, ih)
-        self.sun.setGeometry(x0 + w - rw, ih + g, rw, h - ih - g)
+        self.sun.setGeometry(x0 + w - rw, ih + g, rw, sh)
+
+    @staticmethod
+    def _fit_column(upper, lower, width: int, h: int, g: int) -> tuple[int, int]:
+        """Heights for two stacked panels: their content height (heightForWidth where the layout
+        has it), never more than the column; short on room, the upper one gives way first."""
+        def want(p):
+            lay = p.layout()
+            if lay is not None and lay.hasHeightForWidth():
+                return max(p.minimumSizeHint().height(), lay.heightForWidth(width))
+            return max(p.minimumSizeHint().height(), p.sizeHint().height())
+        wu, wl = want(upper), want(lower)
+        if wu + g + wl <= h:
+            return wu, wl
+        lo = min(wl, max(lower.minimumSizeHint().height(), h // 2 - g))
+        up = max(0, h - g - lo)
+        return up, h - up - g

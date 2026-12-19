@@ -329,6 +329,8 @@ class MeteorPanel(GlassPanel):
                             f" border: 1px solid rgba(255,154,31,0.5); border-radius: 6px; padding: 0 10px; }}"
                             f"QPushButton:hover {{ background: {S.ACCENT}; color: {S.ACCENT_INK}; }}")
             b.clicked.connect(lambda _=False, h=hz, m=mode: self._tune(h, m))
+            from . import tuned as TU
+            TU.mark(b, lambda h=hz: h)
             self.freq_row.addWidget(b)
             self.freq_buttons.append(b)
         self.freq_row.addWidget(label("MSK144", S.ui_font(11), S.MUTED))

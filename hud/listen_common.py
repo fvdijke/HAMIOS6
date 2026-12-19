@@ -55,7 +55,8 @@ FIELD_QSS = (
 
 # Kleur per digitale mode (HUD-palet)
 MODE_COLORS = {"FT8": S.ACCENT, "FT4": S.GREEN, "WSPR": S.CYAN, "JS8Call": "#ff8a65",
-               "MSK144": "#c084fc", "Q65": "#80cbc4", "JT65": "#a5d6a7", "JT9": S.AMBER}
+               "MSK144": "#c084fc", "Q65": "#80cbc4", "JT65": "#a5d6a7", "JT9": S.AMBER,
+               "SSTV": "#ffd08a", "WEFAX": S.CYAN_LIGHT}
 
 
 def pill(text: str) -> QPushButton:
@@ -191,6 +192,8 @@ _TUNED = [None]                    # hz waarop het laatst is afgestemd: die knop
 
 def set_tuned(hz: int | None):
     _TUNED[0] = int(hz) if hz else None
+    from .tuned import BUS
+    BUS.changed.emit()                             # every Tune button of this frequency: green
 
 
 def tuned_hz() -> int | None:
@@ -245,7 +248,7 @@ class ListDelegate(QStyledItemDelegate):
             p.drawRoundedRect(btn, 8, 8)
             p.setPen(QColor(S.ACCENT_INK) if on else (QColor(S.ACCENT) if ok else QColor(255, 255, 255, 75)))
             p.setFont(S.ui_font(12, QFont.Weight.DemiBold))
-            p.drawText(btn, Qt.AlignmentFlag.AlignCenter, t("con.tune"))
+            p.drawText(btn, Qt.AlignmentFlag.AlignCenter, t("con.tuned") if on else t("con.tune"))
         p.restore()
 
     def sizeHint(self, opt, index):
@@ -313,6 +316,8 @@ class SelectedPanel(GlassPanel):
             f"QPushButton {{ color: {S.ACCENT_INK}; background: {S.ACCENT}; border: none; border-radius: 10px; }}"
             "QPushButton:disabled { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); }")
         self.tune_btn.clicked.connect(lambda: self._tune(0))
+        from . import tuned as TU
+        TU.mark(self.tune_btn, lambda: self._tune_hz(0))  # tuned to: green, "Tuned …"
         row.addWidget(self.tune_btn, 1)
         from .tune_gate import tune_gate
         self._gate = tune_gate(core.cat)
@@ -332,9 +337,12 @@ class SelectedPanel(GlassPanel):
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
 
-        # Notities (bv. wat je hoorde, wanneer) — één notitieblok, automatisch bewaard
+        # Notities (bv. wat je hoorde, wanneer) — per frequentie, automatisch bewaard;
+        # zonder gekozen regel het algemene notitieblok (cfg.listen_notes)
         v.addSpacing(6)
-        v.addWidget(caps_label(t("listen.notes")))
+        self.notes_cap = caps_label(t("listen.notes"))
+        v.addWidget(self.notes_cap)
+        self._notes_key: str | None = None
         from PySide6.QtWidgets import QPlainTextEdit
         from PySide6.QtCore import QTimer
         self.notes = QPlainTextEdit()
@@ -371,6 +379,7 @@ class SelectedPanel(GlassPanel):
     # ── gekozen regel ────────────────────────────────────────────────────────
     def set_detail(self, d: dict | None):
         self.detail = d
+        self._load_notes(d)
         from .tune_gate import tune_gate
         self._gate = tune_gate(self._core.cat)
         self._gate.want(self.tune_btn, bool(d and d.get("tunes")))
@@ -390,6 +399,8 @@ class SelectedPanel(GlassPanel):
                 val.setText("—")
             self.tune_btn.setText(t("con.tune"))
             self._style_fav(False)
+            from . import tuned as TU
+            TU.refresh(self.tune_btn)
             return
         self.big.setText(d.get("big", "—"))
         self.name.setText(d.get("name", ""))
@@ -413,6 +424,8 @@ class SelectedPanel(GlassPanel):
                             "QPushButton:hover { background: rgba(255,154,31,0.12); }"
                             "QPushButton:disabled { color: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.10); }")
             b.clicked.connect(lambda _=False, n=i: self._tune(n))
+            from . import tuned as TU
+            TU.mark(b, lambda n=i: self._tune_hz(n))
             self._gate.bind(b)
             self.more.addWidget(b)
         if d.get("user"):                               # own frequency: edit it right here
@@ -428,6 +441,12 @@ class SelectedPanel(GlassPanel):
         if tunes[1:] or d.get("user"):
             self.more.addStretch(1)
         self._style_fav(self._is_fav(d.get("fav")))
+        from . import tuned as TU
+        TU.refresh(self.tune_btn)
+
+    def _tune_hz(self, i: int):
+        tunes = (self.detail or {}).get("tunes", [])
+        return int(tunes[i][1]) if i < len(tunes) and tunes[i][1] else None
 
     def _tune(self, i: int):
         tunes = (self.detail or {}).get("tunes", [])
@@ -440,9 +459,50 @@ class SelectedPanel(GlassPanel):
         self.msg.setStyleSheet(f"color: {color}; background: transparent;")
 
     # ── notities ─────────────────────────────────────────────────────────────
+    @staticmethod
+    def notes_key(d: dict | None) -> tuple[str | None, str]:
+        """(key, label) of the notes for a picked row: its (first) frequency in kHz.
+        None = no row picked: the general notes."""
+        if not d:
+            return None, ""
+        tunes = d.get("tunes") or []
+        if tunes and tunes[0][1]:
+            khz = f"{int(tunes[0][1]) / 1000:.1f}".rstrip("0").rstrip(".")
+            return khz, f"{khz} kHz"
+        big = (d.get("big") or "").strip()
+        return (big or None), big
+
+    def _load_notes(self, d: dict | None):
+        """Show the notes that belong to this frequency (first save what was typed for the previous one)."""
+        key, lbl = self.notes_key(d)
+        if key == self._notes_key and getattr(self, "_notes_loaded", False):
+            return                                      # same frequency (list refresh): keep typing
+        if self._notes_timer.isActive():
+            self._notes_timer.stop()
+            self._save_notes()
+        self._notes_key = key
+        self._notes_loaded = True
+        if key is None:
+            text = getattr(self._core.cfg, "listen_notes", "") or ""
+        else:
+            text = (getattr(self._core.cfg, "listen_notes_by", None) or {}).get(key, "")
+        self.notes_cap.setText((t("listen.notes") + (f" · {lbl}" if lbl else "")).upper())
+        self.notes.blockSignals(True)
+        self.notes.setPlainText(text)
+        self.notes.blockSignals(False)
+
     def _save_notes(self):
-        self._core.cfg.listen_notes = self.notes.toPlainText()
-        save_config(self._core.cfg)
+        cfg, text = self._core.cfg, self.notes.toPlainText()
+        if self._notes_key is None:
+            cfg.listen_notes = text
+        else:
+            by = dict(getattr(cfg, "listen_notes_by", None) or {})
+            if text.strip():
+                by[self._notes_key] = text
+            else:
+                by.pop(self._notes_key, None)
+            cfg.listen_notes_by = by
+        save_config(cfg)
 
     def _stamp(self):
         """Regel met UTC-tijd en de gekozen regel (frequentie · naam) in de notities zetten."""

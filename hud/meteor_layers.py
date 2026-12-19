@@ -39,8 +39,8 @@ MSK_URL = ("https://pskreporter.info/cgi-bin/pskquery5.pl"
 FIREBALL_URL = "https://ssd-api.jpl.nasa.gov/fireball.api?req-loc=true&date-min={d}"
 FIREBALL_DAYS = 730
 
-BAND_COLORS = {"6m": QColor(143, 232, 255), "4m": QColor(111, 227, 161), "2m": QColor(201, 162, 255),
-               "10m": QColor(255, 208, 138), "1.25m": QColor(255, 154, 200), "70cm": QColor(255, 138, 138)}
+from modules.band_colors import BAND_COLORS as _BC   # one palette for the whole app
+BAND_COLORS = {b: QColor(c) for b, c in _BC.items()}
 FIRE = QColor(255, 122, 60)
 
 

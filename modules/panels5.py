@@ -62,12 +62,7 @@ _BANDS_HF = [
     ("10m",  28.000), ("6m",  50.000),
 ]
 
-_BAND_COLORS_HF = {
-    "160m": "#9575CD", "80m":  "#5C6BC0", "60m": "#42A5F5",
-    "40m":  "#26C6DA", "30m":  "#26A69A", "20m": "#66BB6A",
-    "17m":  "#D4E157", "15m":  "#FFCA28", "12m": "#FFA726",
-    "10m":  "#EF5350", "6m":   "#EC407A",
-}
+from .band_colors import BAND_COLORS as _BAND_COLORS_HF   # one palette for the whole app
 
 _BAND_FT8_FREQ = {
     "160m": "1.840", "80m": "3.573", "60m": "5.357",
@@ -1137,12 +1132,7 @@ class BandHistChart(QWidget):
     """Band-betrouwbaarheid historiek per band — leest uit HAMIOS_history.csv."""
 
     SHOW   = ["160m","80m","60m","40m","30m","20m","17m","15m","12m","10m","6m"]
-    COLORS = {
-        "160m": "#7B1FA2", "80m":  "#C62828", "60m": "#E65100",
-        "40m":  "#FFA000", "30m":  "#558B2F", "20m": "#4CAF50",
-        "17m":  "#00897B", "15m":  "#00ACC1", "12m": "#1E88E5",
-        "10m":  "#9C27B0", "6m":   "#E91E63",
-    }
+    from .band_colors import BAND_COLORS as COLORS        # = band colours everywhere
 
     # Legenda-hoogte: 2 rijen van 13px + 4px spatie = 30px
     # Tijdlabel: 12px  →  totaal onderkant: 42px
@@ -2100,13 +2090,8 @@ def _freq_to_band(freq_khz: float) -> str:
 
 
 def _band_color_name(freq_khz: float) -> str:
-    if freq_khz < 2100:  return "#CE93D8"
-    if freq_khz < 5000:  return "#EF5350"
-    if freq_khz < 7500:  return "#FFA726"
-    if freq_khz < 15500: return "#4CAF50"
-    if freq_khz < 22000: return "#00BCD4"
-    if freq_khz < 32000: return "#42A5F5"
-    return "#AB47BC"
+    from .band_colors import band_color_khz
+    return band_color_khz(freq_khz)
 
 
 # ── PropAdvWidget ─────────────────────────────────────────────────────────────

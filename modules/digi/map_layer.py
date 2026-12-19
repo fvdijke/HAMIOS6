@@ -32,13 +32,14 @@ def band_of(hz: float) -> str:
     return next((n for n, a, b in BANDS if a <= khz <= b), "")
 
 
+# One colour per band for the whole app (modules/band_colors.py)
+from ..band_colors import BAND_COLORS  # noqa: E402,F401
+
+
 def band_color(band: str) -> str:
-    """Same colours as the DX spots on the map (modules/layers._band_color)."""
-    if not band:
-        return NO_BAND
-    from ..layers import _band_color
-    mid = next(((a + b) / 2 for n, a, b in BANDS if n == band), 0)
-    return _band_color(mid).name()
+    """The band's colour: decoder band column, band chips, decoder map dots, paths and legend."""
+    from ..band_colors import band_color as _bc
+    return _bc(band) if band else NO_BAND
 
 
 def great_circle(lat1, lon1, lat2, lon2, steps: int = 64) -> list:
@@ -74,6 +75,9 @@ class DigiStationsLayer(QGraphicsItem):
         self._selected = ""
         self._font_size = 9
         self._hidden: set[str] = set()             # bands switched off in the decoder legend
+        self.show_paths = True                     # layers of the decoder map
+        self.show_labels = True
+        self.size_k = 1.0                          # >1 on a smaller map: dots and labels keep their screen size
 
     def boundingRect(self) -> QRectF:
         return QRectF(0, 0, MAP_W, MAP_H)
@@ -97,6 +101,10 @@ class DigiStationsLayer(QGraphicsItem):
         self._stations[call] = {"lat": lat, "lon": lon, "kind": kind, "t": when or time.time(), "n": n,
                                 "info": info, "band": band,
                                 "path": _path_polylines(great_circle(*self._qth, lat, lon))}
+        self.update()
+
+    def set_font_size(self, size: int):
+        self._font_size = max(6, int(size))
         self.update()
 
     def set_hidden_bands(self, bands):
@@ -187,11 +195,13 @@ class DigiStationsLayer(QGraphicsItem):
         if not shown:
             return
         now = time.time()
-        k = zoom_k(self, painter)
+        k = zoom_k(self, painter) * self.size_k
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         order = sorted(shown.items(), key=lambda cs: (cs[0] == self._selected, cs[1]["t"]))
         for call, s in order:                                   # lines: band colour
+            if not self.show_paths and call != self._selected:
+                continue
             sel = call == self._selected
             age = max(0.0, min(1.0, (now - s["t"]) / KEEP_S))
             col = QColor("#ff9a1f" if sel else band_color(s.get("band", "")))
@@ -229,6 +239,8 @@ class DigiStationsLayer(QGraphicsItem):
         painter.drawEllipse(qp, 9 * k, 9 * k)
         painter.setBrush(QColor("#ff9a1f"))
         painter.drawEllipse(qp, 3.5 * k, 3.5 * k)
+        if not self.show_labels:
+            return
         ft = FitText(painter, k)                                # labels
         f = QFont("Segoe UI", self._font_size)
         f.setBold(True)

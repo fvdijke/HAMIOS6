@@ -254,6 +254,7 @@ class ViewTests(unittest.TestCase):
         self.assertTrue(all(cb.isChecked() for cb in dlg.lists.values()))
         dlg.lists["eibi"].setChecked(False)
         dlg.lists["spy"].setChecked(False)
+        dlg.lists["image"].setChecked(False)
         dlg._ok()
         self.assertEqual(UF.load()[0]["lists"], ["digital", "user"])
         self.assertFalse(any(r.user for r in v.model.recs))

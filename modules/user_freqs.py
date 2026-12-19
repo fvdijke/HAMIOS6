@@ -18,7 +18,7 @@ import uuid
 
 from ._appdir import APP_DIR
 
-LISTS = ("eibi", "spy", "digital", "user")       # Broadcast, Numbers stations, Digital modes, Own list
+LISTS = ("eibi", "spy", "digital", "image", "user")   # Broadcast, Numbers, Digital, Picture modes, Own list
 MODES = ["AM", "USB", "LSB", "CW", "FM", "FT8", "FT4", "WSPR", "JS8Call", "RTTY", "DRM"]
 
 

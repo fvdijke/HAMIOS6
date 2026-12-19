@@ -155,6 +155,7 @@ class Mover(QObject):
             self.chrome.close_btn.clicked.connect(self._hide)
         self.hint = _ResizeHint(panel)
         panel._mover = self
+        _install_front_filter()                  # a click in any panel brings it to the front
         panel.setMouseTracking(True)             # cursor aan de rand, ook zonder knop
         panel.installEventFilter(self)
         self._place_chrome()
@@ -356,6 +357,47 @@ class Mover(QObject):
                 self._save()
             return True
         return False
+
+
+class _FrontFilter(QObject):
+    """Application-wide: a mouse press anywhere in a movable panel brings that panel to the
+    front. The panel's parent remembers it (_front_panel), so a relayout that raises the
+    panels in their fixed order puts it back on top (see HudWindow._layout)."""
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
+            w = obj
+            while w is not None:
+                if getattr(w, "_mover", None) is not None:
+                    bring_to_front(w)
+                    break
+                w = w.parentWidget()
+        return False
+
+
+_FRONT: list = []
+
+
+def _install_front_filter():
+    if _FRONT:
+        return
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    f = _FrontFilter(app)
+    app.installEventFilter(f)
+    _FRONT.append(f)
+
+
+def bring_to_front(panel: QWidget):
+    panel.raise_()
+    par = panel.parentWidget()
+    if par is not None:
+        par._front_panel = panel
+        for ch in par.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if getattr(ch, "_stay_on_top", False) and ch.isVisible():
+                ch.raise_()                       # e.g. the Layers panel of the map stays above
 
 
 def make_movable(panel: QWidget, key: str, cfg, on_hide: Callable[[], None] | None,

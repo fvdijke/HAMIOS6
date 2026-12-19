@@ -121,8 +121,14 @@ class AppConfig:
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
-    listen_notes:       str   = ""          # Listen: notitieblok (rechts, boven de favorieten)
+    listen_notes:       str   = ""          # Listen: algemeen notitieblok (geen regel gekozen)
+    listen_notes_by:    dict  = field(default_factory=dict)   # Listen: notities per frequentie (kHz → tekst)
     digi_audio_device:  str   = ""          # FT8/FT4-decoder: geluidsingang (QtMultimedia-id; leeg = standaard)
+    digi_map_layers:    dict  = field(default_factory=dict)   # decoder map: own layers (hud/digi_map.py)
+    digi_map_style:     str   = ""          # decoder map: own map style ("" = as the main map)
+    digi_map_font_px:   int   = 12          # decoder map: text size in screen pixels (callsigns, grid, Maidenhead)
+    digi_pic_mode:      str   = ""          # decoder: "" = digital modes, else SSTV / WEFAX
+    digi_wefax_lpm:     int   = 0           # WEFAX line speed, 0 = auto
     digi_wf_filter:     int   = 1           # decoder waterfall noise filter: 0 off, 1 light, 2 strong (display only)
     digi_mode:          str   = "FT8"       # FT8/FT4-decoder: mode
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)

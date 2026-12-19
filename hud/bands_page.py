@@ -312,7 +312,8 @@ class BandRow(QFrame):
         h = QHBoxLayout(self)
         h.setContentsMargins(12, 0, 12, 0)
         h.setSpacing(12)
-        self.name = label(band, S.mono_font(15, QFont.Weight.DemiBold), S.TEXT)
+        from modules.band_colors import band_color
+        self.name = label(band, S.mono_font(15, QFont.Weight.DemiBold), band_color(band))   # band colour
         self.chip = label("", S.ui_font(12, QFont.Weight.DemiBold), S.MUTED)
         self.spark = Sparkline()
         self.spots = label("0", S.mono_font(14), S.TEXT)
@@ -325,6 +326,8 @@ class BandRow(QFrame):
                                    f"QPushButton:hover {{ color: {S.ACCENT}; }}"
                                    f"QPushButton:disabled {{ color: {S.MUTED}; }}")
         self.try_btn.clicked.connect(lambda: self.tune.emit(*self._try))
+        from . import tuned as TU
+        TU.mark(self.try_btn, lambda: int(round(self._try[1] * 1000)) if self._try[1] else None)
         pct_box = QHBoxLayout()
         pct_box.setSpacing(6)
         self.bar = _PctBar()
@@ -354,6 +357,8 @@ class BandRow(QFrame):
         self._try = (try_mode, try_khz)
         self.try_btn.setText(f"{try_khz / 1000:.3f} {try_mode}" if try_khz else "—")
         self.try_btn.setToolTip(t("bands.try_tip"))
+        from . import tuned as TU
+        TU.refresh(self.try_btn)
         self.bar.set_value(pct, color)
         self.pct.setText(f"{pct}%")
         self.name.setStyleSheet(f"color: {S.ACCENT if highlight else S.TEXT}; background: transparent;")

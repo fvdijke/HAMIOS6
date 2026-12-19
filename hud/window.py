@@ -156,6 +156,7 @@ class HudWindow(QMainWindow):
         else:
             self.dock.overview.hide()
         self.digi_window = None
+        self.digi_map = None                     # the decoder's own map (hud/digi_map.py)
         self._digi_pick = None                 # (hz, mode) picked in Listen › Digital modes                          # FT8/FT4-decoder: pas bouwen bij openen
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
         self.topbar.alerts_requested.connect(self._on_alerts)
@@ -275,27 +276,37 @@ class HudWindow(QMainWindow):
             self.digi_window = DigiWindow(self.core, self.cat, self._root)
             make_movable(self.digi_window, "win.digi", self.cfg, self.digi_window.hide_window, self._layout)
             self.digi_window.closed.connect(self._layout)
-            self.digi_window.view_toggle.connect(self._digi_view_toggle)
-            self.view_changed.connect(lambda k: self.digi_window.set_on_map(k == "map"))
+            self.digi_window.map_toggle.connect(self._digi_map_toggle)
+            self.digi_window.closed.connect(self._digi_map_close)       # decoder closed: its map too
         if self._digi_pick is not None:
             self.digi_window.set_station(*self._digi_pick)
-        self.digi_window.open()                  # stays on the list; the map is one click away (◱ Map)
-        self.digi_window.set_on_map(self.stack.currentWidget() is self.views.get("map"))
+        self.digi_window.open()                  # stays on the list; its own map is one click away (◱ Map)
+        self.digi_window.set_map_open(self.digi_map is not None and not self.digi_map.isHidden())
         self._layout()
         self.digi_window.setFocus()
 
-    def _digi_view_toggle(self):
-        """Decoder button: map behind the decoder, or back to Listen › Digital modes."""
-        if self.stack.currentWidget() is self.views.get("map"):
-            self.dock.select("listen")
-            lp = self.views.get("listen")
-            if lp is not None and hasattr(lp, "select"):
-                lp.select("digital")
+    def _digi_map_toggle(self):
+        """Decoder button ◱ Map: the decoder's own map (own layers, apart from the main map)."""
+        if self.digi_map is None:
+            from .digi_map import DigiMapPanel
+            from .movable import make_movable
+            self.digi_map = DigiMapPanel(self.core, self.digi_window._layer, self._root)
+            make_movable(self.digi_map, "win.digimap", self.cfg, self.digi_map.hide_panel, self._layout)
+            self.digi_map.closed.connect(self._layout)
+            self.digi_map.closed.connect(lambda: self.digi_window.set_map_open(False))
+            self.digi_map.station_clicked.connect(self.digi_window.pick_call)
+        if self.digi_map.isHidden():
+            self.digi_map.open()
+            self.digi_window.set_map_open(True)
         else:
-            self.dock.select("map")
+            self.digi_map.hide_panel()
         self._layout()
 
-    def digi_pick(self, hz: int, mode: str):
+    def _digi_map_close(self):
+        if self.digi_map is not None and not self.digi_map.isHidden():
+            self.digi_map.hide_panel()
+
+    def digi_pick(self, hz: int, mode: str, radio: str = ""):
         """Row picked in Listen › Digital modes: the decoder takes its frequency and mode.
         With an open decoder and a radio that answers, the radio tunes there too."""
         self._digi_pick = (int(hz), mode)
@@ -304,7 +315,7 @@ class HudWindow(QMainWindow):
             return
         w.set_station(int(hz), mode)
         if w.isVisible() and self.core is not None and getattr(self.cat, "state", "off") == "online":
-            self.core.tune(int(hz), mode or None)
+            self.core.tune(int(hz), radio or mode or None)   # picture modes: the radio mode (USB/LSB/FM)
 
     def _toggle_overview(self, on: bool):
         if self.overview_popup is None:
@@ -581,6 +592,18 @@ class HudWindow(QMainWindow):
             dw_.setGeometry(m, top, ww, wh)
             from .movable import apply_pos
             apply_pos(dw_)
+        dm_ = getattr(self, "digi_map", None)
+        if dm_ is not None and not dm_.isHidden():
+            size = dm_._mover.saved_size() if getattr(dm_, "_mover", None) else None
+            x0 = m
+            if dw_ is not None and not dw_.isHidden():               # next to the decoder, if it fits
+                x0 = min(dw_.geometry().right() + S.GAP, max(m, r.width() - m - 420))
+            mw, mh = max(420, r.width() - m - x0), max(300, bottom - top)
+            if size:
+                mw, mh = max(1, min(size[0], r.width())), max(1, min(size[1], r.height()))
+            dm_.setGeometry(x0, top, mw, mh)
+            from .movable import apply_pos
+            apply_pos(dm_)
         if self.alerts_popup is not None and not self.alerts_popup.isHidden():
             pw = 440
             right = right_edge - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
@@ -590,8 +613,12 @@ class HudWindow(QMainWindow):
             lp = getattr(self.views.get(vk), "layers", None)
             if lp is not None and lp.parentWidget() is self._root and not lp.isHidden():
                 layers = lp
-        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.winctl, self.dock, self.overview_popup,
-                  getattr(self, "digi_window", None), layers,
+        floats = [self.overview_popup, getattr(self, "digi_window", None), getattr(self, "digi_map", None)]
+        front = getattr(self._root, "_front_panel", None)
+        if front in floats:                              # clicked last: on top of the other panels
+            floats.remove(front)
+            floats.append(front)
+        for w in (self.stack, self.topbar, self.catbar, self.cat_pill, self.winctl, self.dock, *floats, layers,
                   self.settings, self.help, self.alerts_popup):
             if w is not None:
                 w.raise_()
