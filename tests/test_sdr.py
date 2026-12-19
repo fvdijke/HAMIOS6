@@ -115,8 +115,9 @@ class LibTests(unittest.TestCase):
     def test_find_and_copy_from_an_installation(self):
         from modules.sdr import libs
         with tempfile.TemporaryDirectory() as root:
-            inst = os.path.join(root, "SDR Software", "SDRplay", "API", "x64")
-            os.makedirs(inst)
+            # Windows: searched in SDR program folders; macOS/Linux: in the library folders themselves
+            inst = os.path.join(root, "SDR Software", "SDRplay", "API", "x64") if sys.platform == "win32" else root
+            os.makedirs(inst, exist_ok=True)
             name = libs.NAMES["sdrplay"][0]
             open(os.path.join(inst, name), "wb").close()
             found = libs.find_sources([root])

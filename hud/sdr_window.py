@@ -1452,11 +1452,15 @@ class SdrWindow(GlassPanel):
 
     # ── sound output ──
     def _fill_outputs(self):
-        from PySide6.QtMultimedia import QMediaDevices
         self.out_cb.blockSignals(True)
         self.out_cb.clear()
         self.out_cb.addItem(t("sdr.out_default"), "")
-        for d in QMediaDevices.audioOutputs():
+        try:                                   # Qt Multimedia needs PulseAudio/PipeWire on Linux
+            from PySide6.QtMultimedia import QMediaDevices
+            outs = QMediaDevices.audioOutputs()
+        except ImportError:
+            outs = []
+        for d in outs:
             self.out_cb.addItem(d.description(), bytes(d.id()).decode("utf-8", "replace"))
         self.out_cb.setCurrentIndex(max(0, self.out_cb.findData(self.cfg.sdr_audio_out)))
         self.out_cb.blockSignals(False)
