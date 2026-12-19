@@ -31,6 +31,8 @@ import modules.theme as _v5_theme
 _v5_theme.HUD_GLASS = True          # v5-grafieken/panelen: glas laten doorschijnen
 
 GLASS_FILL   = QColor(9, 13, 19, 190)     # rgba(9,13,19,0.74)
+FLOAT_FILL   = QColor(21, 28, 38)          # floating windows (decoder, SDR): opaque, a little lighter than the glass
+FLOAT_STROKE = QColor(255, 255, 255, 70)
 GLASS_STROKE = QColor(255, 255, 255, 56)  # rgba(255,255,255,0.22): thin, visible edge on every panel (as the decoder)
 GLASS_HOVER  = QColor(255, 255, 255, 13)
 FIELD_FILL   = QColor(255, 255, 255, 13)  # zoekveld, knoppen

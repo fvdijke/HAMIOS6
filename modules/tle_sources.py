@@ -497,7 +497,7 @@ def migrate_names(names, new_cache: dict, old_cache: dict | None = None) -> list
     Onbekende namen blijven staan (kunnen na een latere update terugkomen)."""
     rows = [r for sats in new_cache.values() for r in sats if len(r) == 3]
     new_names = {r[0] for r in rows}
-    by_norad = {norad_of(r[1]): r[0] for r in rows}
+    by_norad = {k: r[0] for r in rows if (k := norad_of(r[1])) is not None}   # a TLE without a number: not by NORAD
     alias: dict[str, str | None] = {}
     for r in rows:
         for k in _name_keys(r[0]):
@@ -511,8 +511,9 @@ def migrate_names(names, new_cache: dict, old_cache: dict | None = None) -> list
     out = []
     for n in names:
         new = n if n in new_names else None
-        if new is None and old_norad.get(n) in by_norad:
-            new = by_norad[old_norad[n]]
+        o = old_norad.get(n)
+        if new is None and o is not None and o in by_norad:
+            new = by_norad[o]
         if new is None:
             for k in _name_keys(n):
                 if alias.get(k):

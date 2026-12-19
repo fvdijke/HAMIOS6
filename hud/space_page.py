@@ -109,15 +109,25 @@ class SpacePage(QWidget):
         top, bot = self._fit_column(self.solar, self.storm, lw, h, g)
         self.solar.setGeometry(x0, 0, lw, top)
         self.storm.setGeometry(x0, top + g, lw, bot)
-        ch = int(h * 0.47)
+        # middle column: the charts keep a sensible aspect ratio and Meteor scatter is as tall as
+        # its content; on a tall screen the room left over stays empty (no stretched charts)
+        ch = min(int(h * 0.47), max(self.charts.minimumSizeHint().height(), int(mw * 0.62)))
+        mh = min(h - ch - g, max(self._want(self.meteor, mw), int(mw * 0.74)))   # its bar chart grows with it
         self.charts.setGeometry(x0 + lw + g, 0, mw, ch)
-        self.meteor.setGeometry(x0 + lw + g, ch + g, mw, h - ch - g)
+        self.meteor.setGeometry(x0 + lw + g, ch + g, mw, mh)
         # zes tabbladen: past het niet, dan de kop 'Grafieken' weg (de knoppen zeggen genoeg)
         need = sum(b.sizeHint().width() for b in self.chart_buttons) + 6 * self.chart_bar.spacing() + 32
         self.charts_caps.setVisible(need + self.charts_caps.sizeHint().width() + 12 <= mw)
         ih, sh = self._fit_column(self.iono, self.sun, rw, h, g)
         self.iono.setGeometry(x0 + w - rw, 0, rw, ih)
         self.sun.setGeometry(x0 + w - rw, ih + g, rw, sh)
+
+    @staticmethod
+    def _want(p, width: int) -> int:
+        lay = p.layout()
+        if lay is not None and lay.hasHeightForWidth():
+            return max(p.minimumSizeHint().height(), lay.heightForWidth(width))
+        return max(p.minimumSizeHint().height(), p.sizeHint().height())
 
     @staticmethod
     def _fit_column(upper, lower, width: int, h: int, g: int) -> tuple[int, int]:

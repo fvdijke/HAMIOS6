@@ -168,12 +168,16 @@ def input_devices() -> list[tuple[str, str]]:
     return [(bytes(d.id()).decode("utf-8", "replace"), d.description()) for d in QMediaDevices.audioInputs()]
 
 
+SDR_RATE = 48_000                     # audio rate of the SDR engine
+
+
 class DigiReceiver(QObject):
     decoded = Signal(object)          # SlotResult
     level = Signal(float)             # dBFS, ~10× per second
     spectrum = Signal(object)         # np.ndarray of dB, 0..3000 Hz
     state = Signal(str)               # "off", "listening", "paused", "no_device", "error"
     _result = Signal(object)
+    _sdr_audio = Signal(object)       # audio from the SDR engine's thread → this (GUI) thread
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -191,18 +195,43 @@ class DigiReceiver(QObject):
         self.decode_enabled = True                # off while a picture mode (SSTV/WEFAX/APT) listens
         self.taps: list = []                      # callables getting every audio block (mono float32)
         self._result.connect(self._on_result)
+        self._sdr = None                          # SDR engine while listening to the SDR instead of a sound card
+        self._sdr_tap = None
+        self._sdr_audio.connect(lambda x: self._feed(x) if self._sdr is not None else None)  # late blocks after a switch: dropped
         self._timer = QTimer(self)
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._tick)
 
     # ── control ──
     def is_running(self) -> bool:
-        return self._source is not None
+        return self._source is not None or self._sdr is not None
+
+    @property
+    def from_sdr(self) -> bool:
+        return self._sdr is not None
 
     @property
     def rate(self) -> int:
         """Sample rate of the sound input (0 while stopped)."""
+        if self._sdr is not None:
+            return SDR_RATE
         return self._fmt.sampleRate() if self._fmt is not None and self._source is not None else 0
+
+    def start_sdr(self, engine) -> bool:
+        """Listen to the SDR window's demodulated audio (48 kHz mono) instead of a sound card."""
+        self.stop()
+        self._sdr = engine
+        self.device_name = "SDR"
+        self._collector = SlotCollector(SDR_RATE, self.mode)
+        emit = self._sdr_audio.emit
+
+        def tap(x):                                  # engine thread: hand a copy to the GUI thread
+            emit(np.array(x, dtype=np.float32, copy=True))
+        self._sdr_tap = tap
+        engine.taps.append(tap)
+        self._timer.start()
+        self._set_state("paused" if self.paused else "listening")
+        return True
 
     def current_state(self) -> str:
         return self._state
@@ -251,6 +280,12 @@ class DigiReceiver(QObject):
 
     def stop(self):
         self._timer.stop()
+        if self._sdr is not None:
+            try:
+                self._sdr.taps.remove(self._sdr_tap)
+            except (ValueError, AttributeError):
+                pass
+        self._sdr = self._sdr_tap = None
         if self._source is not None:
             try:
                 self._source.stop()
@@ -293,6 +328,9 @@ class DigiReceiver(QObject):
         ch = max(1, self._fmt.channelCount())
         if ch > 1:
             x = x[:len(x) // ch * ch].reshape(-1, ch)[:, 0]     # left channel (the radio)
+        self._feed(x)
+
+    def _feed(self, x: np.ndarray):
         if self._collector is not None:
             self._collector.feed(x, time.time())
         if not self.paused:

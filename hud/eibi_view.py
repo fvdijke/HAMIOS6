@@ -414,9 +414,15 @@ class EibiView(QWidget):
         r = self.model.recs[index.row()]
         d = detail_for(r)
         self.picked.emit(d)
-        from .listen_common import tune_allowed
-        if COLS[index.column()] == "tune" and tune_allowed() and on_tune_button(self.table, index):
-            txt, hz, mode = d["tunes"][0]
+        from .listen_common import on_src_switch, row_tune_allowed
+        if COLS[index.column()] != "tune" or not d.get("tunes"):
+            return
+        txt, hz, mode = d["tunes"][0]
+        if on_src_switch(self.table, index):              # CAT | SDR for this frequency
+            from . import listen_source as LS
+            LS.toggle(int(hz))
+            self.picked.emit(d)
+        elif row_tune_allowed(hz) and on_tune_button(self.table, index):
             self.tune.emit(hz, mode, r.name)
 
     # ── favorieten ────────────────────────────────────────────────────────────

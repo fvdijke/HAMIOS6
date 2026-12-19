@@ -137,7 +137,7 @@ class DigiStationsLayer(QGraphicsItem):
             return None
         s = self._stations[call]
         i = s.get("info", {})
-        col = KIND_COLORS.get(s["kind"], KIND_COLORS[""])
+        col = band_color(s.get("band", ""))                     # call in the band colour, as on the map
         head = f"<b style='color:{col};font-size:10pt;'>{call}</b>"
         if i.get("country"):
             head += f"  <span style='color:#C8D0DC;'>{i['country']}</span>"
@@ -249,9 +249,7 @@ class DigiStationsLayer(QGraphicsItem):
             age = (now - s["t"]) / KEEP_S
             if age > 0.5 and call != self._selected:
                 continue
-            col = QColor(KIND_COLORS[s["kind"]] if s["kind"] in ("cq", "me") else band_color(s.get("band", "")))
-            if call == self._selected:
-                col = QColor("#ff9a1f")
+            col = QColor(band_color(s.get("band", "")))         # text in the band colour; CQ / you: the ring
             pt = ft.at(_xy(s["lat"], s["lon"]), 9, -7)
             painter.setPen(QColor(4, 6, 10, 200))
             painter.drawText(pt + QPointF(1, 1), call)

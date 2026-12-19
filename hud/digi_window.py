@@ -293,11 +293,12 @@ class DigiWindow(GlassPanel):
     closed = Signal()
     station_picked = Signal(str)
     map_toggle = Signal()             # the decoder's own map: open / close
+    bands_changed = Signal()          # band chips toggled: the map's legend follows
     _file_done = Signal(object, str)  # recording decoded in a thread: (result, name)
 
     def __init__(self, core, cat=None, parent=None):
         # dicht glas: de panelen eronder mogen niet door de tabel heen te lezen zijn
-        super().__init__(parent, fill=QColor(9, 13, 19), stroke=QColor(255, 255, 255, 56))   # dunne, zichtbare rand
+        super().__init__(parent, fill=S.FLOAT_FILL, stroke=S.FLOAT_STROKE)   # opaque, a little lighter; thin edge
         self.core, self.cat, self.cfg = core, cat, core.cfg
         self.rx = DigiReceiver(self)
         sp = mode_spec(self.cfg.digi_mode)
@@ -347,6 +348,8 @@ class DigiWindow(GlassPanel):
         self.mode.setToolTip(t("digi.mode_tip"))
         self.mode.currentIndexChanged.connect(lambda i: self._mode_changed(self.mode.itemData(i)))
         head.addWidget(label(t("digi.input"), S.ui_font(12), S.MUTED))
+        self.src_chip = label("", S.ui_font(11, QFont.Weight.Bold), S.ACCENT)   # which input: SDR or sound card
+        head.addWidget(self.src_chip)
         self.input = QComboBox()
         self.input.setMinimumWidth(200)
         self.input.setToolTip(t("digi.input_tip"))
@@ -544,6 +547,10 @@ class DigiWindow(GlassPanel):
             cat.freq_changed.connect(lambda _hz: self._show_dial())
         if cat is not None and hasattr(cat, "state_changed"):
             cat.state_changed.connect(lambda _st: self._sync_fall())
+        from . import listen_source as LS
+        from .qtutil import on
+        on(self, LS.BUS.active, self._source_changed)    # tuned through CAT or SDR: the input follows
+        on(self, LS.BUS.engine, self._source_changed)    # SDR receiver started or stopped
         self._clock = QTimer(self)
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick)
@@ -559,7 +566,7 @@ class DigiWindow(GlassPanel):
     def _sync_fall(self):
         """No radio, no waterfall: grey notice when CAT is off or the radio does not answer."""
         st = getattr(self.cat, "state", "off") if self.cat is not None else "off"
-        if st == "online":
+        if st == "online" or self.rx.from_sdr:        # listening to the SDR: no radio needed
             self.fall.set_notice("")
         elif st == "off" or not getattr(self.cfg, "cat_enabled", False):
             self.fall.set_notice(t("digi.fall_cat_off"))
@@ -572,8 +579,7 @@ class DigiWindow(GlassPanel):
         self._sync_fall()
         for lay in self._layers():
             lay.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
-        self.rx.start(self.cfg.digi_audio_device)
-        self._start_imager()
+        self._start_input()
         self._clock.start()
         self._prune.start()
         self._tick()
@@ -613,8 +619,36 @@ class DigiWindow(GlassPanel):
         save_config(self.cfg)
         if not self.isHidden():
             self.fall.clear()
-            self.rx.start(dev)
-            self._start_imager()
+            self._start_input()
+
+    def _start_input(self):
+        """The input follows how was last tuned (CAT | SDR switch in the lists): the SDR's audio
+        while its receiver runs, else the sound card (line-in)."""
+        from . import listen_source as LS
+        eng = LS.engine()
+        if LS.active() == LS.SDR and eng is not None:
+            self.rx.start_sdr(eng)
+        else:
+            self.rx.start(self.cfg.digi_audio_device)
+        self._start_imager()
+        self._show_src()
+        self._sync_fall()
+        self._show_dial()
+
+    def _source_changed(self, *_a):
+        from . import listen_source as LS
+        want_sdr = LS.active() == LS.SDR and LS.engine() is not None
+        if not self.isHidden() and want_sdr != self.rx.from_sdr:
+            self.fall.clear()
+            self._start_input()
+
+    def _show_src(self):
+        sdr = self.rx.from_sdr
+        col = S.CYAN if sdr else S.ACCENT
+        self.src_chip.setText("SDR" if sdr else t("digi.src_line"))
+        self.src_chip.setToolTip(t("digi.src_sdr_tip") if sdr else t("digi.src_line_tip"))
+        self.src_chip.setStyleSheet(f"color: {col}; background: transparent; border: 1px solid {col};"
+                                    " border-radius: 6px; padding: 1px 6px;")
 
     def _layers(self) -> list:
         """The stations layer of the decoder map and its twin on the main map."""
@@ -825,7 +859,13 @@ class DigiWindow(GlassPanel):
         self.title.setText(t("digi.title", mode=self._pic or self.rx.mode))
 
     def _dial_hz(self) -> int:
-        """Dial frequency: from the radio (CAT online), else the one picked in the list (0 = unknown)."""
+        """Dial frequency: from the SDR (when the decoder listens to it), from the radio (CAT online),
+        else the one picked in the list (0 = unknown)."""
+        if self.rx.from_sdr:
+            from . import listen_source as LS
+            eng = LS.engine()
+            if eng is not None and eng.vfo:
+                return int(eng.vfo)
         hz = getattr(self.cat, "freq", 0) if self.cat is not None else 0
         hz = hz() if callable(hz) else hz
         online = getattr(self.cat, "state", "off") == "online"
@@ -834,7 +874,8 @@ class DigiWindow(GlassPanel):
     def _show_dial(self):
         online = getattr(self.cat, "state", "off") == "online"
         hz = self._dial_hz()
-        self.dial.setToolTip(t("digi.dial_cat") if online else (t("digi.dial_list") if hz else ""))
+        self.dial.setToolTip(t("digi.dial_sdr") if self.rx.from_sdr else
+                             t("digi.dial_cat") if online else (t("digi.dial_list") if hz else ""))
         self.dial.setText(f"{hz / 1e6:.4f} MHz" if hz else t("digi.dial_unknown"))
         self.dial.setStyleSheet(f"color: {S.CYAN_LIGHT if hz else S.MUTED}; background: transparent;")
 
@@ -850,6 +891,8 @@ class DigiWindow(GlassPanel):
         self.level_lbl.setText(f"{db:.0f} dB")
 
     def _tick(self):
+        if self.rx.from_sdr:
+            self._show_dial()                           # the SDR may be retuned in its own window
         slot = SPECS[self.rx.mode].period
         now = time.time()
         start = (now // slot) * slot
@@ -899,6 +942,15 @@ class DigiWindow(GlassPanel):
         (self._hidden_bands.discard if on else self._hidden_bands.add)(band)
         for lay in self._layers():
             lay.set_hidden_bands(self._hidden_bands)
+        self.bands_changed.emit()
+
+    def set_band_shown(self, band: str, on: bool):
+        """A legend chip on the decoder map was clicked: same band here."""
+        btn = self._band_btns.get(band)
+        if btn is not None and btn.isChecked() != on:
+            btn.setChecked(on)                    # → _band_toggled
+        elif btn is None:
+            self._band_toggled(band, on)
 
     def _set_filter(self, key: str):
         self._filter = key

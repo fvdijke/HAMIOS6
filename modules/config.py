@@ -37,6 +37,7 @@ class AppConfig:
     show_drap:             bool  = False    # NOAA D-RAP HF-absorptie als kaartlaag
     show_clouds:           bool  = False    # HAMIOS 6: bewolking (NOAA GMGSI-satellietmozaïek)
     show_precip:           bool  = False    # HAMIOS 6: neerslag (RainViewer-radar)
+    show_borders:          bool  = True     # HAMIOS 6: landsgrenzen als vectoren (Natural Earth)
     show_coast:            bool  = True     # HAMIOS 6: kustlijnen en eilanden als vectoren (Natural Earth)
     show_path:             bool  = True     # HAMIOS 6: grootcirkelpad QTH → gekozen punt op de kaart
     show_propmap:          bool  = False    # propagatiekaart vanaf de QTH
@@ -121,6 +122,7 @@ class AppConfig:
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
+    listen_source:      dict  = field(default_factory=dict)   # per frequency (Hz/100) that listens through the SDR: 'sdr' (else CAT)
     listen_notes:       str   = ""          # Listen: algemeen notitieblok (geen regel gekozen)
     listen_notes_by:    dict  = field(default_factory=dict)   # Listen: notities per frequentie (kHz → tekst)
     digi_audio_device:  str   = ""          # FT8/FT4-decoder: geluidsingang (QtMultimedia-id; leeg = standaard)
@@ -129,6 +131,25 @@ class AppConfig:
     digi_map_font_px:   int   = 12          # decoder map: text size in screen pixels (callsigns, grid, Maidenhead)
     digi_pic_mode:      str   = ""          # decoder: "" = digital modes, else SSTV / WEFAX
     digi_wefax_lpm:     int   = 0           # WEFAX line speed, 0 = auto
+    # SDR window (hud/sdr_window.py)
+    sdr_device:         str   = "test:0"    # kind:serial of the last receiver
+    sdr_freq:           int   = 7_130_000
+    sdr_mode:           str   = "LSB"
+    sdr_bw:             dict  = field(default_factory=dict)   # mode → bandwidth Hz
+    sdr_rate:           dict  = field(default_factory=dict)   # kind → sample rate
+    sdr_controls:       dict  = field(default_factory=dict)   # kind → {control: value}
+    sdr_volume:         int   = 70
+    sdr_squelch:        int   = -150        # dBFS, -150 = off
+    sdr_nb:             bool  = False
+    sdr_stereo:         bool  = True      # WFM: stereo when the pilot is there
+    sdr_auto_levels:    bool  = True      # waterfall brightness follows the noise floor
+    sdr_step:           int   = 1000
+    sdr_contrast:       int   = 50          # dB shown from black to white
+    sdr_floor:          int   = -125        # dBFS at black
+    sdr_zoom:           int   = 1
+    sdr_fft:            int   = 4096
+    sdr_speed:          int   = 25          # waterfall lines a second
+    sdr_audio_out:      str   = ""          # sound output id, "" = default
     digi_wf_filter:     int   = 1           # decoder waterfall noise filter: 0 off, 1 light, 2 strong (display only)
     digi_mode:          str   = "FT8"       # FT8/FT4-decoder: mode
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)

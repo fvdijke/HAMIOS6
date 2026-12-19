@@ -22,7 +22,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QHBoxLayout,
-                               QLabel, QVBoxLayout)
+                               QLabel, QPushButton, QVBoxLayout, QWidget)
 
 from modules import mapview as _mv
 from modules.config import save_config
@@ -33,8 +33,9 @@ from .glass import GlassPanel, label
 from .listen_common import pill
 from .strings import t
 
-LAYERS = ("paths", "labels", "night", "grayline", "coast", "grid", "maidenhead")
-DEFAULTS = {"paths": True, "labels": True, "night": True, "grayline": True, "coast": False,
+# in a logical order: the map itself, then sky, then the stations
+LAYERS = ("coast", "borders", "grid", "maidenhead", "night", "grayline", "paths", "labels")
+DEFAULTS = {"paths": True, "labels": True, "night": True, "grayline": True, "coast": False, "borders": True,
             "grid": False, "maidenhead": False}
 NIGHT_REFRESH_MS = 60_000
 MAIN_FIT = 1920 / 4096          # scale of the main map on a full-HD screen: dots and labels as big as there
@@ -74,6 +75,7 @@ class _ImageItem(QGraphicsItem):
 class DigiMapView(QGraphicsView):
     """The map itself: base picture + own layers + the decoder's stations."""
     station_clicked = Signal(str)
+    band_toggled = Signal(str, bool)             # legend chip clicked: band shown / hidden
     PAN_MIN = 4                                  # pixels before a press becomes a pan
 
     def __init__(self, stations: DigiStationsLayer, parent=None):
@@ -103,6 +105,9 @@ class DigiMapView(QGraphicsView):
         self.coast = CoastLayer()                    # vector coastlines and islands (own copy)
         self.coast.setVisible(False)
         self._scene.addItem(self.coast)
+        from .borders import BorderLayer
+        self.borders = BorderLayer()                 # country borders (data shared with the main map)
+        self._scene.addItem(self.borders)
         self._coast_wanted = False
         self._coast_loader = None
         self.style = "classic"                       # style of the picture shown (for coastline colours)
@@ -110,11 +115,11 @@ class DigiMapView(QGraphicsView):
         self.font_px = DEFAULT_PX                    # text size on screen (panel: Text)
         stations.set_font_size(CALL_PT)              # callsigns bigger than on the main map
         self._scene.addItem(stations)
-        self.legend = QLabel(self)                   # bands heard, in their colour (= path colours)
-        self.legend.setTextFormat(Qt.TextFormat.RichText)
-        self.legend.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.legend.setStyleSheet("QLabel { background: rgba(9,13,19,0.82); border: 1px solid rgba(255,255,255,0.12);"
-                                  " border-radius: 6px; padding: 4px 8px; }")
+        self.legend = QWidget(self)                  # band chips as in the decoder panel (= path colours)
+        self._legend_box = QHBoxLayout(self.legend)
+        self._legend_box.setContentsMargins(0, 0, 0, 0)
+        self._legend_box.setSpacing(6)
+        self._legend_btns: dict = {}
         self.legend.hide()
         self._legend_key = None
         self._legend_timer = QTimer(self)
@@ -157,6 +162,8 @@ class DigiMapView(QGraphicsView):
         elif key == "coast":
             self._coast_wanted = on
             self._sync_coast()
+        elif key == "borders":
+            self.borders.show_borders(on)
         elif key in self._items:
             self._items[key].setVisible(on)
 
@@ -164,6 +171,7 @@ class DigiMapView(QGraphicsView):
         """Style of the base picture: coastline colours follow it; 'vector' = the coastlines are the map."""
         self.style = style
         self.coast.set_style(style)
+        self.borders.set_style(style)
         self._sync_coast()
 
     def _sync_coast(self):
@@ -184,24 +192,44 @@ class DigiMapView(QGraphicsView):
                 t.start()
 
     def update_legend(self):
-        """Legend at the bottom left: one colour dot per band heard, with the number of stations."""
+        """Legend at the bottom left: a chip per band heard, like the decoder's own band chips.
+        Click = that band off / on the map (the decoder follows)."""
         from modules.digi.map_layer import BANDS, band_color
         heard = self.stations.bands_heard() if hasattr(self.stations, "bands_heard") else {}
+        hidden = set(getattr(self.stations, "_hidden", set()) or ())
         order = [n for n, _a, _b in BANDS if n in heard] + ([""] if "" in heard else [])
-        key = tuple((b, heard[b]) for b in order)
-        if key != self._legend_key:
-            self._legend_key = key
-            if not order:
-                self.legend.hide()
-                return
-            f = f"font-family:'{S.ui_font(11).family()}'; font-size:11px;"
-            self.legend.setText("&nbsp;&nbsp;".join(
-                f"<span style='color:{band_color(b)}; {f}'>●</span>"
-                f"<span style='color:{S.TEXT_2}; {f}'>&nbsp;{b or '?'}&nbsp;<span style='color:{S.MUTED}'>{heard[b]}</span></span>"
-                for b in order))
+        if list(self._legend_btns) != order:
+            while self._legend_box.count():
+                w = self._legend_box.takeAt(0).widget()
+                if w:
+                    w.deleteLater()
+            self._legend_btns = {}
+            for b in order:
+                col = band_color(b)
+                btn = QPushButton(f"● {b or '?'}", self.legend)
+                btn.setCheckable(True)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setStyleSheet(f"QPushButton {{ color: {S.MUTED}; background: rgba(9,13,19,0.82); border: 1px solid"
+                                  " rgba(255,255,255,0.08); border-radius: 8px; padding: 2px 7px; font-size: 11px; }"
+                                  f"QPushButton:checked {{ color: {col}; border-color: {col}; }}")
+                btn.toggled.connect(lambda on, b=b: self._legend_toggled(b, on))
+                self._legend_box.addWidget(btn)
+                self._legend_btns[b] = btn
+        for b, btn in self._legend_btns.items():
+            btn.blockSignals(True)
+            btn.setChecked(b not in hidden)
+            btn.blockSignals(False)
+            btn.setToolTip(t("digi.band_tip", n=heard.get(b, 0)))
+        self.legend.setVisible(bool(order))
+        if order:
             self.legend.adjustSize()
-            self.legend.show()
         self._place_legend()
+
+    def _legend_toggled(self, band: str, on: bool):
+        hidden = set(getattr(self.stations, "_hidden", set()) or ())
+        (hidden.discard if on else hidden.add)(band)
+        self.stations.set_hidden_bands(hidden)
+        self.band_toggled.emit(band, on)
 
     def _place_legend(self):
         if not self.legend.isHidden():
@@ -352,6 +380,7 @@ class DigiMapPanel(GlassPanel):
     """Floating panel: title, a pill per layer, and the map."""
     closed = Signal()
     station_clicked = Signal(str)
+    band_toggled = Signal(str, bool)
 
     def __init__(self, core, stations: DigiStationsLayer, parent=None):
         super().__init__(parent, fill=QColor(9, 13, 19), stroke=QColor(255, 255, 255, 56))
@@ -369,6 +398,7 @@ class DigiMapPanel(GlassPanel):
         self.view = DigiMapView(stations, self)
         self.view.main_coast = getattr(getattr(core, "map", None), "_coast", None)   # share loaded coastlines
         self.view.station_clicked.connect(self.station_clicked)
+        self.view.band_toggled.connect(self.band_toggled)
         self.pills = {}
         state = layer_state(self.cfg)
         for key in LAYERS:

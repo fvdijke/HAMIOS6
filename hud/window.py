@@ -156,6 +156,7 @@ class HudWindow(QMainWindow):
         else:
             self.dock.overview.hide()
         self.digi_window = None
+        self.sdr_window = None
         self.digi_map = None                     # the decoder's own map (hud/digi_map.py)
         self._digi_pick = None                 # (hz, mode) picked in Listen › Digital modes                          # FT8/FT4-decoder: pas bouwen bij openen
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
@@ -285,6 +286,35 @@ class HudWindow(QMainWindow):
         self._layout()
         self.digi_window.setFocus()
 
+    def open_sdr(self):
+        """SDR window (button in Listen): own receiver, floating above every view."""
+        if self.core is None:
+            return
+        if self.sdr_window is None:
+            from .sdr_window import SdrWindow
+            from .movable import make_movable
+            self.sdr_window = SdrWindow(self.core, self._root)
+            make_movable(self.sdr_window, "win.sdr", self.cfg, self.sdr_window.hide_window, self._layout)
+            self.sdr_window.closed.connect(self._layout)
+        self.sdr_window.open()
+        self._layout()
+        self.sdr_window.raise_()
+        self.sdr_window.setFocus()
+
+    def sdr_tune(self, hz: int, mode: str = "") -> tuple[bool, str]:
+        """Tune through the SDR window (a frequency whose switch says SDR): open it, start the
+        receiver if needed, tune and set the mode. The decoders then listen to the SDR."""
+        if self.core is None:
+            return False, ""
+        self.open_sdr()
+        ok, msg = self.sdr_window.tune_external(int(hz), mode)
+        if ok:
+            from . import listen_source as LS
+            from .listen_common import set_tuned
+            LS.set_active(LS.SDR)
+            set_tuned(int(hz))
+        return ok, msg
+
     def _digi_map_toggle(self):
         """Decoder button ◱ Map: the decoder's own map (own layers, apart from the main map)."""
         if self.digi_map is None:
@@ -295,6 +325,8 @@ class HudWindow(QMainWindow):
             self.digi_map.closed.connect(self._layout)
             self.digi_map.closed.connect(lambda: self.digi_window.set_map_open(False))
             self.digi_map.station_clicked.connect(self.digi_window.pick_call)
+            self.digi_map.band_toggled.connect(self.digi_window.set_band_shown)
+            self.digi_window.bands_changed.connect(self.digi_map.view.update_legend)
         if self.digi_map.isHidden():
             self.digi_map.open()
             self.digi_window.set_map_open(True)
@@ -314,8 +346,14 @@ class HudWindow(QMainWindow):
         if w is None:
             return
         w.set_station(int(hz), mode)
-        if w.isVisible() and self.core is not None and getattr(self.cat, "state", "off") == "online":
-            self.core.tune(int(hz), radio or mode or None)   # picture modes: the radio mode (USB/LSB/FM)
+        from . import listen_source as LS
+        if not w.isVisible() or self.core is None:
+            return
+        if LS.source_for(hz) == LS.SDR:                        # this frequency listens through the SDR
+            self.sdr_tune(int(hz), radio or "USB")
+        elif getattr(self.cat, "state", "off") == "online":
+            if self.core.tune(int(hz), radio or mode or None)[0]:   # picture modes: the radio mode (USB/LSB/FM)
+                LS.set_active(LS.CAT)
 
     def _toggle_overview(self, on: bool):
         if self.overview_popup is None:
@@ -592,6 +630,15 @@ class HudWindow(QMainWindow):
             dw_.setGeometry(m, top, ww, wh)
             from .movable import apply_pos
             apply_pos(dw_)
+        sw_ = getattr(self, "sdr_window", None)
+        if sw_ is not None and not sw_.isHidden():
+            size = sw_._mover.saved_size() if getattr(sw_, "_mover", None) else None
+            ww, wh = min(1320, r.width() - 2 * m), min(880, bottom - top)
+            if size:
+                ww, wh = max(1, min(size[0], r.width())), max(1, min(size[1], r.height()))
+            sw_.setGeometry((r.width() - ww) // 2, top, ww, wh)
+            from .movable import apply_pos
+            apply_pos(sw_)
         dm_ = getattr(self, "digi_map", None)
         if dm_ is not None and not dm_.isHidden():
             size = dm_._mover.saved_size() if getattr(dm_, "_mover", None) else None
@@ -613,7 +660,8 @@ class HudWindow(QMainWindow):
             lp = getattr(self.views.get(vk), "layers", None)
             if lp is not None and lp.parentWidget() is self._root and not lp.isHidden():
                 layers = lp
-        floats = [self.overview_popup, getattr(self, "digi_window", None), getattr(self, "digi_map", None)]
+        floats = [self.overview_popup, getattr(self, "digi_window", None), getattr(self, "digi_map", None),
+                  getattr(self, "sdr_window", None)]
         front = getattr(self._root, "_front_panel", None)
         if front in floats:                              # clicked last: on top of the other panels
             floats.remove(front)
@@ -635,6 +683,8 @@ class HudWindow(QMainWindow):
         save_config(self.cfg)
         if getattr(self, "digi_window", None) is not None:
             self.digi_window.rx.stop()                   # geluidskaart vrijgeven
+        if getattr(self, "sdr_window", None) is not None:
+            self.sdr_window.stop()                       # ontvanger en geluid vrijgeven
         self.hide()
         QApplication.processEvents()
         # CAT: COM-poort netjes sluiten, maar hooguit 1 s wachten (lopende vraag aan de radio)

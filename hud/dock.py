@@ -125,6 +125,7 @@ PANEL_SLOTS = [
     ("now",     "bands",   "bands.view.now"),       # Banden
     ("next24",  "console", "bands.view.next24"),    # Banden
     ("catlog",  "console", "con.cat_log"),          # Console
+    ("radio",   "console", "radio.button"),         # Console: everything the radio tells over CAT
     ("manage",  "sats",    "sats.manage_short"),    # Sats
 ]
 

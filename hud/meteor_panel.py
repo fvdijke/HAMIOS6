@@ -306,7 +306,8 @@ class MeteorPanel(GlassPanel):
         if not st["total"]:
             self.live.setText(t("meteor.live_none"))
             return
-        bands = ", ".join(f"{b} {n}" for b, n in st["bands"].items())
+        from modules.band_colors import band_color
+        bands = ", ".join(f"<span style='color:{band_color(b)}'>{b}</span> {n}" for b, n in st["bands"].items())
         self.live.setText(t("meteor.live", n=st["total"], near=st["near"], km=f"{MT.MS_RANGE_KM:,}".replace(",", "."),
                             bands=bands))
 

@@ -452,13 +452,19 @@ class WindowTests(unittest.TestCase):
         if not dw._layer.bands_heard():
             self.assertTrue(dm.view.legend.isHidden())
         dw._layer.add("ZS6AB", -26.0, 28.0, "", None, {"dial_hz": 14074000, "freq": 900, "snr": -10, "mode": "FT8"})
-        dm.view.update_legend()                                           # legend: bands heard, in band colour
-        self.assertIn("20m", dm.view.legend.text())
-        dw._layer._stations.pop("ZS6AB", None)                            # leave the layer as the test found it
+        dm.view.update_legend()                                           # legend: band chips, as in the decoder
+        self.assertIn("20m", dm.view._legend_btns)
         from modules.digi.map_layer import band_color
-        for b in dw._layer.bands_heard():
-            self.assertIn(band_color(b), dm.view.legend.text())
+        chip = dm.view._legend_btns["20m"]
+        self.assertEqual(chip.text(), "● 20m")
+        self.assertIn(band_color("20m"), chip.styleSheet())
+        self.assertTrue(chip.isChecked())
+        chip.setChecked(False)                                            # click: 20m off the map
+        self.assertIn("20m", dw._layer._hidden)
+        chip.setChecked(True)
+        self.assertNotIn("20m", dw._layer._hidden)
         self.assertFalse(dm.view.legend.isHidden())
+        dw._layer._stations.pop("ZS6AB", None)                            # leave the layer as the test found it
         dm.style_box.setCurrentIndex(dm.style_box.findData("vector"))   # own style: coastlines only
         self.assertEqual(cfg.digi_map_style, "vector")
         self.assertEqual(dm.view.style, "vector")

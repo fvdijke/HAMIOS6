@@ -83,7 +83,9 @@ class CatBar(GlassPanel):
         if online:
             main, rest = format_freq(self._cat.freq)
             self.freq.setText(f"{main}<span style='color:{S.MUTED}'>{rest}</span>")
-            parts = [self._cat.radio_name, self._cat.band]
+            from modules.band_colors import band_color
+            b = self._cat.band
+            parts = [self._cat.radio_name, f"<span style='color:{band_color(b)}'>{b}</span>" if b else ""]
             self.sub.setText(" · ".join(p for p in parts if p))
             self.rx.setText("RX")
             self.rx.setStyleSheet(f"color: {S.GREEN}; background: rgba(61,220,132,0.12);"

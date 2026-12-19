@@ -70,12 +70,22 @@ class ListenPage(QWidget):
         self.digi_btn.hide()
         head.addWidget(self.digi_btn)
         head.addStretch(1)
+        self.sdr_btn = QPushButton(t("sdr.open"))           # own receiver (floating window, every screen)
+        self.sdr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sdr_btn.setFont(S.ui_font(13, QFont.Weight.DemiBold))
+        self.sdr_btn.setFixedHeight(36)
+        self.sdr_btn.setToolTip(t("sdr.open_tip"))
+        self.sdr_btn.setStyleSheet(self.digi_btn.styleSheet())
+        self.sdr_btn.clicked.connect(self._open_sdr)
+        head.addWidget(self.sdr_btn)
         v.addLayout(head)
         self.stack = QStackedWidget()
         self._built: dict[str, QWidget] = {}
         self._details: dict[str, dict | None] = {}
         v.addWidget(self.stack, 1)
 
+        from . import listen_source as LS
+        LS.bind(core.cfg)                                # CAT | SDR per frequency
         self.side = SelectedPanel(core, self)
         from PySide6.QtWidgets import QAbstractItemView
         from .listen_common import set_tune_check
@@ -90,6 +100,7 @@ class ListenPage(QWidget):
         set_tune_check(lambda: gate.ok)                  # Tune-knoppen in de lijsten grijs zonder radio
         from .tuned import BUS
         BUS.changed.connect(self._repaint_lists)         # tuned elsewhere: green button in the list too
+        LS.BUS.changed.connect(self._repaint_lists)      # a CAT | SDR switch changed
         on(self, gate.changed, lambda _ok: [w.viewport().update()
                                             for w in self.findChildren(QAbstractItemView)])
         self.side.tune.connect(self._tune)
@@ -165,6 +176,11 @@ class ListenPage(QWidget):
         if hasattr(win, "open_digi"):
             win.open_digi()
 
+    def _open_sdr(self):
+        win = self.window()
+        if hasattr(win, "open_sdr"):
+            win.open_sdr()
+
     # ── kiezen, afstemmen, favorieten ────────────────────────────────────────
     def _picked(self, key: str, d: dict):
         self._details[key] = d
@@ -183,7 +199,14 @@ class ListenPage(QWidget):
             w.viewport().update()
 
     def _tune(self, hz: int, mode: str, what: str):
-        ok, msg = self._core.tune(int(hz), mode or None)
+        from . import listen_source as LS
+        if LS.source_for(hz) == LS.SDR:                  # this frequency listens through the SDR window
+            win = self.window()
+            ok, msg = win.sdr_tune(int(hz), mode or "") if hasattr(win, "sdr_tune") else (False, "")
+        else:
+            ok, msg = self._core.tune(int(hz), mode or None)
+            if ok:
+                LS.set_active(LS.CAT)
         from PySide6.QtWidgets import QAbstractItemView
         from .listen_common import set_tuned
         set_tuned(hz if ok else None)                    # Tune-knop van die regel staat 'aan'

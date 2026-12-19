@@ -2089,7 +2089,7 @@ class MapView(QGraphicsView):
         """Klik op de kaart: grootcirkelpad vanaf de QTH naar het aangeklikte punt."""
         self.show_path(lat, lon)
 
-    def show_path(self, lat: float, lon: float, label: str = ""):
+    def show_path(self, lat: float, lon: float, label: str = "", color: str = ""):
         """Teken het grootcirkelpad (korte weg) QTH → (lat, lon): amber
         stippellijn (dikte onafhankelijk van zoom), gesplitst op de datumgrens,
         met doelmarkering en label (standaard: afstand). Rechtsklik wist het."""
@@ -2112,7 +2112,7 @@ class MapView(QGraphicsView):
                 path.lineTo(p)
             prev_lon = plon
 
-        amber = QColor(ACCENT)
+        amber = QColor(color or ACCENT)                  # a band's path: that band's colour
         shadow = QPen(QColor(0, 0, 0, 150), 5)
         shadow.setCosmetic(True)
         line = QPen(amber, 2.5, Qt.DashLine)

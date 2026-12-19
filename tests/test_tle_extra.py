@@ -141,3 +141,11 @@ class ExtraGroupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MigrateNamesTests(unittest.TestCase):
+    def test_tle_without_norad_number(self):
+        """One TLE in the cache whose number cannot be read must not break the satellite manager."""
+        from modules.tle_sources import migrate_names
+        new = {"x": [["ISS", "1 25544U 98067A", "2 25544"], ["BROKEN", "1 ?????", "2 ?????"]]}
+        self.assertEqual(migrate_names(["ISS (ZARYA)", "UNKNOWN"], new, None), ["ISS", "UNKNOWN"])

@@ -78,6 +78,10 @@ class StyledMapView(_mv.MapView):
         self._coast.set_style(self._style)
         self._coast.setVisible(False)
         self._coast_loader = None
+        from .borders import BorderLayer
+        self._borders = BorderLayer()              # landsgrenzen (vectoren, gedeeld met de decoderkaart)
+        self.scene().addItem(self._borders)
+        self._borders.set_style(self._style)
         self._ring_region = QRegion()              # gebied dat alleen voor de ringen opnieuw moet
         self._frame = None                         # kaart zonder ringen (beeldbuffer)
         self._frame_key = None
@@ -323,9 +327,14 @@ class StyledMapView(_mv.MapView):
         self._load_base_map()
         if self._detail is not None:
             self._detail.set_style(style)
+        if getattr(self, "_borders", None) is not None:
+            self._borders.set_style(style)
         if getattr(self, "_coast", None) is not None:
             self._coast.set_style(style)
             self.set_coast_visible(getattr(self, "_coast_wanted", False))   # 'alleen kustlijnen': altijd aan
+
+    def set_borders_visible(self, on: bool):
+        self._borders.show_borders(on)
 
     # ── kustlijnen en eilanden (vectoren) ─────────────────────────────────────
     def set_coast_visible(self, on: bool):

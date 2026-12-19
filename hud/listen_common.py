@@ -115,7 +115,10 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     for i, k in enumerate(cols):
         hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
         default = widths.get(k, 320 if k == stretch else 100)
-        hh.resizeSection(i, int(saved.get(k, default)))
+        w = int(saved.get(k, default))
+        if k == "tune":
+            w = max(w, TUNE_COL_W)                 # room for Tune and the CAT | SDR switch
+        hh.resizeSection(i, w)
     if sorted(order) == sorted(cols):              # opgeslagen volgorde terugzetten
         for target, k in enumerate(order):
             hh.moveSection(hh.visualIndex(cols.index(k)), target)
@@ -174,6 +177,31 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     hh.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     hh.customContextMenuRequested.connect(menu)
     table._cols_reset, table._cols_toggle = reset, toggle
+
+
+SRC_W = 62                          # CAT | SDR switch beside the Tune button
+TUNE_COL_W = 6 + 78 + 6 + SRC_W + 8
+
+
+def _src_rect(r: QRectF) -> QRectF | None:
+    """Where the CAT | SDR switch sits in a Tune cell (None: column too narrow)."""
+    if r.width() < TUNE_COL_W - 4:
+        return None
+    return QRectF(r.left() + 6 + 78 + 6, r.center().y() - 11, SRC_W, 22)
+
+
+def on_src_switch(table, index) -> bool:
+    """Click in the Tune column on the CAT | SDR switch."""
+    from PySide6.QtGui import QCursor
+    pos = table.viewport().mapFromGlobal(QCursor.pos())
+    rr = _src_rect(QRectF(table.visualRect(index)))
+    return rr is not None and rr.adjusted(-3, -6, 3, 6).contains(float(pos.x()), float(pos.y()))
+
+
+def row_tune_allowed(hz: int | None) -> bool:
+    """Tune possible for this frequency: through the SDR always, through CAT only with a radio."""
+    from . import listen_source as LS
+    return LS.source_for(hz) == LS.SDR or tune_allowed()
 
 
 def on_tune_button(table, index) -> bool:
@@ -239,8 +267,29 @@ class ListDelegate(QStyledItemDelegate):
         else:
             bw = min(r.width() - 12, 78)               # knop houdt zijn maat, ook in een brede kolom
             btn = QRectF(r.left() + 6, r.center().y() - 14, bw, 28)
-            ok = tune_allowed()                        # zonder radio: grijs
             hz = model.tune_hz(index.row()) if hasattr(model, "tune_hz") else None
+            from . import listen_source as LS
+            src = LS.source_for(hz)
+            ok = src == LS.SDR or tune_allowed()       # CAT zonder radio: grijs
+            sr = _src_rect(r) if hz else None
+            if sr is not None:                         # CAT | SDR: the active half filled
+                p.setPen(QPen(QColor(255, 255, 255, 50), 1))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(sr, 6, 6)
+                half = QRectF(sr.left(), sr.top(), sr.width() / 2, sr.height())
+                p.setFont(S.ui_font(10, QFont.Weight.Bold))
+                for i, (key, txt, col) in enumerate(((LS.CAT, "CAT", S.ACCENT), (LS.SDR, "SDR", S.CYAN))):
+                    hr = half.translated(i * half.width(), 0)
+                    if key == src:
+                        c = QColor(col)
+                        c.setAlpha(60)
+                        p.setPen(Qt.PenStyle.NoPen)
+                        p.setBrush(c)
+                        p.drawRoundedRect(hr.adjusted(1, 1, -1, -1), 5, 5)
+                        p.setPen(QColor(col))
+                    else:
+                        p.setPen(QColor(255, 255, 255, 80))
+                    p.drawText(hr, Qt.AlignmentFlag.AlignCenter, txt)
             on = ok and hz is not None and hz == _TUNED[0]          # hierop afgestemd: omgekeerd
             edge = QColor(S.GREEN) if on else (QColor(255, 154, 31, 140) if ok else QColor(255, 255, 255, 30))
             p.setPen(QPen(edge, 1))
@@ -322,6 +371,24 @@ class SelectedPanel(GlassPanel):
         from .tune_gate import tune_gate
         self._gate = tune_gate(core.cat)
         self._gate.want(self.tune_btn, False)            # nog niets gekozen; grijs zonder radio
+        # CAT | SDR for the picked frequency (the same switch as in the list)
+        from . import listen_source as LS
+        self.src_btns = {}
+        for key, txt, col in ((LS.CAT, "CAT", S.ACCENT), (LS.SDR, "SDR", S.CYAN)):
+            b = QPushButton(txt)
+            b.setCheckable(True)
+            b.setFixedSize(46, 42)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(t("listen.src_tip"))
+            b.setFont(S.ui_font(11, QFont.Weight.Bold))
+            b.setStyleSheet(f"QPushButton {{ color: rgba(255,255,255,0.45); background: transparent;"
+                            " border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; }"
+                            f"QPushButton:checked {{ color: {col}; border-color: {col}; }}")
+            b.clicked.connect(lambda _=False, k=key: self._set_src(k))
+            self.src_btns[key] = b
+            row.addWidget(b)
+        LS.BUS.changed.connect(self._show_src)
+        self._gate.allow(self.tune_btn, lambda: LS.source_for(self._tune_hz(0)) == LS.SDR)
         self.fav_btn = QPushButton("♡")
         self.fav_btn.setFixedSize(42, 42)
         self.fav_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -383,6 +450,7 @@ class SelectedPanel(GlassPanel):
         from .tune_gate import tune_gate
         self._gate = tune_gate(self._core.cat)
         self._gate.want(self.tune_btn, bool(d and d.get("tunes")))
+        self._show_src()
         self.fav_btn.setEnabled(bool(d and d.get("fav")))
         while self.more.count():
             w = self.more.takeAt(0).widget()
@@ -427,6 +495,8 @@ class SelectedPanel(GlassPanel):
             from . import tuned as TU
             TU.mark(b, lambda n=i: self._tune_hz(n))
             self._gate.bind(b)
+            from . import listen_source as LS
+            self._gate.allow(b, lambda n=i: LS.source_for(self._tune_hz(n)) == LS.SDR)
             self.more.addWidget(b)
         if d.get("user"):                               # own frequency: edit it right here
             from . import user_freqs_ui as UFI
@@ -443,6 +513,21 @@ class SelectedPanel(GlassPanel):
         self._style_fav(self._is_fav(d.get("fav")))
         from . import tuned as TU
         TU.refresh(self.tune_btn)
+
+    def _show_src(self):
+        from . import listen_source as LS
+        hz = self._tune_hz(0)
+        src = LS.source_for(hz)
+        for k, b in self.src_btns.items():
+            b.setEnabled(bool(hz))
+            b.setChecked(bool(hz) and k == src)
+
+    def _set_src(self, src: str):
+        from . import listen_source as LS
+        hz = self._tune_hz(0)
+        if hz:
+            LS.set_source(hz, src)                     # lists repaint, Tune buttons re-gate
+        self._show_src()
 
     def _tune_hz(self, i: int):
         tunes = (self.detail or {}).get("tunes", [])

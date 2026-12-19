@@ -36,6 +36,11 @@ def _band(khz: float) -> str:
     return band_of(khz * 1000)
 
 
+def _band_col(band: str):
+    from modules.band_colors import band_color
+    return band_color(band) if band else None
+
+
 def _radio_mode(mode: str) -> str:
     """Mode-tekst van een nummerstation ('AM/USB') → mode voor de radio (zoals v5)."""
     m = (mode or "").upper()
@@ -68,6 +73,8 @@ class _Model(QAbstractTableModel):
         r = self.rows[row]
         if r.get("_user"):
             return int(round(r["_user"]["khz"] * 1000))
+        if "_dial" in r:                                  # picture modes: where the radio goes (WEFAX 1.9 kHz lower)
+            return int(round(r["_dial"] * 1000))
         if "_khz" in r:
             return int(round(r["_khz"] * 1000))
         k = _khz(r["_freqs"][0]) if r.get("_freqs") else None
@@ -96,6 +103,9 @@ class _Model(QAbstractTableModel):
                 return QColor(col)
             if k in ("freqs", "mhz"):
                 return QColor(S.CYAN_LIGHT)
+            if k == "band" and cell:
+                from modules.band_colors import band_color
+                return QColor(band_color(cell))           # the band's own colour, as everywhere
             if k in ("country", "band", "region"):
                 return QColor(S.TEXT_2)
             if k in ("note",):
@@ -218,10 +228,15 @@ class _ListBase(QWidget):
         row = self.model.rows[index.row()]
         d = self.own_detail(row) if row.get("_user") else self.detail(row)
         self.picked.emit(d)
-        from .listen_common import tune_allowed
-        if (self.COLS[index.column()] == "tune" and d.get("tunes") and tune_allowed()
-                and on_tune_button(self.table, index)):
-            _txt, hz, mode = d["tunes"][0]
+        from .listen_common import on_src_switch, row_tune_allowed
+        if self.COLS[index.column()] != "tune" or not d.get("tunes"):
+            return
+        _txt, hz, mode = d["tunes"][0]
+        if on_src_switch(self.table, index):              # CAT | SDR for this frequency
+            from . import listen_source as LS
+            LS.toggle(int(hz))
+            self.picked.emit(d)                           # the side panel shows the new choice
+        elif row_tune_allowed(hz) and on_tune_button(self.table, index):
             self.tune.emit(hz, mode, d.get("name", ""))
 
     def own_detail(self, row: dict) -> dict:
@@ -467,7 +482,7 @@ class DigitalView(_ListBase):
             "big": f"{mhz} MHz", "name": f"{r['mode']} · {r['band']}",
             "info": " · ".join(x for x in (r["region"], r["note"]) if x),
             "facts": [(t("listen.fact.mode"), r["mode"], r["_mode_color"]),
-                      (t("listen.band"), r["band"], None),
+                      (t("listen.band"), r["band"], _band_col(r["band"])),
                       (t("listen.col.region"), r["region"] or "—", None),
                       (t("listen.fact.dial"), f"{r['_khz']:g} kHz", None)],
             "tunes": [(t("listen.tune_mhz", mhz=mhz, mode=r["mode"]), int(round(r["_khz"] * 1000)), r["mode"])],

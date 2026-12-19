@@ -29,7 +29,20 @@ class TuneGate(QObject):
         self._widgets: "weakref.WeakSet" = weakref.WeakSet()
         self._wants: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
         self._tips: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+        self._allow: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
         cat.state_changed.connect(self._on_state)
+        from . import listen_source as LS
+        LS.BUS.changed.connect(self._refresh)       # CAT | SDR switched: buttons that tune through the SDR
+
+    def allow(self, w, fn):
+        """fn() True: the button works without a radio too (it tunes the SDR)."""
+        self._allow[w] = fn
+        if w in self._widgets:
+            self._apply(w)
+
+    def _refresh(self):
+        for w in list(self._widgets):
+            self._apply(w)
 
     @property
     def ok(self) -> bool:
@@ -62,7 +75,8 @@ class TuneGate(QObject):
 
     def _apply(self, w):
         try:
-            ok = self.ok
+            fn = self._allow.get(w)
+            ok = self.ok or bool(fn and fn())
             on = ok and self._wants.get(w, True)
             w.setEnabled(on)                     # grijs = niet klikbaar
             w.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)

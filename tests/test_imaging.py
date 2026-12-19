@@ -236,6 +236,8 @@ class PictureUiTests(unittest.TestCase):
         d = v.detail(fax)
         self.assertEqual(d["tunes"][0][1], 7878100)                       # 1.9 kHz below the carrier
         self.assertEqual(d["tunes"][0][2], "USB")
+        for i, r in enumerate(v.model.rows):                              # the row's Tune button turns green
+            self.assertEqual(v.model.tune_hz(i), v.detail(r)["tunes"][0][1])   # on the frequency it tunes to
         self.assertEqual(d["fav"]["mode"], "WEFAX")
         sstv80 = next(r for r in v.all if r["_khz"] == 3730.0)
         self.assertEqual(v.detail(sstv80)["tunes"][0][2], "LSB")

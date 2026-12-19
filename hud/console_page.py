@@ -291,13 +291,19 @@ class RigPanel(GlassPanel):
 
     def _style_bands(self):
         cur = self._cat.band
+        from modules.band_colors import band_color
         for name, b in self.band_btns.items():
             b.setChecked(name == cur)
-            if name in self._open and name != cur:
-                b.setStyleSheet(_BTN_QSS + "QPushButton { color: %s; border-color: rgba(63,208,255,0.35);"
-                                " background: rgba(63,208,255,0.08); }" % S.CYAN_LIGHT)
+            c = QColor(band_color(name))                  # every band in its own colour
+            rgba = f"rgba({c.red()},{c.green()},{c.blue()},%s)"
+            if name == cur:
+                b.setStyleSheet(_BTN_QSS + "QPushButton, QPushButton:checked { color: %s; border-color: %s;"
+                                " background: %s; }" % (S.ACCENT_INK, c.name(), c.name()))
+            elif name in self._open:                      # open now: tinted
+                b.setStyleSheet(_BTN_QSS + "QPushButton { color: %s; border-color: %s; background: %s; }"
+                                % (c.name(), rgba % "0.55", rgba % "0.14"))
             else:
-                b.setStyleSheet(_BTN_QSS)
+                b.setStyleSheet(_BTN_QSS + "QPushButton { color: %s; }" % c.name())
 
     def refresh(self):
         cat = self._cat
@@ -321,6 +327,9 @@ class RigPanel(GlassPanel):
             self.sub.setText(t("con.connect_hint"))
         self.chip_mode.setText(cat.mode or t("con.mode_unknown"))
         self.chip_band.setText(cat.band or "—")
+        from modules.band_colors import band_color
+        self.chip_band.setStyleSheet(self.chip_band.styleSheet().split("/*band*/")[0]
+                                     + f"/*band*/ color: {band_color(cat.band) if cat.band else S.TEXT_2};")
         self.chip_mode.setVisible(online)
         self.chip_band.setVisible(online)
         from modules.panels5 import _CAT_DIGITAL
@@ -443,6 +452,8 @@ class WorkRow(QFrame):
         self.w = w
         self.call.setText(w.call)
         self.band.setText(w.band)
+        from modules.band_colors import band_color
+        self.band.setStyleSheet(f"color: {band_color(w.band)}; background: transparent;")
         self.info.setText(f"{w.entity or ''} · {w.freq_khz:.1f}".strip(" ·"))
         self.brg.setText(f"{w.bearing:.0f}°")
         self.bar.set_pct(w.pct)
@@ -611,6 +622,8 @@ class ConsoleLayers(GlassPanel):
         self.prop.toggled.connect(lambda on: self._set("console_propmap", on))
         self.drap.toggled.connect(lambda on: self._set("console_drap", on))
         self.band.currentTextChanged.connect(self._band)
+        from modules.band_colors import color_combo
+        color_combo(self.band)                         # bands in their own colour
         self.hide()
 
     def _set(self, attr: str, on: bool):
@@ -1057,10 +1070,14 @@ class ConsolePage(QWidget):
         self.btn_log = PanelButton("console", t("con.cat_log"), checkable=False)
         self.btn_log.clicked.connect(self._open_log)
         self._log_win = None
+        self.btn_radio = PanelButton("console", t("radio.button"), checkable=False)
+        self.btn_radio.setToolTip(t("radio.button_tip"))
+        self.btn_radio.clicked.connect(self._open_radio)
+        self._radio_win = None
         QTimer.singleShot(0, self, lambda: when_visible(self, self.recalc))
 
     def dock_buttons(self):
-        return {"layers": self.btn_layers, "catlog": self.btn_log}
+        return {"layers": self.btn_layers, "catlog": self.btn_log, "radio": self.btn_radio}
 
     def recalc(self):
         from modules import cty
@@ -1193,6 +1210,16 @@ class ConsolePage(QWidget):
         self._log_win = CatMonitorWindow(self._core.cat._cat)
         sh = open_sheet(self, self._log_win, t("con.cat_log"), size=(760, 600))
         sh.closed.connect(lambda: setattr(self, "_log_win", None))
+
+    def _open_radio(self):
+        """Everything the radio tells over CAT, per category."""
+        if self._radio_win is not None:
+            return
+        from .radio_info import RadioInfo
+        from .sheet import open_sheet
+        self._radio_win = RadioInfo(getattr(self._core.cat, "_cat", None))
+        sh = open_sheet(self, self._radio_win, t("radio.title"), size=(980, 700))
+        sh.closed.connect(lambda: setattr(self, "_radio_win", None))
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)

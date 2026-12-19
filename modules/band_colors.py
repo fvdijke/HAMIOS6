@@ -55,3 +55,21 @@ def band_color_khz(khz: float | None) -> str:
 def qcolor(band: str | None):
     from PySide6.QtGui import QColor
     return QColor(band_color(band))
+
+
+def color_combo(cb):
+    """A band QComboBox: every item and the chosen band in the band's colour."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+    for i in range(cb.count()):
+        b = cb.itemText(i).split()[0] if cb.itemText(i) else ""
+        if b in BAND_COLORS:
+            cb.setItemData(i, QColor(BAND_COLORS[b]), Qt.ItemDataRole.ForegroundRole)
+    base = cb.styleSheet()
+
+    def paint(text: str):
+        b = text.split()[0] if text else ""
+        cb.setStyleSheet(base + (f" QComboBox {{ color: {BAND_COLORS[b]}; }}" if b in BAND_COLORS else ""))
+
+    cb.currentTextChanged.connect(paint)
+    paint(cb.currentText())

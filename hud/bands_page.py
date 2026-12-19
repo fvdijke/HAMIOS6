@@ -94,9 +94,13 @@ class BandRadar(QWidget):
         p.setFont(f)
         for bi, band in enumerate(BM.RADAR_BANDS):
             rm = r_in + (bi + 0.5) * ring
-            p.setPen(QColor(S.ACCENT if band == self.highlight else S.TEXT))
-            p.drawText(QRectF(c.x() - 30, c.y() - rm - ring / 2, 60, ring),
-                       Qt.AlignmentFlag.AlignCenter, band)
+            from modules.band_colors import band_color
+            p.setPen(QColor(band_color(band)))            # every band in its own colour
+            box = QRectF(c.x() - 30, c.y() - rm - ring / 2, 60, ring)
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, band)
+            if band == self.highlight:                    # the advised band: orange underline
+                w_ = p.fontMetrics().horizontalAdvance(band)
+                p.fillRect(QRectF(c.x() - w_ / 2, box.bottom() - 2, w_, 2), QColor(S.ACCENT))
         # uurlabels
         p.setFont(S.mono_font(11))
         p.setPen(QColor(S.MUTED))
@@ -703,9 +707,10 @@ class BandsPage(QWidget):
             else:
                 txt = "  ".join(f"{a:02d}–{e:02d}" for a, e in ws[:2]) + (" …" if len(ws) > 2 else "")
             open_now = any(a <= loc.hour < e for a, e in ws)
-            bc = S.LEVEL_COLORS[3] if open_now else (S.TEXT if ws else m)
-            cells.append(f"<td style='padding:1px 10px 1px 0; color:{bc}'><b>{b}</b></td>"
-                         f"<td style='padding:1px 18px 1px 0; color:{c2 if ws else m}'>{txt or t('bands.info.closed')}</td>")
+            from modules.band_colors import band_color
+            tc = S.LEVEL_COLORS[3] if open_now else (c2 if ws else m)      # open now: green times
+            cells.append(f"<td style='padding:1px 10px 1px 0; color:{band_color(b)}'><b>{b}</b></td>"
+                         f"<td style='padding:1px 18px 1px 0; color:{tc}'>{txt or t('bands.info.closed')}</td>")
         rows = ["<tr>" + cells[i] + (cells[i + 1] if i + 1 < len(cells) else "") + "</tr>"
                 for i in range(0, len(cells), 2)]
         self.info_open.set_html("<table cellspacing='0'>" + "".join(rows) + "</table>"

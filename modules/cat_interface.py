@@ -346,6 +346,48 @@ class CatInterface:
                         pass
             time.sleep(self._POLL_INTERVAL)
 
+    # ── HAMIOS 6: everything the radio can tell (Console › Radio info) ─────────
+    def _yaesu_raw(self, cmd: str) -> str | None:
+        """One Yaesu read command ('AG0;'): the text after the echoed command ('128'), or None."""
+        import time
+        prefix = cmd.rstrip(";").encode("ascii")
+        with self._lock:
+            if self._serial is None:
+                return None
+            self._serial.reset_input_buffer()
+            self._serial.write(cmd.encode("ascii"))
+            self._serial.flush()
+            buf = b""
+            deadline = time.monotonic() + 0.35
+            while time.monotonic() < deadline:
+                if self._serial.in_waiting:
+                    buf += self._serial.read(self._serial.in_waiting)
+                    if b";" in buf:
+                        break
+                time.sleep(0.01)
+        i = buf.find(prefix)
+        if i < 0 or b"?" in buf:
+            return None
+        chunk = buf[i + len(prefix):]
+        end = chunk.find(b";")
+        return chunk[:end].decode("ascii", "replace") if end >= 0 else None
+
+    def read_status(self) -> list | None:
+        """Everything the radio tells over CAT, per category (see modules.cat_status).
+        None: this radio type has no readout beyond frequency and mode."""
+        from . import cat_status as CS
+        if not self.connected:
+            return None
+        kind = self._kind()
+        if kind in ("yaesu8", "yaesu9") and self._serial is not None:
+            return CS.read_yaesu(self._yaesu_raw)
+        if kind in ("rigctld", "hamlib") and self._net is not None and self._net.kind == "rigctld":
+            def cmd(line):
+                with self._lock:
+                    return self._net._cmd(line)
+            return CS.read_hamlib(cmd)
+        return None
+
     # ── HAMIOS 6: meters (alleen Yaesu CAT, b.v. FT-950) ──────────────────────
     def _yaesu_query(self, cmd: bytes, prefix: bytes) -> str | None:
         """Stuur een Yaesu-commando en geef de cijfers na het voorvoegsel, of None."""
