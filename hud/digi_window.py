@@ -20,7 +20,7 @@ import datetime as _dt
 import time
 
 import numpy as np
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLineEdit, QPushButton, QSizePolicy, QTableView, QVBoxLayout,
                                QWidget)
@@ -120,6 +120,12 @@ class Waterfall(QWidget):
         self._floor: np.ndarray | None = None             # noise floor per bin
         self.marks: list[tuple[float, str, str]] = []    # (Hz, call, colour)
         self.notice = ""                                 # CAT off / radio offline: grey text, no waterfall
+        # picture modes: where the signal belongs (band + labelled lines) and where it was found
+        self.band: tuple[float, float] | None = None
+        self.guides: list[tuple[float, str]] = []        # (Hz, label)
+        self.found: list[float] = []                     # Hz where black/white actually sit
+        self.found_label = ""
+        self.rig: dict | None = None                     # the radio's receive filter (CAT): lo/hi, notch, contour
         self._lut = self._make_lut()
 
     @staticmethod
@@ -136,6 +142,52 @@ class Waterfall(QWidget):
                     break
             lut[i] = [rgb[2], rgb[1], rgb[0], 255]          # BGRA (Format_RGB32)
         return lut
+
+    def set_guides(self, band=None, guides=(), found=(), found_label: str = ""):
+        """Picture modes: shade the band the signal belongs in, mark its tones, and mark where the
+        decoder actually finds black and white (so a tuning error shows at a glance)."""
+        self.band, self.guides = band, list(guides)
+        self.found, self.found_label = [f for f in found if f], found_label
+        self.update()
+
+    def set_rig(self, rig: dict | None):
+        """The radio's receive filter as it lands in the audio (see modules.cat_status.read_yaesu_filter)."""
+        if rig != self.rig:
+            self.rig = rig
+            self.update()
+
+    def _paint_rig(self, p: QPainter, r: QRectF):
+        """Outside the passband dimmed, its edges as lines with the width; the notch red, the contour violet."""
+        g = self.rig or {}
+        X = lambda hz: r.left() + r.width() * max(0.0, min(3000.0, hz)) / 3000.0     # noqa: E731
+        p.setFont(S.mono_font(9, QFont.Weight.DemiBold))
+        lo, hi = g.get("lo"), g.get("hi")
+        if lo is not None and hi is not None and hi > lo:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 120))
+            p.drawRect(QRectF(r.left(), r.top() + 1, X(lo) - r.left(), r.height() - 2))
+            p.drawRect(QRectF(X(hi), r.top() + 1, r.right() - X(hi), r.height() - 2))
+            p.setPen(QPen(QColor(255, 255, 255, 150), 1))
+            for hz in (lo, hi):
+                p.drawLine(QPointF(X(hz), r.top() + 2), QPointF(X(hz), r.bottom() - 2))
+            txt = f"{g.get('width')} Hz" + (f"  {g['shift']:+d}" if g.get("shift") else "")
+            p.setPen(QColor(255, 255, 255, 190))
+            p.drawText(QRectF(X(lo), r.bottom() - 16, X(hi) - X(lo), 14),
+                       Qt.AlignmentFlag.AlignCenter, txt)
+        if g.get("contour"):
+            x = X(g["contour"])
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(190, 120, 255, 45))
+            p.drawRect(QRectF(x - r.width() * 100 / 3000, r.top() + 1, r.width() * 200 / 3000, r.height() - 2))
+            p.setPen(QPen(QColor(200, 140, 255), 1.5))
+            p.drawLine(QPointF(x, r.top() + 2), QPointF(x, r.bottom() - 2))
+            p.drawText(QPointF(x + 4, r.top() + 24), "CONT")
+        if g.get("notch"):
+            x = X(g["notch"])
+            p.setPen(QPen(QColor(255, 80, 80), 2))
+            p.drawLine(QPointF(x, r.top() + 2), QPointF(x, r.bottom() - 2))
+            p.setPen(QColor(255, 110, 110))
+            p.drawText(QPointF(x + 4, r.top() + 36), "NOTCH")
 
     def set_notice(self, text: str):
         if text == self.notice:
@@ -218,6 +270,31 @@ class Waterfall(QWidget):
             p.setClipPath(clip)
             p.drawImage(r, self._img)
             p.restore()
+        if self.rig and not self.notice:
+            self._paint_rig(p, r)
+        if self.band and not self.notice:
+            x0 = r.left() + r.width() * self.band[0] / 3000.0
+            x1 = r.left() + r.width() * self.band[1] / 3000.0
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 154, 31, 22))
+            p.drawRect(QRectF(x0, r.top() + 1, x1 - x0, r.height() - 2))
+            p.setFont(S.mono_font(9, QFont.Weight.DemiBold))
+            for hz, lab in self.guides:
+                x = r.left() + r.width() * hz / 3000.0
+                pen = QPen(QColor(255, 154, 31, 170), 1, Qt.PenStyle.DashLine)
+                p.setPen(pen)
+                p.drawLine(int(x), int(r.top() + 2), int(x), int(r.bottom() - 2))
+                p.setPen(QColor(255, 178, 77))
+                p.drawText(int(x) + 3, int(r.bottom() - 4), lab)
+            for i, hz in enumerate(self.found):
+                x = r.left() + r.width() * hz / 3000.0
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(S.GREEN))
+                tri = [QPointF(x - 5, r.top() + 1), QPointF(x + 5, r.top() + 1), QPointF(x, r.top() + 9)]
+                p.drawPolygon(tri)
+                if i == len(self.found) - 1 and self.found_label:
+                    p.setPen(QColor(S.GREEN))
+                    p.drawText(int(x) + 7, int(r.top() + 10), self.found_label)
         p.setFont(S.mono_font(10, QFont.Weight.DemiBold))
         for hz, call, col in self.marks:
             x = r.left() + r.width() * hz / 3000.0
@@ -306,7 +383,8 @@ class DigiWindow(GlassPanel):
         self._sel_hz = 0                  # frequency picked in Listen › Digital modes
         self.setStyleSheet(FIELD_QSS)
         self._filter = "all"
-        from modules.digi.map_layer import DigiStationsLayer
+        from modules.digi.map_layer import DigiStationsLayer, set_keep_minutes
+        set_keep_minutes(getattr(self.cfg, "digi_map_keep_min", 15), rebase=False)
         self._layer = DigiStationsLayer()   # on the decoder's own map (hud/digi_map.py)
         self._main_layer = None             # a twin on the main map: same stations, own item
         m = getattr(core, "map", None)
@@ -512,7 +590,9 @@ class DigiWindow(GlassPanel):
         self._band_box = QHBoxLayout()
         self._band_box.setSpacing(4)
         self._band_btns: dict[str, QPushButton] = {}
-        self._hidden_bands: set[str] = set()
+        self._hidden_bands: set[str] = set(getattr(self.cfg, "digi_hidden_bands", None) or ())   # kept between runs
+        for lay in self._layers():
+            lay.set_hidden_bands(self._hidden_bands)
         foot.addSpacing(8)
         foot.addLayout(self._band_box)
         self.clear_btn = QPushButton(t("digi.clear_map"))
@@ -532,6 +612,8 @@ class DigiWindow(GlassPanel):
         self.pic.hide()
         self.pic.save_clicked.connect(self._save_pic)
         self.pic.restart_clicked.connect(self._restart_pic)
+        self.pic.start_clicked.connect(self._force_pic)
+        self.pic.stop_clicked.connect(self._stop_force_pic)
         self.pic.open_clicked.connect(self._open_recording)
         self.pic.folder_clicked.connect(self._open_pic_folder)
         self.pic.lpm_changed.connect(self._lpm_chosen)
@@ -547,6 +629,8 @@ class DigiWindow(GlassPanel):
             cat.freq_changed.connect(lambda _hz: self._show_dial())
         if cat is not None and hasattr(cat, "state_changed"):
             cat.state_changed.connect(lambda _st: self._sync_fall())
+        if cat is not None and hasattr(cat, "meters_changed"):          # radio's filter, notch, contour
+            cat.meters_changed.connect(self._rig_filter)
         from . import listen_source as LS
         from .qtutil import on
         on(self, LS.BUS.active, self._source_changed)    # tuned through CAT or SDR: the input follows
@@ -555,7 +639,7 @@ class DigiWindow(GlassPanel):
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick)
         self._prune = QTimer(self)
-        self._prune.setInterval(60_000)
+        self._prune.setInterval(10_000)          # also redraws the fading (a keep time can be 5 minutes)
         self._prune.timeout.connect(lambda: [lay.prune() for lay in self._layers()])
         self._update_title()
         self._on_state("off")
@@ -563,9 +647,18 @@ class DigiWindow(GlassPanel):
         self.hide()
 
     # ── open / close ──
+    def _rig_filter(self, m: dict):
+        """CAT readout: the radio's receive filter in the waterfall — only while the decoder hears the radio
+        (from the SDR the radio's filter means nothing)."""
+        rig = (m or {}).get("filter")
+        st = getattr(self.cat, "state", "off") if self.cat is not None else "off"
+        self.fall.set_rig(rig if rig and st == "online" and not self.rx.from_sdr else None)
+
     def _sync_fall(self):
         """No radio, no waterfall: grey notice when CAT is off or the radio does not answer."""
         st = getattr(self.cat, "state", "off") if self.cat is not None else "off"
+        if self.rx.from_sdr or st != "online":
+            self.fall.set_rig(None)
         if st == "online" or self.rx.from_sdr:        # listening to the SDR: no radio needed
             self.fall.set_notice("")
         elif st == "off" or not getattr(self.cfg, "cat_enabled", False):
@@ -731,6 +824,7 @@ class DigiWindow(GlassPanel):
             w.setVisible(not kind)
         self.view_btn.setVisible(not kind)
         self.pic.setVisible(bool(kind))
+        self._pic_guides()
         if kind:
             self.pic.set_kind(kind, getattr(self.cfg, "digi_wefax_lpm", 0))
             if self.rx.is_running():
@@ -746,6 +840,7 @@ class DigiWindow(GlassPanel):
         lpm = getattr(self.cfg, "digi_wefax_lpm", 0) or None
         self._imager = LiveImager(self._pic, self.rx.rate, lpm, self)
         self._imager.update.connect(self.pic.show_snapshot)
+        self._imager.update.connect(self._pic_status)
         self._imager.done.connect(self._pic_done)
         self.rx.taps[:] = [self._imager.feed]
         self._imager.start()
@@ -769,6 +864,8 @@ class DigiWindow(GlassPanel):
         from modules.imaging.files import write_png
         from modules.imaging.live import image_of
         img = image_of(kind, res)
+        if kind == self.pic.kind:
+            img = self.pic.shifted(img)                # the line start the user clicked (WEFAX)
         if img is None:
             return ""
         when = _dt.datetime.fromtimestamp(started or time.time(), _dt.timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -798,10 +895,63 @@ class DigiWindow(GlassPanel):
             return
         self.pic.saved.setText(t("img.saved", name=name))
 
+    def set_keep_minutes(self, minutes: int):
+        """Decoder map › Keep: how long stations stay (0 = for good). Counts from now: nothing goes
+        because of the change itself."""
+        from modules.digi.map_layer import set_keep_minutes
+        self.cfg.digi_map_keep_min = int(minutes)
+        save_config(self.cfg)
+        set_keep_minutes(minutes, rebase=True)
+        for lay in self._layers():
+            lay.update()
+
+    def _pic_guides(self, status: dict | None = None):
+        """Waterfall: the band a picture signal belongs in (black 1500 … white 2300 Hz, SSTV sync
+        1200 Hz) and, for WEFAX, where black and white actually are."""
+        kind = self._pic
+        if not kind:
+            self.fall.set_guides()
+            return
+        guides = [(1500.0, t("img.fall.black")), (2300.0, t("img.fall.white"))]
+        if kind == "SSTV":
+            guides.insert(0, (1200.0, t("img.fall.sync")))
+        found = ()
+        st = status or {}
+        if kind == "WEFAX" and st.get("fax", 0) >= 0.5:
+            found = (st.get("black"), st.get("white"))
+        elif kind == "SSTV":
+            if st.get("tone") == "header" and st.get("offset") is not None:
+                found = (1900.0 + st["offset"],)              # the VIS leader
+            elif st.get("sstv", 0) >= 0.5:
+                found = (st.get("sync"), st.get("black"), st.get("white"))
+        self.fall.set_guides((1200.0 if kind == "SSTV" else 1500.0, 2300.0), guides, found, t("img.fall.found"))
+
+    def _pic_status(self, snap):
+        if snap.kind == self._pic:
+            self._pic_guides(getattr(snap, "status", None))
+
+    def _force_pic(self):
+        """Start (WEFAX): decode from now, without the start tone and phasing lines."""
+        if self._imager is None:
+            return
+        self._imager.force_start()
+        self.pic.clear()
+        self.pic._expect_forced = True                  # until the decoder reports it: no flicker back
+        self.pic.set_forced(True)
+        self.pic._show(None, 0.0)
+
+    def _stop_force_pic(self):
+        """Stop (after Start): save the chart so far and listen for a start tone again."""
+        self.pic.set_forced(False)
+        self.pic._expect_forced = False                 # until the decoder has stopped
+        if self._imager is not None:
+            self._imager.finish()
+
     def _restart_pic(self):
         if self._imager is not None:
             self._imager.reset()
         self.pic.clear()
+        self.pic.set_forced(False)
 
     def _lpm_chosen(self, lpm: int):
         self.cfg.digi_wefax_lpm = int(lpm or 0)
@@ -936,13 +1086,21 @@ class DigiWindow(GlassPanel):
             lay.clear()
             lay.set_hidden_bands(())
         self._hidden_bands.clear()
+        self._save_hidden_bands()
         self._refresh_bands()
 
     def _band_toggled(self, band: str, on: bool):
         (self._hidden_bands.discard if on else self._hidden_bands.add)(band)
         for lay in self._layers():
             lay.set_hidden_bands(self._hidden_bands)
+        self._save_hidden_bands()
         self.bands_changed.emit()
+
+    def _save_hidden_bands(self):
+        want = sorted(self._hidden_bands)
+        if want != sorted(getattr(self.cfg, "digi_hidden_bands", None) or []):
+            self.cfg.digi_hidden_bands = want
+            save_config(self.cfg)
 
     def set_band_shown(self, band: str, on: bool):
         """A legend chip on the decoder map was clicked: same band here."""

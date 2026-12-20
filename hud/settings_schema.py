@@ -245,6 +245,7 @@ def build() -> list[Tab]:
                 F("cat_data_mode", "choice", "cat.data_mode_lbl",
                   options=[("USB", "USB"), ("PKT-U", "PKT-U (DATA-U)")], tip="tip.cat_data_mode"),
             ], extra="cat_presets"),
+            Section("6:ant.title", [], extra="cat_antennas", note="6:ant.note"),
             Section("6:catsave.title", [], extra="cat_saved", note="6:catsave.note"),
             Section("sec.rotor", [
                 F("rotor_type", "choice", "rotor.type_lbl",

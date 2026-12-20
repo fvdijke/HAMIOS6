@@ -135,7 +135,7 @@ def read_yaesu(query) -> list[tuple[str, list[tuple[str, str]]]]:
     rid = q("ID;")
     add("radio", "model", (_YAESU_IDS.get(rid, f"ID {rid}") if rid else None))
     an = q("AN0;")
-    add("radio", "antenna", f"ANT {an[-1]}" if an and an[-1:].isdigit() else None)
+    add("radio", "antenna", f"ANT {an[0]}" if an and an[:1].isdigit() else None)   # 'AN0' + port first
     add("radio", "lock", _on(q("LK;")))
     return [(c, out[c]) for c in CATEGORIES if out[c]]
 
@@ -204,3 +204,67 @@ def read_hamlib(cmd) -> list[tuple[str, list[tuple[str, str]]]]:
     if p is not None:
         out["tx"].append(("ptt", "TX" if p else "RX"))
     return [(c, out[c]) for c in CATEGORIES if out[c]]
+
+
+# ── receive filter as it sits in the audio (decoder waterfall, 0–3000 Hz) ─────────────────────────────
+# SH width index → Hz per mode group (index 00 = the default, which depends on NARROW). From Hamlib
+# (rigs/yaesu/ft950.c): SSB for LSB/USB; the CW table for CW, RTTY and DATA (PKT).
+_WIDTHS = {
+    "0310": {"ssb": ((0, 200, 400, 600, 850, 1100, 1350, 1500, 1650, 1800, 1950, 2100, 2250, 2400,
+                      2450, 2500, 2600, 2700, 2800, 2900, 3000), (2400, 1800)),
+             "cw": ((0, 0, 0, 100, 200, 300, 400, 500, 800, 1200, 1400, 1700, 2000, 2400), (500, 300)),
+             "pitch": (300, 50)},                                     # KP: Hz = 300 + 50 × index
+}
+_GROUP = {"LSB": "ssb", "USB": "ssb", "CW": "cw", "CW-R": "cw", "RTTY-L": "cw", "RTTY-U": "cw",
+          "DATA-L": "cw", "DATA-U": "cw"}
+SSB_CENTRE = 1500           # SSB / DATA: the filter sits around 1500 Hz audio (2400 Hz wide = 300–2700)
+RTTY_CENTRE = 2125          # RTTY: mark tone
+
+
+def read_yaesu_filter(query, model: str = "") -> dict | None:
+    """{mode, width, lo, hi, shift, notch, contour, pitch}: the radio's receive filter as it lands in the
+    audio. lo/hi None = the radio does not say (or AM/FM: the whole audio); notch / contour None = off.
+    Only what the radio answers; None when it answers nothing at all."""
+    q = query
+    md = q("MD0;")
+    mode = _YAESU_MODES.get((md or "")[-1:]) if md else None
+    if mode is None:
+        return None
+    out = {"mode": mode, "width": None, "lo": None, "hi": None, "shift": 0, "notch": None, "contour": None,
+           "pitch": None}
+    tab = _WIDTHS.get(model or "")
+    grp = _GROUP.get(mode)
+    sh = q("IS0;")
+    if sh and sh[:1] in "+-" and sh[1:].isdigit():
+        out["shift"] = int(sh)
+    if tab and grp:
+        widths, defaults = tab[grp]
+        w = q("SH0;")
+        idx = int(w[-2:]) if w and w[-2:].isdigit() else None
+        if idx is not None:
+            if 0 < idx < len(widths) and widths[idx]:
+                out["width"] = widths[idx]
+            elif idx == 0:
+                na = q("NA0;")
+                out["width"] = defaults[1 if na and na[-1:] == "1" else 0]
+        if mode.startswith("CW"):
+            kp = q("KP;")
+            base, step = tab["pitch"]
+            if kp and kp.isdigit():
+                out["pitch"] = base + step * int(kp)
+        centre = (out["pitch"] or 700) if mode.startswith("CW") else RTTY_CENTRE if mode.startswith("RTTY") \
+            else SSB_CENTRE
+        if out["width"]:
+            c = centre + out["shift"]
+            out["lo"], out["hi"] = max(0, c - out["width"] / 2), min(3000, c + out["width"] / 2)
+    bp = q("BP00;")
+    if bp and bp[-1:] not in ("", "0"):
+        f = q("BP01;")
+        if f and f.isdigit() and 0 < int(f) <= 300:
+            out["notch"] = int(f) * 10                                 # × 10 Hz
+    co = q("CO00;")
+    if co and co[-1:] not in ("", "0"):
+        f = q("CO01;")
+        if f and f.isdigit() and 10 <= int(f) <= 3200:
+            out["contour"] = int(f)
+    return out

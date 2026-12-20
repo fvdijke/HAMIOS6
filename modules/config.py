@@ -128,6 +128,9 @@ class AppConfig:
     digi_audio_device:  str   = ""          # FT8/FT4-decoder: geluidsingang (QtMultimedia-id; leeg = standaard)
     digi_map_layers:    dict  = field(default_factory=dict)   # decoder map: own layers (hud/digi_map.py)
     digi_map_style:     str   = ""          # decoder map: own map style ("" = as the main map)
+    digi_map_keep_min:  int   = 15          # decoder map: minutes a station stays after its last decode (0 = for good)
+    digi_map_view:      list  = field(default_factory=list)   # decoder map: [zoom × whole map, centre x, centre y]
+    digi_hidden_bands:  list  = field(default_factory=list)   # decoder: bands switched off (list and maps)
     digi_map_font_px:   int   = 12          # decoder map: text size in screen pixels (callsigns, grid, Maidenhead)
     digi_pic_mode:      str   = ""          # decoder: "" = digital modes, else SSTV / WEFAX
     digi_wefax_lpm:     int   = 0           # WEFAX line speed, 0 = auto
@@ -150,6 +153,8 @@ class AppConfig:
     sdr_fft:            int   = 4096
     sdr_speed:          int   = 25          # waterfall lines a second
     sdr_audio_out:      str   = ""          # sound output id, "" = default
+    cat_band_antenna:   dict  = field(default_factory=dict)   # band → antenna port (1/2): warning only
+    sdr_audio_out2:     str   = ""          # second output (virtual cable to a decoder), "" = off
     digi_wf_filter:     int   = 1           # decoder waterfall noise filter: 0 off, 1 light, 2 strong (display only)
     digi_mode:          str   = "FT8"       # FT8/FT4-decoder: mode
     band_activity_min:  int   = 60          # Bands: venster van de kolom Activiteit (minuten)

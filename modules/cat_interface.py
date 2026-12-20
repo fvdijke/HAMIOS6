@@ -80,6 +80,7 @@ class CatInterface:
         self._lock         = threading.Lock()
         self._log_callback  = None   # callable(direction, data)
         self._freq_callback = None   # callable(freq_hz: int | None)
+        self._model_id     = None    # Yaesu ID; ("0310" = FT-950), read once per connection
         self._meter_callback = None  # HAMIOS 6: callable(dict) — S-meter, TX, SWR, ALC, vermogen
         self._polling       = False
         self._poll_thread   = None
@@ -97,6 +98,7 @@ class CatInterface:
     # ── Verbinding ────────────────────────────────────────────────────────────
 
     def connect(self) -> tuple[bool, str]:
+        self._model_id = None                        # another radio may be on the port now
         if self._kind() == "hamlib":
             return self._connect_hamlib()
         if self._kind() in _NET:
@@ -388,6 +390,61 @@ class CatInterface:
             return CS.read_hamlib(cmd)
         return None
 
+    # ── antenna port (Yaesu CAT: AN; Hamlib rigctld: get_ant / set_ant) ──────
+    def get_antenna(self) -> int | None:
+        """The radio's current antenna port (1, 2 …), or None when the radio does not tell."""
+        if not self.connected:
+            return None
+        kind = self._kind()
+        try:
+            if kind in ("yaesu8", "yaesu9") and self._serial is not None:
+                v = self._yaesu_raw("AN0;")            # FT-950: 'AN0' + port (+ RX-ANT flags)
+                return int(v[0]) if v and v[0].isdigit() and v[0] != "0" else None
+            if kind in ("rigctld", "hamlib") and self._net is not None and self._net.kind == "rigctld":
+                return self._rigctld_ant()
+        except Exception as e:
+            self._log("ERR", f"antenna: {e}")
+        return None
+
+    def _rigctld_ant(self) -> int | None:
+        """'+y 0' (extended answer, ends with RPRT): read the whole answer so nothing is left behind."""
+        import re
+        with self._lock:
+            sock = getattr(self._net, "_sock", None)
+            if sock is None:
+                return None
+            sock.sendall(b"+y 0\n")
+            buf = b""
+            while b"RPRT" not in buf or not buf.endswith(b"\n"):
+                chunk = sock.recv(512)
+                if not chunk:
+                    return None
+                buf += chunk
+        m = re.search(rb"AntCurr:\s*(?:ANT)?(\d+)", buf)
+        return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+    def set_antenna(self, port: int) -> tuple[bool, str]:
+        if not self.connected:
+            return False, ""
+        kind = self._kind()
+        try:
+            if kind in ("yaesu8", "yaesu9") and self._serial is not None:
+                cmd = f"AN0{int(port)};".encode("ascii")
+                with self._lock:
+                    self._serial.write(cmd)
+                    self._serial.flush()
+                self._log("TX", cmd)
+                return True, ""
+            if kind in ("rigctld", "hamlib") and self._net is not None and self._net.kind == "rigctld":
+                with self._lock:
+                    r = self._net._cmd(f"Y {int(port)} 0")
+                self._log("TX", f"Y {int(port)} 0".encode())
+                return (r.strip() == "RPRT 0"), r
+        except Exception as e:
+            self._log("ERR", f"antenna: {e}")
+            return False, str(e)
+        return False, ""
+
     # ── HAMIOS 6: meters (alleen Yaesu CAT, b.v. FT-950) ──────────────────────
     def _yaesu_query(self, cmd: bytes, prefix: bytes) -> str | None:
         """Stuur een Yaesu-commando en geef de cijfers na het voorvoegsel, of None."""
@@ -433,7 +490,15 @@ class CatInterface:
         pwr = num(b"PC;", b"PC")
         # Zenden: TX-status of (zoals getest met de FT-950) SWR-meter boven ruis
         transmitting = (tx not in (None, "0")) or (swr is not None and swr > 5)
-        return {"s": s, "tx": transmitting, "swr": swr, "alc": alc, "pwr": pwr}
+        out = {"s": s, "tx": transmitting, "swr": swr, "alc": alc, "pwr": pwr}
+        try:                                          # receive filter for the decoder waterfall
+            from . import cat_status as CS
+            if self._model_id is None:
+                self._model_id = (self._yaesu_raw("ID;") or "")[-4:]
+            out["filter"] = CS.read_yaesu_filter(self._yaesu_raw, self._model_id)
+        except Exception:
+            pass
+        return out
 
     def _read_freq_hz_raw(self):
         """

@@ -405,3 +405,17 @@ class RadioInfoTests(unittest.TestCase):
         self.assertEqual(w.grid.count(), 2)
         self.assertTrue(w.refresh_btn.isEnabled())
         self.assertIsNotNone(RadioInfo(None))            # no radio: a message, no crash
+
+
+class SdrplayServiceTests(unittest.TestCase):
+    """SDRplay service stopped: no receiver can be seen, and the window says why (not just 'none found')."""
+
+    def test_stopped_service_is_reported(self):
+        from unittest import mock
+        from modules.sdr import devices, sdrplay
+        with mock.patch.object(sdrplay, "_lib", return_value=object()), \
+             mock.patch.object(sdrplay, "_open_api", side_effect=RuntimeError("SDRplay Open (service running?): Fail")), \
+             mock.patch.object(sdrplay, "service_state", return_value="stopped"):
+            found, problems = devices.list_devices()
+        self.assertEqual(problems.get("sdrplay"), "service_stopped")
+        self.assertEqual([d.kind for d in found if d.kind == "sdrplay"], [])

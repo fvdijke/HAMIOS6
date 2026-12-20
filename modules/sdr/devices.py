@@ -189,7 +189,8 @@ def list_devices() -> tuple[list[DeviceInfo], dict[str, str]]:
         try:
             out += mod.enumerate()
         except Exception as e:                             # missing library, service down …
-            problems[mod.KIND] = str(e) or type(e).__name__
+            problems[mod.KIND] = ("service_stopped" if type(e).__name__ == "ServiceStopped"
+                                  else str(e) or type(e).__name__)
     out.append(DeviceInfo("test", 0, "", "Test signal"))
     return out, problems
 

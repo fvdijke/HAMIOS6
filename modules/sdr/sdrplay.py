@@ -218,9 +218,57 @@ def _close_api(lib):
             lib.sdrplay_api_Close()
 
 
+SERVICE = "SDRplayAPIService"
+
+
+def service_state() -> str:
+    """Windows: "running", "stopped" (also starting/stopping), "missing" (not installed) or "" (other OS,
+    unknown). Without the running service the API sees no receiver at all — and an RSP shows up in
+    Windows as a plain 'SDRplay RSP1' (USB 1DF7:2500) because nobody loaded its firmware."""
+    import sys
+    if sys.platform != "win32":
+        return ""
+    import subprocess
+    try:
+        r = subprocess.run(["sc", "query", SERVICE], capture_output=True, text=True, timeout=3,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        return ""
+    out = r.stdout or ""
+    if "RUNNING" in out:
+        return "running"
+    if "STATE" in out:
+        return "stopped"
+    return "missing" if r.returncode else ""
+
+
+def start_service() -> bool:
+    """Ask Windows to start the SDRplay service; Windows itself asks the user for permission (UAC)."""
+    import subprocess
+    import sys
+    if sys.platform != "win32":
+        return False
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                        f"Start-Process sc.exe -ArgumentList 'start {SERVICE}' -Verb RunAs -WindowStyle Hidden -Wait"],
+                       timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        return False
+    return service_state() == "running"
+
+
+class ServiceStopped(RuntimeError):
+    """The SDRplay API service is not running."""
+
+
 def enumerate() -> list[DeviceInfo]:                      # noqa: A001 — module API, like the others
     lib = _lib()
-    _open_api(lib)
+    try:
+        _open_api(lib)
+    except RuntimeError:
+        if service_state() == "stopped":
+            raise ServiceStopped("service stopped") from None
+        raise
     try:
         lib.sdrplay_api_LockDeviceApi()
         devs = (DeviceT * 16)()

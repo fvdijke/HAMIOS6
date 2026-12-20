@@ -107,7 +107,7 @@ the best path to a DX region.</p>
 <li><b>Radio panel</b>: VFO, ±100 Hz and ±1 kHz, type a frequency (14.074 or 14074 ⏎), mode buttons and
   band buttons. Each band remembers your last frequency.</li>
 <li><b>Radio info</b> (dock button): everything the radio tells over CAT, per category — receiver, gain &amp; AGC,
-  noise &amp; filters, transmit, CW, FM &amp; tones, meters. Yaesu CAT and Hamlib radios; <b>Refresh</b> reads again.</li>
+  noise &amp; filters, transmit, CW, FM &amp; tones, meters. Yaesu CAT and Hamlib radios; <b>Refresh</b> reads again.</li><li><b>Antenna per band</b> (Settings › CAT): which antenna port of the radio goes with which band. Tuning or picking a frequency through CAT while the radio is on the other port shows a warning; HAMIOS never switches the antenna itself. In Listen, <b>ANT 1</b> / <b>ANT 2</b> beside Tune show and switch the radio's port. A saved CAT setup keeps this too.</li>
 <li><b>Workable now</b>: DX spots ranked by the chance of a QSO from your QTH, with country, frequency
   and bearing. Click to select, double-click to tune.</li>
 <li><b>Beam view</b>: the azimuthal map centred on your QTH; with a rotator the antenna turns along.</li>
@@ -139,16 +139,16 @@ is on air now); click a favourite to jump to it. Update the EiBi schedule with <
 and the <b>★ Own list</b> tab, which has all of them together. <b>+ Own</b> adds one (the selected row is the start);
 to change one, select it and click <b>✎ Edit own frequency</b>, double-click it, or right-click it (copy, edit, delete).
 The <b>Tune</b> button of the frequency you tuned to turns green.</p>
-<p><b>Picture modes</b> (Listen tab): SSTV and WEFAX frequencies. For WEFAX the list shows the carrier; <b>Tune</b> puts the radio on USB 1.9 kHz lower. A row opens the decoder in that mode.</p>
-<p><b>SDR (beta)</b> (button in Listen): your own receiver in a separate window, without other programs — SDRplay RSP (API 3), HackRF One and RTL-SDR, plus a <b>test signal</b> to try everything without hardware. Waterfall and spectrum with <b>Contrast</b> and <b>Brightness</b>; click to tune, wheel = one step, right-drag moves the band. Modes AM, SAM, FM, WFM, USB, LSB, CW and DSB with a choice of bandwidth; each receiver shows its own gain controls (LNA, IF, VGA, AGC, Bias-T …). <b>My frequencies</b> keeps name, frequency, mode and bandwidth. HAMIOS does not ship the receiver libraries: <b>Libraries</b> shows which are found and copies them from your installations (SDRplay API, SDR++, SDRangel …) into HAMIOS' own SDR folder, or opens the download page. An RTL-SDR on Windows needs the WinUSB driver (Zadig). WFM plays in <b>stereo</b> with <b>RDS</b> (station name, radio text, programme type, clock); weak stations blend towards mono to keep the noise down. The S-meter reads the signal above the noise floor, and <b>Auto</b> keeps the waterfall brightness just above the noise. Every frequency list has a <b>CAT | SDR</b> switch beside the Tune button, kept per frequency: Tune then goes to the radio or to the SDR window, and the decoder listens to the line-in or to the SDR's audio (shown as LINE-IN or SDR in its header).</p>
+<p><b>Picture modes</b> (Listen tab): SSTV and WEFAX frequencies. For WEFAX the list shows the carrier; <b>Tune</b> puts the radio on USB 1.9 kHz lower. A row opens the decoder in that mode. In WEFAX the card shows the reception status while waiting: whether a fax signal is there, where black and white sit, the tuning (“dial 40 Hz up”) and the line rhythm; the waterfall marks black (1500 Hz) and white (2300 Hz) and shows in green where the signal really is. Tuned in halfway a chart? <b>Start</b> decodes from now without the start tone: speed and slant come from the picture itself, and a click on the chart’s left edge sets the line start. The button then reads <b>Stop</b>: that saves the chart so far and listens for a start tone again. SSTV shows the same kind of status: whether an SSTV signal is there, where the sync pulses sit, the span of the picture tones, the tuning, and which mode the line rhythm fits — also when the VIS code was missed.</p>
+<p><b>SDR (beta)</b> (button in Listen): your own receiver in a separate window, without other programs — SDRplay RSP (API 3), HackRF One and RTL-SDR, plus a <b>test signal</b> to try everything without hardware. Waterfall and spectrum with <b>Contrast</b> and <b>Brightness</b>; click to tune, wheel = one step, right-drag moves the band. Modes AM, SAM, FM, WFM, USB, LSB, CW and DSB with a choice of bandwidth; each receiver shows its own gain controls (LNA, IF, VGA, AGC, Bias-T …). <b>My frequencies</b> keeps name, frequency, mode and bandwidth. HAMIOS does not ship the receiver libraries: <b>Libraries</b> shows which are found and copies them from your installations (SDRplay API, SDR++, SDRangel …) into HAMIOS' own SDR folder, or opens the download page. An RTL-SDR on Windows needs the WinUSB driver (Zadig). WFM plays in <b>stereo</b> with <b>RDS</b> (station name, radio text, programme type, clock); weak stations blend towards mono to keep the noise down. The S-meter reads the signal above the noise floor, and <b>Auto</b> keeps the waterfall brightness just above the noise. Every frequency list has a <b>CAT | SDR</b> switch beside the Tune button, kept per frequency: Tune then goes to the radio or to the SDR window, and the decoder listens to the line-in or to the SDR's audio (shown as LINE-IN or SDR in its header). <b>All CAT</b> and <b>All SDR</b> beside the search field switch every frequency shown in that list at once. <b>Also to</b> (under Sound output) sends the same audio at a fixed level to a second output — for example a virtual audio cable to WSJT-X or fldigi; volume and mute do not change it.</p>
 <p><b>Decoder</b> (in Digital modes and Picture modes) — <b>beta</b>: the decoders are still being tested, so decodes can be missed or wrong. It decodes FT8, FT4, WSPR, JT65, JT9 and JS8Call (buttons <b>DIGITAL</b>) and SSTV and WEFAX pictures (buttons <b>PICTURE</b>: the picture grows next to a card with what is decoded — mode, VIS code, lines, sync, slant — and is saved as PNG when complete) from the radio's audio and
 follows the mode and frequency picked in the list. <b>Receive only</b> — HAMIOS never transmits. Heard stations go
 on the decoder's own map (<b>◱ Map</b>), apart from the main map and with its own layers (paths, callsigns,
 day/night, grey line, grid, Maidenhead), in their band colour; move the mouse over one to see what was received,
-click one to pick it. They also appear on the main map. <b>Clear map</b> removes them. When the PC clock is more than
+click one to pick it. They also appear on the main map. <b>Keep</b> (under the map) sets how long a station stays after its last decode — 5 minutes to 24 hours, or <b>For good</b>: from 80 % of that time it fades, at 90 % the callsign goes, at 95 % the path, at 100 % the station; a changed time counts from that moment. <b>Clear map</b> removes them. When the PC clock is more than
 half a second off, <b>⟳ Set clock right</b> lets the system synchronise it (asks for permission).
 The <b>Noise filter</b> (Off / Light / Strong) calms the waterfall: it flattens the background and mutes steady
-carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio.</p>
+carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio. With a Yaesu radio on CAT the waterfall also shows the radio's receive filter, updated every few seconds: outside the passband it is dimmed, with the width and IF shift at the bottom (the width in Hz is known for the FT-950); the manual notch is a red line and the contour a violet band. It is not shown while the decoder listens to the SDR.</p>
 """),
     ("🖥 The six views", "Space", """
 <h3>Space</h3>
@@ -195,6 +195,37 @@ under a name. <i>Load</i> applies a profile, <i>Overwrite</i> stores the current
 thresholds for K-index, X-flares and band reliability, satellites above your horizon, plus everything
 HAMIOS 6 itself notices: flares and storms in the briefing, sporadic-E, lightning nearby, watchlist
 hits, satellite passes and stale TLE data. Opening the list sets the counter to zero.</p>
+"""),
+    ("🎧 Decoder", "Audio to a decoder", """
+<h3>Getting audio to a decoder (virtual cable)</h3>
+<p>There are two cases, and only the second one needs a virtual cable.</p>
+<p><b>1. The HAMIOS decoder</b> (Listen › Digital modes › <b>Decoder</b>) needs no cable. It listens to the sound
+input chosen at <b>Input</b>: normally the sound card's line-in or the radio's USB Audio CODEC, connected to the
+radio's audio output. When you tuned through the <b>CAT | SDR</b> switch on <b>SDR</b> and the SDR receiver runs, the
+decoder takes the SDR's audio by itself — its header then shows <b>SDR</b> instead of <b>LINE-IN</b>. Tune through
+CAT again and it goes back to the sound input.</p>
+<p><b>2. Another program on this PC</b> (WSJT-X, JTDX, JS8Call, fldigi, MMSSTV …) cannot reach HAMIOS's SDR audio
+directly. That is what a <b>virtual audio cable</b> is for: a small Windows driver that adds a pretend loudspeaker
+and a matching pretend microphone — whatever is played into the one comes out of the other. Well known are
+<b>VB-Audio Virtual Cable</b> (free; its devices are called <i>CABLE Input</i> and <i>CABLE Output</i>) and
+<b>VAC</b> (Virtual Audio Cable). HAMIOS does not install one: install it yourself, then restart HAMIOS so the new
+devices appear in its lists.</p>
+<ol>
+<li>Open the <b>SDR</b> window (Listen) and start the receiver on the frequency you want.</li>
+<li>Under <b>Sound output</b>, at <b>Also to</b>, pick the cable's playback side — e.g. <i>CABLE Input</i>. You keep
+hearing the audio on your normal output; the cable gets the same audio at a fixed level. Volume and mute only
+change what you hear, not what goes into the cable.</li>
+<li>In the other program choose the cable's recording side — e.g. <i>CABLE Output</i> — as its audio input, and set
+the level so its meter sits in the green part (WSJT-X: about 30 dB on the bar at the bottom left).</li>
+<li>Done: set <b>Also to</b> back to <b>Off</b>.</li>
+</ol>
+<p><b>The other way round:</b> when another SDR program (SDRuno, SDR#, HDSDR …) plays its audio into a cable, choose
+the cable's recording side (<i>CABLE Output</i>) at <b>Input</b> in the HAMIOS decoder; it then decodes that program's
+audio.</p>
+<p><b>Tips:</b> never make the cable your Windows default device (system sounds would end up in the decoder); one
+cable per connection — two programs that both send into the same cable mix their audio; 48 kHz works everywhere.
+Hear nothing in the other program? Check in Windows Sound settings › Recording that <i>CABLE Output</i> moves while
+the SDR plays.</p>
 """),
 ]
 
@@ -295,7 +326,7 @@ van de kans boven je QTH en het beste pad naar een DX-regio.</p>
 <li><b>Radiopaneel</b>: VFO, ±100 Hz en ±1 kHz, frequentie intypen (14.074 of 14074 ⏎), modeknoppen en
   bandknoppen. Elke band onthoudt je laatste frequentie.</li>
 <li><b>Radio-info</b> (knop in de dock): alles wat de radio via CAT vertelt, per categorie — ontvanger, versterking &amp; AGC,
-  ruis &amp; filters, zenden, CW, FM &amp; tonen, meters. Yaesu-CAT en Hamlib-radio's; <b>Vernieuwen</b> leest opnieuw.</li>
+  ruis &amp; filters, zenden, CW, FM &amp; tonen, meters. Yaesu-CAT en Hamlib-radio's; <b>Vernieuwen</b> leest opnieuw.</li><li><b>Antenne per band</b> (Instellingen › CAT): welke antennepoort van de radio bij welke band hoort. Stem je via CAT een frequentie af of kies je er een terwijl de radio op de andere poort staat, dan volgt een waarschuwing; HAMIOS schakelt de antenne nooit zelf om. Bij Luisteren tonen en schakelen <b>ANT 1</b> / <b>ANT 2</b> naast Tune de poort van de radio. Een bewaarde CAT-instelling bewaart dit ook.</li>
 <li><b>Nu te werken</b>: DX-spots gesorteerd op de kans op een verbinding vanaf je QTH, met land,
   frequentie en richting. Klik = kiezen, dubbelklik = afstemmen.</li>
 <li><b>Beam view</b>: de azimutale kaart rond je QTH; met een rotor draait de antenne mee.</li>
@@ -328,17 +359,17 @@ uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij m
 en het tabblad <b>★ Eigen lijst</b>, waar ze allemaal bij elkaar staan. <b>+ Eigen</b> voegt er een toe (de gekozen
 regel is het begin); aanpassen: kies hem en klik <b>✎ Eigen frequentie bewerken</b>, dubbelklik, of rechtsklik
 (kopiëren, bewerken, verwijderen). De <b>Tune</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
-<p><b>Beeldmodes</b> (tabblad bij Luisteren): SSTV- en WEFAX-frequenties. Bij WEFAX staat de draaggolf in de lijst; <b>Tune</b> zet de radio op USB, 1,9 kHz lager. Een regel opent de decoder in die mode.</p>
-<p><b>SDR (beta)</b> (knop bij Luisteren): je eigen ontvanger in een apart venster, zonder andere programma's — SDRplay RSP (API 3), HackRF One en RTL-SDR, plus een <b>testsignaal</b> om alles zonder hardware te proberen. Waterval en spectrum met <b>Contrast</b> en <b>Helderheid</b>; klik om af te stemmen, muiswiel = één stap, rechts slepen verschuift de band. Modes AM, SAM, FM, WFM, USB, LSB, CW en DSB met een keuze in bandbreedte; elke ontvanger toont zijn eigen gainbediening (LNA, IF, VGA, AGC, Bias-T …). <b>Mijn frequenties</b> bewaart naam, frequentie, mode en bandbreedte. HAMIOS levert de ontvangerbibliotheken niet mee: <b>Bibliotheken</b> laat zien welke gevonden zijn en kopieert ze uit je installaties (SDRplay API, SDR++, SDRangel …) naar de eigen SDR-map van HAMIOS, of opent de downloadpagina. Een RTL-SDR heeft op Windows de WinUSB-driver nodig (Zadig). WFM speelt in <b>stereo</b> met <b>RDS</b> (zendernaam, radiotekst, programmatype, klok); zwakke zenders schuiven naar mono om de ruis te beperken. De S-meter meet het signaal boven de ruisvloer, en <b>Auto</b> houdt de helderheid van de waterval net boven de ruis. Elke frequentielijst heeft naast de Tune-knop een schakelaar <b>CAT | SDR</b>, onthouden per frequentie: Tune gaat dan naar de radio of naar het SDR-venster, en de decoder luistert naar de line-in of naar het geluid van de SDR (in zijn kop staat LINE-IN of SDR).</p>
+<p><b>Beeldmodes</b> (tabblad bij Luisteren): SSTV- en WEFAX-frequenties. Bij WEFAX staat de draaggolf in de lijst; <b>Tune</b> zet de radio op USB, 1,9 kHz lager. Een regel opent de decoder in die mode. Bij WEFAX toont de kaart tijdens het wachten de ontvangststatus: of er een faxsignaal is, waar zwart en wit zitten, de afstemming („dial 40 Hz omhoog”) en het regelritme; de waterval markeert zwart (1500 Hz) en wit (2300 Hz) en toont in groen waar het signaal echt zit. Halverwege een kaart ingestemd? <b>Start</b> decodeert vanaf nu zonder starttoon: snelheid en scheefstand komen uit het beeld zelf, en een klik op de linkerrand van de kaart zet het regelbegin. De knop heet dan <b>Stop</b>: die bewaart de kaart tot nu toe en luistert weer naar een starttoon. SSTV toont dezelfde soort status: of er een SSTV-signaal is, waar de syncpulsen zitten, het bereik van de beeldtonen, de afstemming en bij welke mode het regelritme past — ook als de VIS-code gemist is.</p>
+<p><b>SDR (beta)</b> (knop bij Luisteren): je eigen ontvanger in een apart venster, zonder andere programma's — SDRplay RSP (API 3), HackRF One en RTL-SDR, plus een <b>testsignaal</b> om alles zonder hardware te proberen. Waterval en spectrum met <b>Contrast</b> en <b>Helderheid</b>; klik om af te stemmen, muiswiel = één stap, rechts slepen verschuift de band. Modes AM, SAM, FM, WFM, USB, LSB, CW en DSB met een keuze in bandbreedte; elke ontvanger toont zijn eigen gainbediening (LNA, IF, VGA, AGC, Bias-T …). <b>Mijn frequenties</b> bewaart naam, frequentie, mode en bandbreedte. HAMIOS levert de ontvangerbibliotheken niet mee: <b>Bibliotheken</b> laat zien welke gevonden zijn en kopieert ze uit je installaties (SDRplay API, SDR++, SDRangel …) naar de eigen SDR-map van HAMIOS, of opent de downloadpagina. Een RTL-SDR heeft op Windows de WinUSB-driver nodig (Zadig). WFM speelt in <b>stereo</b> met <b>RDS</b> (zendernaam, radiotekst, programmatype, klok); zwakke zenders schuiven naar mono om de ruis te beperken. De S-meter meet het signaal boven de ruisvloer, en <b>Auto</b> houdt de helderheid van de waterval net boven de ruis. Elke frequentielijst heeft naast de Tune-knop een schakelaar <b>CAT | SDR</b>, onthouden per frequentie: Tune gaat dan naar de radio of naar het SDR-venster, en de decoder luistert naar de line-in of naar het geluid van de SDR (in zijn kop staat LINE-IN of SDR). <b>Alles CAT</b> en <b>Alles SDR</b> naast het zoekveld zetten alle frequenties die in die lijst staan in één keer om. <b>Ook naar</b> (onder Geluidsuitgang) stuurt hetzelfde geluid op vaste sterkte naar een tweede uitgang — bijvoorbeeld een virtuele audiokabel naar WSJT-X of fldigi; volume en dempen veranderen het niet.</p>
 <p><b>Decoder</b> (bij Digitale modes en Beeldmodes) — <b>beta</b>: de decoders worden nog getest, dus meldingen kunnen ontbreken of fout zijn. Hij decodeert FT8, FT4, WSPR, JT65, JT9 en JS8Call (knoppen <b>DIGITAAL</b>) en SSTV- en WEFAX-beelden (knoppen <b>BEELD</b>: het beeld groeit naast een kaart met wat hij decodeert — mode, VIS-code, regels, sync, scheefstand — en wordt als PNG bewaard als het compleet is) uit het geluid van de radio en
 volgt de mode en frequentie die je in de lijst kiest. <b>Alleen ontvangen</b> — HAMIOS zendt nooit. Gehoorde stations
 komen op de eigen kaart van de decoder (<b>◱ Kaart</b>), los van de hoofdkaart en met eigen lagen (lijnen, roepnamen,
 dag/nacht, grijze lijn, raster, Maidenhead), in hun bandkleur; ga er met de muis op staan om te zien wat er is
-ontvangen, klik er een om hem te kiezen. Ze staan ook op de hoofdkaart. Staat de pc-klok meer dan een halve seconde
+ontvangen, klik er een om hem te kiezen. Ze staan ook op de hoofdkaart. <b>Bewaren</b> (onder de kaart) bepaalt hoe lang een station na de laatste decode blijft — 5 minuten tot 24 uur, of <b>Altijd</b>: vanaf 80 % van die tijd vervaagt het, op 90 % verdwijnt de roepnaam, op 95 % het pad, op 100 % het station; een gewijzigde tijd telt vanaf dat moment. Staat de pc-klok meer dan een halve seconde
 verkeerd, dan zet <b>⟳ Klok gelijkzetten</b> hem via het systeem gelijk (vraagt om toestemming). <b>Kaart wissen</b>
 haalt ze weg. Het <b>Ruisfilter</b> (Uit / Licht / Sterk) maakt de waterfall rustiger: de achtergrond wordt vlak en
 vaste draaggolven en brom worden gedempt, zodat zwakke signalen opvallen. Het is alleen voor het beeld; de decoder
-krijgt altijd het onbewerkte geluid.</p>
+krijgt altijd het onbewerkte geluid. Met een Yaesu-radio op CAT toont de waterfall ook het ontvangstfilter van de radio, om de paar seconden bijgewerkt: buiten de doorlaat is hij gedimd, met de breedte en IF-shift onderaan (de breedte in Hz is bekend voor de FT-950); de handmatige notch is een rode lijn en de contour een violette band. Luistert de decoder naar de SDR, dan staat het er niet.</p>
 """),
     ("🖥 De zes schermen", "Ruimte", """
 <h3>Ruimte</h3>
@@ -390,6 +421,36 @@ NOAA-meldingen, je drempels voor K-index, X-flares en bandbetrouwbaarheid, satel
 horizon, en alles wat HAMIOS 6 zelf opmerkt: zonnevlammen en stormen uit de briefing, sporadische E,
 onweer dichtbij, watchlist-treffers, satellietpassen en verouderde TLE-gegevens. De lijst openen zet
 de teller op nul.</p>
+"""),
+    ("🎧 Decoder", "Geluid naar een decoder", """
+<h3>Geluid naar een decoder sturen (virtual cable)</h3>
+<p>Er zijn twee gevallen, en alleen het tweede heeft een virtual cable nodig.</p>
+<p><b>1. De decoder van HAMIOS</b> (Luisteren › Digital modes › <b>Decoder</b>) heeft geen kabel nodig. Hij luistert
+naar de geluidsingang die bij <b>Ingang</b> staat: meestal de line-in van de geluidskaart of de USB Audio CODEC van de
+radio, aangesloten op de geluidsuitgang van de radio. Heb je via de schakelaar <b>CAT | SDR</b> op <b>SDR</b>
+afgestemd en draait de SDR-ontvanger, dan neemt de decoder vanzelf het geluid van de SDR — in de kop staat dan
+<b>SDR</b> in plaats van <b>LINE-IN</b>. Stem je weer via CAT af, dan gaat hij terug naar de geluidsingang.</p>
+<p><b>2. Een ander programma op deze pc</b> (WSJT-X, JTDX, JS8Call, fldigi, MMSSTV …) kan niet zomaar bij het
+SDR-geluid van HAMIOS. Daar is een <b>virtual audio cable</b> voor: een klein Windows-stuurprogramma dat een
+nep-luidspreker en een bijbehorende nep-microfoon toevoegt — wat je in de ene afspeelt, komt uit de andere. Bekend zijn
+<b>VB-Audio Virtual Cable</b> (gratis; de apparaten heten <i>CABLE Input</i> en <i>CABLE Output</i>) en <b>VAC</b>
+(Virtual Audio Cable). HAMIOS installeert er geen: installeer hem zelf en start HAMIOS daarna opnieuw, zodat de nieuwe
+apparaten in de lijsten staan.</p>
+<ol>
+<li>Open het <b>SDR</b>-venster (Luisteren) en start de ontvanger op de gewenste frequentie.</li>
+<li>Kies onder <b>Geluidsuitgang</b>, bij <b>Ook naar</b>, de afspeelkant van de kabel — bijv. <i>CABLE Input</i>. Je
+blijft het geluid op je gewone uitgang horen; de kabel krijgt hetzelfde geluid op een vast niveau. Volume en dempen
+veranderen alleen wat jij hoort, niet wat de kabel in gaat.</li>
+<li>Kies in het andere programma de opnamekant van de kabel — bijv. <i>CABLE Output</i> — als geluidsingang, en zet het
+niveau zo dat de meter in het groen staat (WSJT-X: ongeveer 30 dB op de balk linksonder).</li>
+<li>Klaar: zet <b>Ook naar</b> weer op <b>Uit</b>.</li>
+</ol>
+<p><b>Andersom:</b> speelt een ander SDR-programma (SDRuno, SDR#, HDSDR …) zijn geluid in een kabel af, kies dan de
+opnamekant van de kabel (<i>CABLE Output</i>) bij <b>Ingang</b> in de decoder van HAMIOS; die decodeert dan het geluid
+van dat programma.</p>
+<p><b>Tips:</b> maak de kabel nooit je standaardapparaat in Windows (dan komen systeemgeluiden in de decoder); één kabel
+per verbinding — twee programma's die in dezelfde kabel sturen, mengen hun geluid; 48 kHz werkt overal. Hoort het
+andere programma niets? Kijk in Windows bij Geluid › Opnemen of <i>CABLE Output</i> beweegt terwijl de SDR speelt.</p>
 """),
 ]
 

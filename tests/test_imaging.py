@@ -57,6 +57,30 @@ class SstvTests(unittest.TestCase):
             self.assertAlmostEqual(p.slant_ppm, ppm, delta=30, msg=name)
             self.assertGreater(psnr(p.rgb, _fit(img, p.mode)), want, name)
 
+    def test_signal_status_every_mode(self):
+        """Missed the VIS code: the rhythm of the sync pulses still names the mode, and the sync
+        pulses show the tuning (here 40 Hz too high)."""
+        from modules.imaging.common import analytic
+        rng = np.random.default_rng(4)
+        for name in sstv.MODES:
+            x = sstv.encode(_test_rgb(), name)
+            t = np.arange(len(x)) / R
+            x = np.real(analytic(x) * np.exp(2j * np.pi * 40 * t))
+            f = fm_track(add_noise(x, 12, rng), R, smooth_n=3)[int(5 * R): int(13 * R)]
+            st = sstv.signal_status(f, R)
+            self.assertEqual(st["mode"], name)
+            self.assertGreater(st["sstv"], 0.8, name)
+            self.assertLess(abs(st["offset"] - 40), 15, name)
+        st = sstv.signal_status(fm_track(rng.normal(0, 0.3, 8 * R), R, smooth_n=3), R)
+        self.assertLess(st["sstv"], 0.3)
+        self.assertIsNone(st["mode"])
+
+    def test_signal_status_header(self):
+        x = np.concatenate([np.zeros(3 * R), sstv.encode(_test_rgb(), "Martin M1")[: int(0.28 * R)]])
+        st = sstv.signal_status(fm_track(add_noise(x, 15, np.random.default_rng(1)), R, smooth_n=3), R)
+        self.assertEqual(st["tone"], "header")
+        self.assertLess(abs(st["offset"]), 15)
+
     def test_no_picture_in_noise(self):
         self.assertIsNone(sstv.decode(np.random.default_rng(3).normal(0, 0.3, 5 * R), R))
 
@@ -107,6 +131,100 @@ class WefaxTests(unittest.TestCase):
         c = wefax.decode(x, R, lpm=120)
         self.assertGreater(c.lines, 30)
         self.assertFalse(c.phased)
+
+
+class WefaxStartTests(unittest.TestCase):
+    """Start pressed halfway a chart: no start tone, no phasing lines."""
+
+    @staticmethod
+    def _chart():
+        H, W = 200, 600
+        img = np.full((H, W), 250.0)
+        img[:, 40:44] = 0                                   # frame
+        img[:, ::100] = 70
+        img[::40, :] = 70                                   # lat/long grid
+        yy, xx = np.mgrid[0:H, 0:W]
+        for cx, cy in ((150, 80), (420, 150)):              # isobars
+            img[(np.hypot(xx - cx, (yy - cy) * 1.3) % 28) < 1.6] = 20
+        return img
+
+    def _midway(self, lpm, ppm):
+        x = wefax.encode(self._chart(), lpm=lpm, clock_ppm=ppm)
+        cut = int((2 + 5 + 30 + 40 * 60 / lpm) * WORK_RATE) + 777   # 40 lines into the picture
+        y = add_noise(x[cut:], 15, np.random.default_rng(5))
+        return fm_track(y, WORK_RATE, lo=1100, hi=2700, smooth_n=2)
+
+    def test_forced_finds_speed_and_slant(self):
+        for lpm, ppm in ((120, 300), (60, -200)):
+            f = self._midway(lpm, ppm)
+            self.assertIsNone(wefax.decode_track(f, WORK_RATE))          # no start tone: nothing
+            ch = wefax.decode_track(f, WORK_RATE, line_start_s=0.0, forced=True)
+            self.assertEqual(ch.lpm, lpm)
+            self.assertAlmostEqual(ch.slant_ppm, ppm, delta=40)
+            self.assertFalse(ch.phased)
+            self.assertTrue(ch.stopped)
+            g = ch.gray[5: ch.lines - 5].astype(float)
+            top, bottom = (int(np.argmin(h.mean(axis=0))) for h in np.array_split(g, 2))
+            self.assertLess(abs(top - bottom), 15, (top, bottom))        # straight: within the frame's own width (12 of 1810 px)
+
+    def test_signal_status(self):
+        f = self._midway(120, 0)
+        st = wefax.signal_status(f[: 20 * WORK_RATE], WORK_RATE)
+        self.assertGreater(st["fax"], 0.8)
+        self.assertEqual(st["lpm"], 120)
+        self.assertLess(abs(st["white"] - 2300), 40)
+        noise = np.random.default_rng(1).normal(0, 0.3, 12 * WORK_RATE)
+        st = wefax.signal_status(fm_track(noise, WORK_RATE, lo=1100, hi=2700, smooth_n=2), WORK_RATE)
+        self.assertLess(st["fax"], 0.5)
+        self.assertIsNone(st["lpm"])
+
+    def test_live_start_button(self):
+        from modules.imaging.live import LiveImager
+        x = wefax.encode(self._chart(), lpm=120)
+        y = x[int(60 * WORK_RATE):].astype(np.float32)
+        im = LiveImager("WEFAX", WORK_RATE)
+        im.feed(y[: 10 * WORK_RATE])
+        snap = im.step()
+        self.assertIsNone(snap.result)
+        self.assertGreater(snap.status["fax"], 0.8)
+        im.force_start()
+        im.step()
+        im.feed(y[10 * WORK_RATE: 40 * WORK_RATE])
+        snap = im.step()
+        self.assertTrue(snap.forced)
+        self.assertEqual(snap.result.lpm, 120)
+        self.assertGreater(snap.result.lines, 40)
+        done = []
+        im.done.connect(done.append)
+        im.finish()                                          # Stop: the chart so far is closed and saved
+        snap = im.step()
+        self.assertEqual(len(done), 1)
+        self.assertGreater(done[0].result.lines, 40)
+        snap = im.step()
+        self.assertFalse(snap.forced)                        # and it listens for a start tone again
+
+    def test_start_button_turns_into_stop(self):
+        from PySide6.QtWidgets import QApplication
+        from hud.image_pane import ImagePane
+        from hud.strings import t
+        from modules.imaging.live import Snapshot
+        QApplication.instance() or QApplication([])
+        pane = ImagePane()
+        pane.set_kind("WEFAX")
+        hit = []
+        pane.start_clicked.connect(lambda: hit.append("start"))
+        pane.stop_clicked.connect(lambda: hit.append("stop"))
+        self.assertEqual(pane.start_btn.text(), t("img.start"))
+        pane.start_btn.click()
+        pane.set_forced(True)
+        self.assertEqual(pane.start_btn.text(), t("img.stop"))
+        pane.start_btn.click()
+        self.assertEqual(hit, ["start", "stop"])
+        pane._expect_forced = False
+        pane.show_snapshot(Snapshot("WEFAX", forced=True))   # an older snapshot: still Stop pressed
+        self.assertEqual(pane.start_btn.text(), t("img.stop"))
+        pane.show_snapshot(Snapshot("WEFAX", forced=False))
+        self.assertEqual(pane.start_btn.text(), t("img.start"))
 
 
 class FileTests(unittest.TestCase):

@@ -28,6 +28,8 @@ from modules import mapview as _mv
 from modules.config import save_config
 from modules.digi.map_layer import DigiStationsLayer
 
+KEEP_MIN = (0, 5, 10, 15, 30, 60, 120, 360, 720, 1440)   # decoder map › Keep (minutes, 0 = for good)
+
 from . import style as S
 from .glass import GlassPanel, label
 from .listen_common import pill
@@ -76,6 +78,7 @@ class DigiMapView(QGraphicsView):
     """The map itself: base picture + own layers + the decoder's stations."""
     station_clicked = Signal(str)
     band_toggled = Signal(str, bool)             # legend chip clicked: band shown / hidden
+    view_changed = Signal()                      # zoomed or moved by the user (to be saved)
     PAN_MIN = 4                                  # pixels before a press becomes a pan
 
     def __init__(self, stations: DigiStationsLayer, parent=None):
@@ -258,9 +261,32 @@ class DigiMapView(QGraphicsView):
         self.scale(s, s)
         self.centerOn(_mv.MAP_W / 2, _mv.MAP_H / 2)
         self._zoomed = False
+        self.view_changed.emit()
         self.stations.size_k = max(1.0, MAIN_FIT / s)
         # labels are drawn at whole-map scale: in a smaller panel 8 pt became ~3 px
         self._apply_fonts()
+
+    def view_state(self) -> list:
+        """[zoom relative to the whole map, centre x, centre y] ([] = whole map)."""
+        if not self._zoomed:
+            return []
+        c = self.mapToScene(self.viewport().rect().center())
+        return [round(self.transform().m11() / self._fit_scale(), 4), round(c.x(), 1), round(c.y(), 1)]
+
+    def restore_view(self, st) -> None:
+        """Back to a saved zoom and centre; nothing (or rubbish) saved: the whole map."""
+        self.blockSignals(True)                  # no half-way saves while putting it back
+        try:
+            self.reset_view()
+            z, x, y = (float(v) for v in st)
+            if 1.0 < z <= 32.0:
+                self.scale(z, z)
+                self.centerOn(x, y)
+                self._zoomed = True
+        except (TypeError, ValueError):
+            pass
+        finally:
+            self.blockSignals(False)
 
     def set_font_px(self, px: int):
         self.font_px = int(px)
@@ -297,6 +323,7 @@ class DigiMapView(QGraphicsView):
         self._zoomed = True
         if self.transform().m11() < fs * 1.001:
             self.reset_view()
+        self.view_changed.emit()
 
     def mousePressEvent(self, ev):
         if ev.button() == Qt.MouseButton.RightButton:
@@ -330,6 +357,8 @@ class DigiMapView(QGraphicsView):
                 call = self.stations.station_at(p.x(), p.y(), self._radius())
                 if call:
                     self.station_clicked.emit(call)
+            else:
+                self.view_changed.emit()
             self._press = None
             return
         super().mouseReleaseEvent(ev)
@@ -381,6 +410,7 @@ class DigiMapPanel(GlassPanel):
     closed = Signal()
     station_clicked = Signal(str)
     band_toggled = Signal(str, bool)
+    keep_changed = Signal(int)                    # minutes; 0 = for good
 
     def __init__(self, core, stations: DigiStationsLayer, parent=None):
         super().__init__(parent, fill=QColor(9, 13, 19), stroke=QColor(255, 255, 255, 56))
@@ -394,8 +424,17 @@ class DigiMapPanel(GlassPanel):
         from .glass import beta_badge
         head.addWidget(beta_badge(), 0, Qt.AlignmentFlag.AlignVCenter)
         head.addSpacing(8)
+        head.addStretch(1)
+        v.addLayout(head)
+        head = QHBoxLayout()                          # the layer pills on a row of their own: room for their names
+        head.setSpacing(6)
         head.addWidget(label(t("digimap.layers"), S.ui_font(12), S.MUTED))
         self.view = DigiMapView(stations, self)
+        self._view_save = QTimer(self)                # zoom / move: saved once the user stops
+        self._view_save.setSingleShot(True)
+        self._view_save.setInterval(800)
+        self._view_save.timeout.connect(self._save_view)
+        self.view.view_changed.connect(self._view_save.start)
         self.view.main_coast = getattr(getattr(core, "map", None), "_coast", None)   # share loaded coastlines
         self.view.station_clicked.connect(self.station_clicked)
         self.view.band_toggled.connect(self.band_toggled)
@@ -416,7 +455,9 @@ class DigiMapPanel(GlassPanel):
         v.addWidget(self.view, 1)
         foot = QHBoxLayout()
         foot.setSpacing(6)
-        foot.addWidget(label(t("digimap.hint"), S.ui_font(11), S.MUTED), 1)
+        hint = label(t("digimap.hint"), S.ui_font(11), S.MUTED)
+        hint.setWordWrap(True)
+        foot.addWidget(hint, 1)
         from PySide6.QtWidgets import QComboBox
         from . import map_styles as MS
         foot.addWidget(label(t("digimap.style"), S.ui_font(12), S.MUTED))
@@ -442,6 +483,25 @@ class DigiMapPanel(GlassPanel):
         self.view.set_font_px(FONT_PX[i])
         self.font_box.currentIndexChanged.connect(lambda n: self._font_chosen(self.font_box.itemData(n)))
         foot.addWidget(self.font_box)
+        foot.addSpacing(8)
+        foot.addWidget(label(t("digimap.keep"), S.ui_font(12), S.MUTED))
+        self.keep_box = QComboBox()
+        for m in KEEP_MIN:
+            self.keep_box.addItem(t("digimap.keep_forever") if m == 0 else
+                                  t("digimap.keep_h", n=m // 60) if m >= 60 else t("digimap.keep_m", n=m), m)
+        self.keep_box.setToolTip(t("digimap.keep_tip"))
+        want = int(getattr(self.cfg, "digi_map_keep_min", 15) or 0)
+        i = self.keep_box.findData(want)
+        if i < 0:                                            # a value set elsewhere: show it too
+            self.keep_box.addItem(t("digimap.keep_m", n=want), want)
+            i = self.keep_box.count() - 1
+        self.keep_box.setCurrentIndex(i)
+        self.keep_box.currentIndexChanged.connect(lambda n: self.keep_changed.emit(int(self.keep_box.itemData(n))))
+        foot.addWidget(self.keep_box)
+        from .listen_common import FIELD_QSS                 # floating panel: no window style to inherit
+        for box in (self.style_box, self.font_box, self.keep_box):
+            box.setStyleSheet(FIELD_QSS)
+            box.setMinimumHeight(30)
         v.addLayout(foot)
         self._style_thread = None
         m = getattr(core, "map", None)
@@ -530,7 +590,15 @@ class DigiMapPanel(GlassPanel):
         self.view.stations.set_qth(self.cfg.qth_lat, self.cfg.qth_lon)
         self.view.start()
         self.show()
-        QTimer.singleShot(0, self.view.reset_view)
+        QTimer.singleShot(0, lambda: self.view.restore_view(getattr(self.cfg, "digi_map_view", None)))
+
+    def _save_view(self):
+        if self.isHidden():
+            return
+        st = self.view.view_state()
+        if st != list(getattr(self.cfg, "digi_map_view", []) or []):
+            self.cfg.digi_map_view = st
+            save_config(self.cfg)
 
     def hide_panel(self):
         self.view.stop()

@@ -147,6 +147,8 @@ class _ListBase(QWidget):
         self.flt.addWidget(self.search)
         v.addLayout(self.flt)
         self.model = _Model(self.COLS, self.headers(), self)
+        from .listen_common import all_source_buttons
+        self.flt.addWidget(all_source_buttons(self.model))
         self.table = QTableView()
         setup_table(self.table, self.model, self.WIDTHS, self.COLS, self.STRETCH, core.cfg, self.STORE)
         self.table.clicked.connect(self._clicked)

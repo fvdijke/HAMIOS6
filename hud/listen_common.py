@@ -21,7 +21,7 @@ import datetime as _dt
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QPushButton, QStyledItemDelegate,
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QProxyStyle, QPushButton, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
                                QVBoxLayout, QWidget)
 
 from modules.config import save_config
@@ -30,12 +30,16 @@ from . import style as S
 from .glass import GlassPanel, caps_label, label
 from .strings import t
 
+SELECTED_ROW = QColor(255, 154, 31, 46)        # dark amber behind the selected row
+
 TABLE_QSS = (
     "QTableView { background: transparent; border: none; gridline-color: transparent;"
-    f" color: {S.TEXT}; selection-background-color: rgba(63,208,255,0.10); selection-color: {S.TEXT};"
+    f" color: {S.TEXT}; selection-background-color: transparent; selection-color: {S.TEXT};"
     " outline: none; }"
     "QTableView::item { padding: 0 6px; border: none; }"
     "QTableView::item:hover { background: rgba(255,255,255,0.04); }"
+    # selected row: dark amber across the whole row (Windows 11 otherwise draws a blue bar in every cell)
+    f"QTableView::item:selected {{ background: transparent; color: {S.TEXT}; border: none; }}"
     f"QHeaderView::section {{ background: transparent; color: {S.MUTED}; border: none;"
     " border-bottom: 1px solid rgba(255,255,255,0.08); border-right: 1px solid rgba(255,255,255,0.20);"
     " padding: 6px 8px; font-size: 11px; letter-spacing: 1px; }"
@@ -86,6 +90,7 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     from PySide6.QtWidgets import QAbstractItemView, QHeaderView
     table.setModel(model)
     table.setItemDelegate(ListDelegate(table))
+    RowStyle.apply(table)
     table.setStyleSheet(TABLE_QSS)
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -239,6 +244,44 @@ def tune_allowed() -> bool:
         return True
 
 
+def all_source_buttons(model) -> QWidget:
+    """'CAT ▾ all' / 'SDR ▾ all' beside a list's search field: every frequency shown in the list at once."""
+    from . import listen_source as LS
+    box = QWidget()
+    h = QHBoxLayout(box)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(4)
+    for src, col in ((LS.CAT, S.ACCENT), (LS.SDR, S.CYAN)):
+        b = QPushButton(t("listen.all_src", src=src.upper()))
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(t("listen.all_src_tip", src=src.upper()))
+        b.setFont(S.ui_font(11, QFont.Weight.Bold))
+        b.setStyleSheet(f"QPushButton {{ color: {col}; background: transparent; padding: 0 10px; min-height: 30px;"
+                        " border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; }"
+                        f"QPushButton:hover {{ border-color: {col}; }}")
+        b.clicked.connect(lambda _=False, s=src: LS.set_all(
+            [model.tune_hz(r) for r in range(model.rowCount())], s))
+        h.addWidget(b)
+    return box
+
+
+class RowStyle(QProxyStyle):
+    """Windows 11 marks a selected row with a blue bar in every cell (PE_PanelItemViewRow);
+    the delegate paints the selected row dark amber instead."""
+
+    def drawPrimitive(self, pe, opt, p, w=None):
+        if pe == QStyle.PrimitiveElement.PE_PanelItemViewRow and opt.state & QStyle.StateFlag.State_Selected:
+            return
+        super().drawPrimitive(pe, opt, p, w)
+
+    @staticmethod
+    def apply(table):
+        st = RowStyle()
+        st.setParent(table)              # lives as long as the table (setStyle does not take ownership)
+        table._row_style = st
+        table.setStyle(st)
+
+
 class ListDelegate(QStyledItemDelegate):
     """Kolommen met soort 'today' (tijdbalk + nu-streep) en 'tune' (knop); de rest gewoon.
     Het model levert kind(col) en voor 'today' segments(row) → [(van, tot)] in 0..1."""
@@ -246,6 +289,11 @@ class ListDelegate(QStyledItemDelegate):
     def paint(self, p: QPainter, opt, index):
         model = index.model()
         kind = model.kind(index.column()) if hasattr(model, "kind") else ""
+        if opt.state & QStyle.StateFlag.State_Selected:
+            # selected row: our own dark amber over the whole row; Windows 11 would draw a blue bar in every cell
+            p.fillRect(opt.rect, SELECTED_ROW)
+            opt = QStyleOptionViewItem(opt)
+            opt.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus)
         if kind not in ("today", "tune"):
             return super().paint(p, opt, index)
         p.save()
@@ -400,6 +448,33 @@ class SelectedPanel(GlassPanel):
         self.more = QHBoxLayout()                 # extra frequenties (nummerstations)
         self.more.setSpacing(6)
         v.addLayout(self.more)
+        # antenna port of the radio (CAT only): switch it here; warning when the band belongs on the other
+        self.ant_row = QWidget()
+        ar = QHBoxLayout(self.ant_row)
+        ar.setContentsMargins(0, 0, 0, 0)
+        ar.setSpacing(6)
+        self.ant_btns = {}
+        from modules.antenna_map import PORTS
+        for port in PORTS:
+            b = QPushButton(f"ANT {port}")
+            b.setCheckable(True)
+            b.setFixedHeight(30)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(t("ant.btn_tip"))
+            b.setFont(S.ui_font(11, QFont.Weight.Bold))
+            b.setStyleSheet(f"QPushButton {{ color: rgba(255,255,255,0.45); background: transparent; padding: 0 12px;"
+                            " border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; }"
+                            f"QPushButton:checked {{ color: {S.ACCENT}; border-color: {S.ACCENT}; }}"
+                            "QPushButton:disabled { color: rgba(255,255,255,0.2); }")
+            b.clicked.connect(lambda _=False, p=port: self._set_ant(p))
+            self.ant_btns[port] = b
+            ar.addWidget(b)
+        self.ant_msg = label("", S.ui_font(12), S.AMBER)
+        self.ant_msg.setWordWrap(True)
+        ar.addWidget(self.ant_msg, 1)
+        v.addWidget(self.ant_row)
+        core.antenna_changed.connect(lambda _p: self._show_ant())
+        LS.BUS.changed.connect(self._show_ant)
         self.msg = label("", S.ui_font(12), S.MUTED)
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
@@ -451,6 +526,12 @@ class SelectedPanel(GlassPanel):
         self._gate = tune_gate(self._core.cat)
         self._gate.want(self.tune_btn, bool(d and d.get("tunes")))
         self._show_src()
+        self._show_ant()
+        hz0 = self._tune_hz(0)
+        if hz0 and self._cat_online():
+            from . import listen_source as LS
+            if LS.source_for(hz0) == LS.CAT:
+                self._core.read_antenna(hz0)           # the radio's port now (it may have been switched by hand)
         self.fav_btn.setEnabled(bool(d and d.get("fav")))
         while self.more.count():
             w = self.more.takeAt(0).widget()
@@ -528,6 +609,34 @@ class SelectedPanel(GlassPanel):
         if hz:
             LS.set_source(hz, src)                     # lists repaint, Tune buttons re-gate
         self._show_src()
+
+    @staticmethod
+    def _cat_online() -> bool:
+        from modules import cat_interface as _cat_mod
+        cat = _cat_mod.get_instance()
+        return bool(cat is not None and getattr(cat, "connected", False))
+
+    def _show_ant(self):
+        from . import listen_source as LS
+        hz = self._tune_hz(0)
+        cat_row = bool(hz) and LS.source_for(hz) == LS.CAT
+        self.ant_row.setVisible(cat_row)
+        if not cat_row:
+            return
+        online = self._cat_online()
+        have = getattr(self._core, "antenna", 0)
+        have = have if isinstance(have, int) else 0
+        for port, b in self.ant_btns.items():
+            b.setEnabled(online)
+            b.setChecked(online and port == have)
+        txt = self._core.antenna_text(hz) if online and hasattr(self._core, "antenna_text") else ""
+        self.ant_msg.setText(txt if isinstance(txt, str) else "")
+
+    def _set_ant(self, port: int):
+        ok, msg = self._core.set_antenna(port)
+        if not ok:
+            self.say(t("ant.set_failed") + (f": {msg}" if msg else ""), S.RED)
+        self._show_ant()
 
     def _tune_hz(self, i: int):
         tunes = (self.detail or {}).get("tunes", [])

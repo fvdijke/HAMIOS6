@@ -44,6 +44,25 @@ def source_for(hz: int | None) -> str:
     return (getattr(cfg, "listen_source", None) or {}).get(_key(hz)) or CAT
 
 
+def set_all(hzs, src: str):
+    """One source for many frequencies at once (the 'All CAT' / 'All SDR' buttons): one save, one repaint."""
+    cfg = _CFG[0]
+    if cfg is None or src not in (CAT, SDR):
+        return
+    d = dict(getattr(cfg, "listen_source", None) or {})
+    for hz in hzs:
+        if not hz:
+            continue
+        if src == CAT:
+            d.pop(_key(hz), None)
+        else:
+            d[_key(hz)] = src
+    cfg.listen_source = d
+    from modules.config import save_config
+    save_config(cfg)
+    BUS.changed.emit()
+
+
 def set_source(hz: int, src: str):
     cfg = _CFG[0]
     if cfg is None or src not in (CAT, SDR):

@@ -200,6 +200,7 @@ class SettingsScreen(GlassPanel):
         self.search.clear()
         self.search.blockSignals(False)
         self._open_cfg = asdict(self._core.cfg)     # voor Sluiten zonder opslaan
+        self._ant_fill(self._core.cfg.cat_band_antenna)            # antenna per band as stored now
         self.show_tab(tab or self.current)
         self.show()
         self.raise_()
@@ -217,7 +218,7 @@ class SettingsScreen(GlassPanel):
         if not save and snap is not None:
             changed = False
             mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme",
-                                         "source_intervals", "refresh_interval"}
+                                         "source_intervals", "refresh_interval", "cat_band_antenna"}
             for k, v in snap.items():
                 if k in mine and getattr(cfg, k, None) != v:      # alleen wat dit scherm instelt
                     setattr(cfg, k, v)
@@ -668,6 +669,54 @@ class SettingsScreen(GlassPanel):
             b.clicked.connect(lambda _=False, v=(rtype, baud, bits, par, stop): self._preset(*v))
             row.append(b)
         self._buttons(lay, *row)
+
+    # ── antenna port per band: only a warning when tuning (modules.antenna_map) ─
+    def _extra_cat_antennas(self, lay):
+        from PySide6.QtWidgets import QComboBox, QGridLayout
+        from modules.antenna_map import BANDS, PORTS
+        from modules.band_colors import band_color
+        g = QGridLayout()
+        g.setHorizontalSpacing(14)
+        g.setVerticalSpacing(6)
+        cols = 4
+        self.ant_cbs = {}
+        cur = dict(getattr(self._core.cfg, "cat_band_antenna", None) or {})
+        for i, band in enumerate(BANDS):
+            lb = label(band, S.ui_font(12, QFont.Weight.DemiBold), band_color(band))
+            cb = QComboBox()
+            cb.addItem("—", 0)
+            for p in PORTS:
+                cb.addItem(f"ANT {p}", p)
+            cb.setCurrentIndex(max(0, cb.findData(int(cur.get(band, 0) or 0))))
+            cb.setMinimumWidth(92)
+            cb.currentIndexChanged.connect(lambda _i, b=band, c=cb: self._ant_changed(b, c.currentData()))
+            self.ant_cbs[band] = cb
+            r, c = divmod(i, cols)
+            g.addWidget(lb, r, c * 2)
+            g.addWidget(cb, r, c * 2 + 1)
+        for c in range(cols):
+            g.setColumnStretch(c * 2 + 1, 1)
+        box = QWidget()
+        box.setLayout(g)
+        lay.addWidget(box)
+        self.editors["cat_band_antenna"] = (box, self._ant_fill)    # saved CAT setups restore it too
+
+    def _ant_fill(self, value):
+        cur = dict(value or {})
+        for band, cb in getattr(self, "ant_cbs", {}).items():
+            cb.blockSignals(True)
+            cb.setCurrentIndex(max(0, cb.findData(int(cur.get(band, 0) or 0))))
+            cb.blockSignals(False)
+
+    def _ant_changed(self, band: str, port):
+        cfg = self._core.cfg
+        m = dict(getattr(cfg, "cat_band_antenna", None) or {})
+        if port:
+            m[band] = int(port)
+        else:
+            m.pop(band, None)
+        cfg.cat_band_antenna = m
+        save_config(cfg)
 
     # ── bewaarde CAT-instellingen: terugvallen op een combinatie die werkte ─────
     def _extra_cat_saved(self, lay):

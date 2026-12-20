@@ -99,6 +99,9 @@ class Core(QObject):
     intervals_changed   = Signal()           # verversingstijden aangepast
     eibi_updated        = Signal()           # nieuwe EiBi-lijst opgeslagen
     layer_changed       = Signal(str, bool)  # kaartlaag aan/uit (Lagen-menu)
+    antenna_changed     = Signal(int)        # radio's antenna port read over CAT (0 = unknown)
+    antenna_warning     = Signal(int, str)   # (hz, text): tuned frequency's band belongs on another antenna
+    _antenna_read       = Signal(int, int)   # (hz, port) from the reader thread
     launches_updated    = Signal()           # lanceringen (Launch Library 2) of 'volgen' gewijzigd
     _launches_fetched   = Signal(object, bool)
 
@@ -764,7 +767,60 @@ class Core(QObject):
         if ok:
             from .listen_common import set_tuned
             set_tuned(int(hz))                     # every Tune button of this frequency turns green
+            self.check_antenna(int(hz))
         return ok, msg
+
+    # ── antenna port per band (Settings › CAT): a warning, never a switch ──
+    antenna: int = 0                               # last port read from the radio (0 = unknown)
+
+    def check_antenna(self, hz: int, delay_ms: int = 500):
+        """Read the radio's antenna port a moment after tuning (a band change may switch it)."""
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(delay_ms, lambda: self.read_antenna(hz))
+
+    def read_antenna(self, hz: int = 0):
+        from modules import cat_interface as _cat_mod
+        cat = _cat_mod.get_instance()
+        if cat is None or not getattr(cat, "connected", False):
+            return
+        if not getattr(self, "_ant_wired", False):
+            self._antenna_read.connect(self._on_antenna_read)
+            self._ant_wired = True
+
+        def work():
+            try:
+                port = cat.get_antenna() or 0
+            except Exception:
+                port = 0
+            self._antenna_read.emit(int(hz), int(port))
+        threading.Thread(target=work, daemon=True).start()
+
+    def set_antenna(self, port: int) -> tuple[bool, str]:
+        from modules import cat_interface as _cat_mod
+        cat = _cat_mod.get_instance()
+        if cat is None or not getattr(cat, "connected", False):
+            return False, ""
+        ok, msg = cat.set_antenna(int(port))
+        if ok:
+            self.antenna = int(port)
+            self.antenna_changed.emit(self.antenna)
+        return ok, msg
+
+    def antenna_text(self, hz: int) -> str:
+        """Warning text when the radio's known port does not match the band of hz; '' when fine."""
+        from modules import antenna_map as AM
+        from .strings import t as _t
+        bad = AM.mismatch(self.cfg, hz, self.antenna)
+        return _t("ant.warn", band=bad[0], want=bad[1], have=self.antenna) if bad else ""
+
+    def _on_antenna_read(self, hz: int, port: int):
+        if port:
+            self.antenna = port
+        self.antenna_changed.emit(port)
+        if hz and port:
+            txt = self.antenna_text(hz)
+            if txt:
+                self.antenna_warning.emit(hz, txt)
 
     def snr_db(self) -> float:
         from modules.panels5 import _station_snr

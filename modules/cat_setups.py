@@ -15,7 +15,8 @@ from ._appdir import APP_DIR
 
 KEYS = ("cat_radio_type", "cat_port", "cat_baud", "cat_databits", "cat_parity", "cat_stopbits",
         "cat_rtscts", "cat_dtr", "cat_rts", "cat_civ_addr", "cat_data_mode",
-        "cat_hamlib_model", "cat_hamlib_name", "cat_rigctld_path")
+        "cat_hamlib_model", "cat_hamlib_name", "cat_rigctld_path",
+        "cat_band_antenna")                     # antenna port per band (warning only)
 
 
 def path() -> str:
@@ -77,4 +78,7 @@ def describe(values: dict) -> str:
     parts = [str(radio or "?"), str(values.get("cat_port") or "—")]
     if values.get("cat_baud"):
         parts.append(str(values["cat_baud"]))
+    ants = values.get("cat_band_antenna") or {}
+    for port in sorted({int(p) for p in ants.values()}):      # 'ANT 2: 160m 80m'
+        parts.append(f"ANT {port}: " + " ".join(b for b, p in ants.items() if int(p) == port))
     return " · ".join(parts)

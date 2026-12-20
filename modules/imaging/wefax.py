@@ -17,7 +17,8 @@ Tuned in halfway (no start tone): lines from the start of the audio at the nomin
 caller can give the line start.
 
     decode(samples, rate, lpm=None) -> Chart or None
-    Stream(rate)                    -> feed(block); poll() -> Chart so far (or None)
+    Stream(rate, forced=False)      -> feed(block); poll() -> Chart so far (or None); status() -> dict
+    signal_status(track, rate)      -> what the signal looks like now (fax-like, black/white Hz, rhythm, tones)
     encode(gray, lpm, ioc)          -> samples at 12 000/s (tests)
 """
 
@@ -132,8 +133,105 @@ def _phasing(lvl: np.ndarray, rate: int, start: int, lpm: int, max_s: float = 35
     return a, b, last + 1, on_line.sum() / (last + 1)
 
 
+def line_rhythm(lvl: np.ndarray, rate: int, max_s: float = 20.0) -> tuple[int | None, float]:
+    """(lines per minute, how clearly 0..1) from how much the signal repeats itself after one line:
+    a chart line looks like the line before it. The shortest line time that repeats nearly as well
+    as the best (a line also repeats after two lines). (None, 0) when nothing repeats."""
+    x = np.asarray(lvl[-int(max_s * rate):], float)
+    if len(x) < 4 * rate:
+        return None, 0.0
+    step = max(1, rate // 2000)                       # 2000/s is plenty for the rhythm
+    x = smooth(x, 4 * step)[::step]                   # FM noise is per sample: average it out first
+    r = rate / step
+    x = x - smooth(x, int(r))                         # no slow parts: a long black or white stretch is no rhythm
+    den = float(np.dot(x, x)) + 1e-12
+    score = {}
+    for l in LPM_CHOICES:
+        L = 60.0 / l * r
+        best = 0.0
+        for d in range(-3, 4):                        # the sound card clock is never exact
+            k = int(round(L)) + d
+            if 0 < k < len(x) // 2:
+                best = max(best, float(np.dot(x[:-k], x[k:])) / den)
+        score[l] = best
+    top = max(score.values())
+    if top < 0.25:
+        return None, max(0.0, top)
+    lpm = min((l for l in score if score[l] >= 0.85 * top), key=lambda l: 60.0 / l)
+    return lpm, min(1.0, top)
+
+
+def line_length(lvl: np.ndarray, first: int, b: float, max_lines: int = 160, cols: int = 900) -> float:
+    """The true line length (samples) near b: the sound card clock and the transmitter never run
+    exactly alike, which makes the chart slant. Of the line lengths within ±1000 ppm the one that
+    stands the picture straight: then vertical things (the frame, grid lines, coasts) line up from
+    line to line and the column averages are at their sharpest; slanting isobars average out at any
+    length. b itself when nothing stands out (all white, noise)."""
+    n = int((len(lvl) - first) // (b * 1.002)) - 1
+    if n < 12:
+        return b
+    tr = smooth(lvl, max(1, int(b / cols)))
+    rows = np.unique(np.linspace(0, n - 1, min(n, max_lines)).astype(int)).astype(float)   # whole lines only
+    cx = (np.arange(cols) + 0.5) / cols
+
+    def score(bb):
+        pos = first + rows[:, None] * bb + cx[None, :] * bb
+        m = np.interp(pos, np.arange(len(tr)), tr).mean(axis=0)
+        return float(np.var(m))
+
+    grid = b * (1 + np.arange(-1000, 1001, 50) * 1e-6)
+    sc = np.array([score(bb) for bb in grid])
+    k = int(np.argmax(sc))
+    if sc[k] < 1.3 * float(np.median(sc)) + 1e-9:
+        return b                                       # no vertical structure to go by
+    fine = grid[k] * (1 + np.arange(-50, 51, 5) * 1e-6)
+    return float(fine[int(np.argmax([score(bb) for bb in fine]))])
+
+
+def signal_status(f: np.ndarray, rate: int, win_s: float = 10.0) -> dict:
+    """What the last win_s of audio looks like, for the status card and the waterfall:
+    fax  0..1      how much it looks like a fax signal (FM between black and white)
+    black, white   Hz where black and white sit (None when no fax signal)
+    offset         Hz the signal sits off from 1500/2300 (tuning)
+    lpm, rhythm    line speed the signal repeats at, and how clearly
+    tone           "start" / "stop" / "" — a start or stop tone right now"""
+    out = {"fax": 0.0, "black": None, "white": None, "offset": None, "lpm": None, "rhythm": 0.0, "tone": ""}
+    x = np.asarray(f[-int(win_s * rate):], float)
+    if len(x) < 2 * rate:
+        return out
+    xs = smooth(x, max(1, rate // 1000))
+    share = float(np.mean((xs > BLACK_HZ - 100) & (xs < WHITE_HZ + 100)))
+    out["fax"] = float(np.clip((share - 0.7) / 0.25, 0.0, 1.0))   # noise: ~0.6, fax: ~1
+    if out["fax"] > 0.3:
+        hist, edges = np.histogram(xs, bins=np.arange(1300, 2560, 10))
+        mid = (edges[:-1] + edges[1:]) / 2
+        wz = (mid > 2150) & (mid < 2500)
+        bz = (mid > 1350) & (mid < 1700)
+        white = float(mid[wz][np.argmax(hist[wz])]) if hist[wz].max() > 0 else None
+        black = float(mid[bz][np.argmax(hist[bz])]) if hist[bz].max() > 0 else None
+        out["white"], out["black"] = white, black
+        # tuning: from white (most of a chart), else from black
+        if white is not None and hist[wz].max() > 0.02 * len(xs):
+            out["offset"] = white - WHITE_HZ
+        elif black is not None and hist[bz].max() > 0.02 * len(xs):
+            out["offset"] = black - BLACK_HZ
+    lvl = freq_to_level(x, BLACK_HZ, WHITE_HZ)
+    out["lpm"], out["rhythm"] = line_rhythm(lvl, rate)
+    tail = lvl[-int(3 * rate):]
+    for a, hz, st in _tones(tail, rate)[-2:]:
+        if st > 0.35:
+            if any(abs(hz - h) < 25 for h in START_HZ.values()):
+                out["tone"] = "start"
+            elif abs(hz - STOP_HZ) < 25:
+                out["tone"] = "stop"
+    return out
+
+
 def decode_track(f: np.ndarray, rate: int, lpm: int | None = None, ioc: int | None = None,
-                 line_start_s: float | None = None) -> Chart | None:
+                 line_start_s: float | None = None, forced: bool = False) -> Chart | None:
+    """forced: the user pressed Start — decode from line_start_s (or the start of the track) without a
+    start tone; the line speed (if not given) from the rhythm of the lines, the true line length from
+    how the picture drifts from one line to the next."""
     lvl = freq_to_level(f, BLACK_HZ, WHITE_HZ)
     tones = _tones(lvl, rate)
     start = None
@@ -160,11 +258,15 @@ def decode_track(f: np.ndarray, rate: int, lpm: int | None = None, ioc: int | No
         first = a + n_ph * b                          # first picture line
         phased = True
     else:
-        if start is None and line_start_s is None and lpm is None:
+        if start is None and line_start_s is None and lpm is None and not forced:
             return None                               # nothing that looks like a chart
+        first = (line_start_s * rate) if line_start_s is not None else after
+        if not lpm and forced:
+            lpm = line_rhythm(lvl[int(first):int(first) + 20 * rate], rate)[0]
         lpm = lpm or 120
         b = 60.0 / lpm * rate
-        first = (line_start_s * rate) if line_start_s is not None else after
+        if forced or start is None:
+            b = line_length(lvl[:stop[0] if stop else len(lvl)], int(first), b)
         phased = False
     end = stop[0] if stop else len(lvl)
     n = int(max(0, (end - first) // b))
@@ -188,10 +290,12 @@ def decode(samples: np.ndarray, rate: int, lpm: int | None = None, ioc: int | No
 class Stream:
     """Live: audio blocks in, the chart as it grows out (from the start tone on)."""
 
-    def __init__(self, rate: int, lpm: int | None = None):
+    def __init__(self, rate: int, lpm: int | None = None, forced: bool = False):
         self._rs = BlockResampler(rate)
         self._tb = TrackBuilder("fm", WORK_RATE, lo=1100, hi=2700, smooth_n=2)
         self.lpm = lpm
+        self.forced = forced              # Start pressed: decode from the first audio, no start tone needed
+        self._lpm_found: int | None = None  # forced: the line speed once the rhythm is clear (then kept)
 
     def feed(self, block: np.ndarray):
         self._tb.feed(self._rs.feed(block))
@@ -201,9 +305,22 @@ class Stream:
         self._tb.feed(np.zeros(0), final=True)
 
     def poll(self) -> Chart | None:
-        if len(self._tb.track) < 8 * WORK_RATE:
+        tr = self._tb.track
+        if self.forced:
+            if len(tr) < 2 * WORK_RATE:                 # lines from the first seconds on
+                return None
+            lpm = self.lpm or self._lpm_found
+            if lpm is None and len(tr) >= 8 * WORK_RATE:
+                found, clear = line_rhythm(freq_to_level(tr[:20 * WORK_RATE], BLACK_HZ, WHITE_HZ), WORK_RATE)
+                if found and clear >= 0.35:
+                    self._lpm_found = lpm = found       # keep it: the picture must not jump about
+            return decode_track(tr, WORK_RATE, lpm or 120, line_start_s=0.0, forced=True)
+        if len(tr) < 8 * WORK_RATE:
             return None
         return decode_track(self._tb.track, WORK_RATE, self.lpm)
+
+    def status(self) -> dict:
+        return signal_status(self._tb.track, WORK_RATE)
 
 
 # ── encoder (tests) ──────────────────────────────────────────────────────────

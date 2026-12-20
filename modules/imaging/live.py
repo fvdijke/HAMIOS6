@@ -32,6 +32,8 @@ class Snapshot:
     started: float = 0.0           # wall clock (epoch s) where the picture starts, 0 = nothing yet
     audio_s: float = 0.0           # audio in the current stream (s)
     complete: bool = False         # finished: saved and the stream started again
+    status: dict | None = None     # what the signal looks like now (wefax/sstv.signal_status)
+    forced: bool = False           # decoding since Start was pressed (no start tone needed)
 
 
 def image_of(kind: str, res) -> np.ndarray | None:
@@ -69,16 +71,19 @@ class LiveImager(QObject):
         self._lock = threading.Lock()
         self._pending: list[np.ndarray] = []
         self._want_reset = False
+        self._want_force = False
+        self._want_finish = False
         self._stop = threading.Event()
+        self._wake = threading.Event()            # Start/Stop pressed: do the next step right away
         self._thread: threading.Thread | None = None
         self.interval = 2.0
         self._new_stream()
 
-    def _new_stream(self):
+    def _new_stream(self, forced: bool = False):
         if self.kind == "SSTV":
             self._stream = sstv.Stream(self.rate)
         else:
-            self._stream = wefax.Stream(self.rate, self.lpm)
+            self._stream = wefax.Stream(self.rate, self.lpm, forced=forced)
         self._t0 = 0.0                 # wall clock of the first audio in this stream
         self._fed = 0                  # samples fed (at self.rate)
         self._last_seen = 0.0          # audio_s when something was last found
@@ -95,6 +100,27 @@ class LiveImager(QObject):
             self._pending.clear()
             self._want_reset = True
 
+    def force_start(self):
+        """Start now (the 'Start' button, WEFAX): decode from here on without waiting for the start
+        tone and the phasing lines; line speed and slant are worked out from the picture itself."""
+        with self._lock:
+            self._pending.clear()
+            self._want_force = True
+            self._want_finish = False
+        self.interval = 2.0
+        self._wake.set()
+
+    def finish(self):
+        """Stop (after Start): close the chart as it is — saved like a complete one when it has
+        lines — and listen for a start tone again."""
+        with self._lock:
+            self._want_finish = True
+        self._wake.set()
+
+    @property
+    def forced(self) -> bool:
+        return bool(getattr(self._stream, "forced", False))
+
     def set_lpm(self, lpm: int | None):
         self.lpm = lpm
         self.reset()
@@ -104,9 +130,13 @@ class LiveImager(QObject):
         """Feed what came in, decode, and report. Runs in the worker thread (or directly in tests)."""
         with self._lock:
             blocks, self._pending = self._pending, []
+            finish_now, self._want_finish = self._want_finish, False
             if self._want_reset:
                 self._want_reset = False
                 self._new_stream()
+            if self._want_force:
+                self._want_force = False
+                self._new_stream(forced=True)
         if blocks:
             x = np.concatenate(blocks)
             if not self._t0:
@@ -120,7 +150,13 @@ class LiveImager(QObject):
         except Exception:                      # a bad stretch of audio must not stop the decoder
             res = None
         audio_s = self._fed / self.rate
-        snap = Snapshot(self.kind, res, self._t0 + res.start_s if res is not None else 0.0, audio_s)
+        snap = Snapshot(self.kind, res, self._t0 + res.start_s if res is not None else 0.0, audio_s,
+                        forced=self.forced)
+        if self.kind in ("WEFAX", "SSTV"):
+            try:
+                snap.status = self._stream.status()
+            except Exception:
+                snap.status = None
         if res is not None and getattr(res, "lines", 0) > 0:
             self._last_seen = audio_s
         finished = False
@@ -131,8 +167,10 @@ class LiveImager(QObject):
                 finished = res.stopped and res.lines > 0
             if not finished and audio_s - res.start_s >= MAX_S[self.kind] and res.lines > 0:
                 finished = True
-            if final and res.lines > 0:
+            if (final or finish_now) and res.lines > 0:
                 finished = True
+        if finish_now and not finished:
+            self._new_stream()                     # Stop before any line: just listen again
         if finished:
             snap.complete = True
             self.done.emit(snap)
@@ -148,7 +186,11 @@ class LiveImager(QObject):
         self._stop.clear()
 
         def loop():
-            while not self._stop.wait(self.interval):
+            while not self._stop.is_set():
+                self._wake.wait(self.interval)
+                self._wake.clear()
+                if self._stop.is_set():
+                    break
                 t = time.monotonic()
                 self.step()
                 took = time.monotonic() - t
@@ -158,4 +200,5 @@ class LiveImager(QObject):
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
         self._thread = None

@@ -266,6 +266,8 @@ class EibiView(QWidget):
         v.addLayout(flt)
 
         self.model = EibiModel(self)
+        from .listen_common import all_source_buttons
+        flt.insertWidget(1, all_source_buttons(self.model))      # beside the search field
         self.table = QTableView()
         setup_table(self.table, self.model, WIDTHS, COLS, "station", core.cfg, "eibi")
         self.table.clicked.connect(self._clicked)

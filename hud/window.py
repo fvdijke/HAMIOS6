@@ -326,10 +326,13 @@ class HudWindow(QMainWindow):
             self.digi_map.closed.connect(lambda: self.digi_window.set_map_open(False))
             self.digi_map.station_clicked.connect(self.digi_window.pick_call)
             self.digi_map.band_toggled.connect(self.digi_window.set_band_shown)
+            self.digi_map.keep_changed.connect(self.digi_window.set_keep_minutes)
             self.digi_window.bands_changed.connect(self.digi_map.view.update_legend)
+        from .movable import bring_to_front
         if self.digi_map.isHidden():
             self.digi_map.open()
             self.digi_window.set_map_open(True)
+            bring_to_front(self.digi_map)                # in front of the decoder, not behind it
         else:
             self.digi_map.hide_panel()
         self._layout()

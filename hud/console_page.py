@@ -893,6 +893,7 @@ class StationPanel(GlassPanel):
         v.addWidget(self.bars)
         v.addStretch(1)
         self.msg = label("", S.ui_font(12), S.MUTED)
+        core.antenna_warning.connect(self._ant_warn)        # tuned band belongs on the other antenna
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
         row = QHBoxLayout()
@@ -963,6 +964,11 @@ class StationPanel(GlassPanel):
         self.msg.setText(text)
         self.msg.setStyleSheet(f"color: {S.GREEN if ok else (S.RED if ok is False else S.MUTED)};"
                                " background: transparent;")
+
+    def _ant_warn(self, hz: int, text: str):
+        if self.w and abs(int(self.w.freq_khz * 1000) - int(hz)) < 1000:
+            self.msg.setText(text)
+            self.msg.setStyleSheet(f"color: {S.AMBER}; background: transparent;")
 
     def _tune(self):
         if not self.w:
@@ -1218,7 +1224,7 @@ class ConsolePage(QWidget):
         from .radio_info import RadioInfo
         from .sheet import open_sheet
         self._radio_win = RadioInfo(getattr(self._core.cat, "_cat", None))
-        sh = open_sheet(self, self._radio_win, t("radio.title"), size=(980, 700))
+        sh = open_sheet(self, self._radio_win, t("radio.title"), size=(1000, 860))   # FT-950: every card without scrolling
         sh.closed.connect(lambda: setattr(self, "_radio_win", None))
 
     def resizeEvent(self, ev):

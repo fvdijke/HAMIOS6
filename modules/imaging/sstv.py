@@ -10,7 +10,8 @@ apart. The decoder finds every sync pulse, fits a straight line through them (th
 sound card that runs a little fast or slow, the 'slant') and reads the pixels from the frequency.
 
     decode(samples, rate)  -> Picture or None (no VIS code)
-    Stream(rate)           -> feed(block); poll() -> Picture so far (or None)
+    Stream(rate)           -> feed(block); poll() -> Picture so far (or None); status() -> dict
+    signal_status(track, rate) -> what the signal looks like now (sync, tones, tuning, mode rhythm)
     encode(rgb, mode)      -> samples at 12 000/s (tests)
 """
 
@@ -165,6 +166,78 @@ def find_vis(f: np.ndarray, rate: int, start: int = 0):
     return None
 
 
+# ── what the signal looks like (status card, waterfall) ──────────────────────
+def _peak(xs: np.ndarray, lo: float, hi: float, min_share: float = 0.01) -> float | None:
+    """Hz of the most common value of xs between lo and hi, None when too little lies there."""
+    sel = xs[(xs > lo) & (xs < hi)]
+    if len(sel) < min_share * len(xs):
+        return None
+    hist, edges = np.histogram(sel, bins=np.arange(lo, hi + 10, 10))
+    k = int(np.argmax(hist))
+    return float((edges[k] + edges[k + 1]) / 2)
+
+
+def mode_rhythm(f: np.ndarray, rate: int, max_s: float = 8.0) -> tuple[Mode | None, float]:
+    """The mode whose sync pulses repeat at the rhythm of the signal, and how clearly (0..1):
+    how much the 'sync now' pattern looks like itself one sync period later. (None, score)
+    when nothing repeats."""
+    x = np.asarray(f[-int(max_s * rate):], float)
+    if len(x) < 2 * rate:
+        return None, 0.0
+    step = max(1, rate // 2000)
+    xs = smooth(x, max(1, int(0.002 * rate)))[::step]
+    r = rate / step
+    sync = (np.abs(xs - SYNC_HZ) < 80).astype(float)
+    sync -= sync.mean()
+    den = float(np.dot(sync, sync)) + 1e-12
+    best, top = None, 0.0
+    for m in MODES.values():
+        n_sync = sum(1 for seg in m.segments if seg[0] == "sync")
+        L = m.group_s / n_sync * r
+        sc = 0.0
+        for d in range(-2, 3):                       # sound card clock
+            k = int(round(L)) + d
+            if 0 < k < len(sync) // 2:
+                sc = max(sc, float(np.dot(sync[:-k], sync[k:])) / den)
+        if sc > top + 0.02:
+            best, top = m, sc
+    if top < 0.25:
+        return None, max(0.0, top)
+    return best, min(1.0, top)
+
+
+def signal_status(f: np.ndarray, rate: int, win_s: float = 6.0) -> dict:
+    """What the last win_s of audio looks like:
+    sstv 0..1       how much it looks like SSTV (sync pulses at a mode's rhythm)
+    sync            Hz where the sync pulses actually sit (None when not found)
+    black, white    the range the picture tones span (2 % / 98 %), ideally 1500 … 2300 Hz
+    offset          Hz the signal sits off (from the sync pulses, else white): the tuning
+    mode, rhythm    the mode the rhythm fits, and how clearly
+    tone            "header" while the 1900 Hz VIS leader sounds, else """""
+    out = {"sstv": 0.0, "sync": None, "black": None, "white": None, "offset": None,
+           "mode": None, "rhythm": 0.0, "tone": ""}
+    x = np.asarray(f[-int(win_s * rate):], float)
+    if len(x) < 2 * rate:
+        return out
+    xs = smooth(x, max(1, int(0.002 * rate)))
+    m, rh = mode_rhythm(x, rate)
+    out["mode"], out["rhythm"] = (m.name if m else None), rh
+    out["sstv"] = float(np.clip((rh - 0.15) / 0.45, 0.0, 1.0))
+    tail = xs[-int(0.3 * rate):]
+    if np.mean(np.abs(tail - LEADER_HZ) < 60) > 0.8:
+        out["tone"] = "header"
+    if out["tone"]:                                   # the leader is one clean tone: best for tuning
+        out["offset"] = float(np.median(tail[np.abs(tail - LEADER_HZ) < 60])) - LEADER_HZ
+    if out["sstv"] >= 0.3:
+        out["sync"] = _peak(xs, SYNC_HZ - 150, SYNC_HZ + 150, 0.004)   # Martin: 1 % of the time
+        pic = xs[(xs > SYNC_HZ + 150) & (xs < WHITE_HZ + 250)]
+        if len(pic) > 0.2 * len(xs):                  # the range the picture tones span
+            out["black"], out["white"] = (float(v) for v in np.percentile(pic, (2, 98)))
+        if out["sync"] is not None and out["offset"] is None:
+            out["offset"] = out["sync"] - SYNC_HZ
+    return out
+
+
 # ── picture ──────────────────────────────────────────────────────────────────
 @dataclass
 class Picture:
@@ -308,6 +381,9 @@ class Stream:
             self._search_from = int(t0 + mode.seconds * WORK_RATE)
             self._hit = None
         return pic
+
+    def status(self) -> dict:
+        return signal_status(self._tb.track, WORK_RATE)
 
 
 # ── encoder (tests) ──────────────────────────────────────────────────────────

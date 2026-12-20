@@ -16,13 +16,15 @@ come from HAMIOS' own SDR folder or from where they are installed (modules/sdr/l
 
 from __future__ import annotations
 
+import collections
 import math
+import threading
 import time
 
 import numpy as np
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLineEdit, QMenu, QPushButton, QSizePolicy, QSlider, QTableView,
                                QVBoxLayout, QWidget)
 
@@ -699,7 +701,8 @@ class SdrWindow(GlassPanel):
         self._sink = None
         self._io = None
         self.setFont(S.ui_font(13))                     # combos, fields and checkboxes inherit it
-        self.setStyleSheet(FIELD_QSS + "QCheckBox { color: %s; spacing: 8px; }" % S.TEXT_2)
+        self.setStyleSheet(FIELD_QSS + "QCheckBox { color: %s; spacing: 8px; background: transparent; }"
+                           " QSlider { background: transparent; }" % S.TEXT_2)
         self.entries = SF.load()
 
         v = QVBoxLayout(self)
@@ -812,9 +815,11 @@ class SdrWindow(GlassPanel):
         hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         hh.setFont(S.ui_font(11, QFont.Weight.DemiBold))
         self.table.verticalHeader().setDefaultSectionSize(30)
-        from .listen_common import TABLE_QSS
+        from .listen_common import TABLE_QSS, RowStyle
         self.table.setStyleSheet(TABLE_QSS + "QHeaderView { background: transparent; }"
+                                 "QTableView::item:selected { background: rgba(255,154,31,0.09); }"   # dark amber row
                                  "QLineEdit { min-height: 24px; border-radius: 6px; }")
+        RowStyle.apply(self.table)
         hh.setHighlightSections(False)
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -898,6 +903,9 @@ class SdrWindow(GlassPanel):
         self.smeter = SMeter()
         av.addWidget(self.smeter)
         self.level_v = label("", S.mono_font(11), S.TEXT_2)
+        # its length (S value, warnings) never sets the column width: the panels stay put
+        self.level_v.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.level_v.setMinimumWidth(0)
         av.addWidget(self.level_v)
         self.vol = _slider(0, 100, int(self.cfg.sdr_volume))
         self.vol_v = label("", S.mono_font(11), S.TEXT)
@@ -929,6 +937,14 @@ class SdrWindow(GlassPanel):
         self.out_cb.setMaximumWidth(240)
         self.out_cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.out_cb.setMinimumContentsLength(14)
+        # second output, e.g. a virtual audio cable to an outside decoder (WSJT-X, fldigi …)
+        self.out2_cb = QComboBox()
+        self.out2_cb.setToolTip(t("sdr.out2_tip"))
+        self.out2_cb.currentIndexChanged.connect(self._out2_changed)
+        av.addLayout(_row_label(t("sdr.out2"), self.out2_cb))
+        self.out2_cb.setMaximumWidth(240)
+        self.out2_cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.out2_cb.setMinimumContentsLength(14)
         cards.addWidget(au, 3)
         v.addLayout(cards)
 
@@ -1087,9 +1103,14 @@ class SdrWindow(GlassPanel):
             self.chip.setToolTip("")
         else:
             n = len([d for d in self.devices if d.kind != "test"])
-            self.chip.setText(t("sdr.found", n=n) if n else t("sdr.none"))
-            self.chip.setStyleSheet(f"color: {S.MUTED};")
-            tip = [f"{k}: {v}" for k, v in self.problems.items()]
+            svc_down = self.problems.get("sdrplay") == "service_stopped"
+            if svc_down:                              # an RSP is there but invisible: say so, plainly
+                self.chip.setText("⚠ " + t("sdr.svc_stopped"))
+                self.chip.setStyleSheet(f"color: {S.AMBER};")
+            else:
+                self.chip.setText(t("sdr.found", n=n) if n else t("sdr.none"))
+                self.chip.setStyleSheet(f"color: {S.MUTED};")
+            tip = [t("sdr.svc_tip") if v == "service_stopped" else f"{k}: {v}" for k, v in self.problems.items()]
             self.chip.setToolTip("\n".join(tip) if tip else t("sdr.none_tip"))
         if not on:
             self.pano.notice = t("sdr.idle")
@@ -1112,6 +1133,8 @@ class SdrWindow(GlassPanel):
             a.setToolTip(path)
             a.setEnabled(False)
         m.addSeparator()
+        if self.problems.get("sdrplay") == "service_stopped":
+            m.addAction("⚠ " + t("sdr.svc_start"), self._start_sdrplay_service)
         m.addAction(t("sdr.lib_copy"), self._copy_libs)
         m.addAction(t("sdr.lib_open"), self._open_lib_dir)
         dl = m.addMenu(t("sdr.lib_download"))
@@ -1119,6 +1142,16 @@ class SdrWindow(GlassPanel):
             name = {"sdrplay": "SDRplay API", "hackrf": "HackRF", "rtlsdr": "RTL-SDR"}[kind]
             dl.addAction(name, lambda u=url: self._open_url(u))
         return m
+
+    def _start_sdrplay_service(self):
+        """Libraries › Start SDRplay service: Windows asks for permission, then the receivers are searched again
+        (the service first loads the firmware, so give it a few seconds)."""
+        from modules.sdr import sdrplay
+        self.chip.setText(t("sdr.svc_starting"))
+        self.chip.setStyleSheet(f"color: {S.MUTED};")
+        QApplication.processEvents()
+        ok = sdrplay.start_service()
+        QTimer.singleShot(3000 if ok else 0, self.scan)
 
     def _copy_libs(self):
         from modules.sdr import libs
@@ -1176,6 +1209,8 @@ class SdrWindow(GlassPanel):
             tip = _tr(c.tip) if c.tip else ""
             if c.kind == "slider":
                 box = QWidget()
+                box.setObjectName("rxctl")             # no black panel behind label + slider (HUD stylesheets)
+                box.setStyleSheet("QWidget#rxctl { background: transparent; }")
                 bv = QVBoxLayout(box)
                 bv.setContentsMargins(0, 0, 0, 0)
                 bv.setSpacing(2)
@@ -1465,6 +1500,19 @@ class SdrWindow(GlassPanel):
         self.out_cb.setCurrentIndex(max(0, self.out_cb.findData(self.cfg.sdr_audio_out)))
         self.out_cb.blockSignals(False)
         self.out_cb.setFont(S.ui_font(13))
+        self.out2_cb.blockSignals(True)
+        self.out2_cb.clear()
+        self.out2_cb.addItem(t("sdr.out2_off"), "")
+        for d in outs:
+            self.out2_cb.addItem(d.description(), bytes(d.id()).decode("utf-8", "replace"))
+        want2 = getattr(self.cfg, "sdr_audio_out2", "")
+        i2 = self.out2_cb.findData(want2)
+        if want2 and i2 < 0:                    # device unplugged: keep the choice, show it as missing
+            self.out2_cb.addItem(t("sdr.out2_gone"), want2)
+            i2 = self.out2_cb.count() - 1
+        self.out2_cb.setCurrentIndex(max(0, i2))
+        self.out2_cb.blockSignals(False)
+        self.out2_cb.setFont(S.ui_font(13))
 
     def _out_changed(self, _i):
         self.cfg.sdr_audio_out = self.out_cb.currentData() or ""
@@ -1473,7 +1521,83 @@ class SdrWindow(GlassPanel):
             self._stop_audio()
             self._start_audio()
 
+    def _out2_changed(self, _i):
+        self.cfg.sdr_audio_out2 = self.out2_cb.currentData() or ""
+        self._save()
+        if self.eng.running:
+            self._stop_audio2()
+            self._start_audio2()
+
+    def _start_audio2(self):
+        """Second output: the demodulated audio before volume and mute, at a fixed level."""
+        want = getattr(self.cfg, "sdr_audio_out2", "")
+        if not want:
+            return
+        try:
+            from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
+        except ImportError:
+            return
+        dev = next((d for d in QMediaDevices.audioOutputs()
+                    if bytes(d.id()).decode("utf-8", "replace") == want), None)
+        if dev is None:
+            return
+        fmt = QAudioFormat()
+        fmt.setSampleRate(dsp.AUDIO_RATE)
+        fmt.setChannelCount(2)
+        fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
+        self._sink2 = QAudioSink(dev, fmt, self)
+        self._sink2.setBufferSize(int(dsp.AUDIO_RATE * 0.4) * 4)
+        self._io2 = self._sink2.start()
+        self._buf2 = collections.deque()
+        self._buf2_n = 0
+        self._buf2_lock = threading.Lock()
+
+        def tap(mono):                                   # DSP thread
+            with self._buf2_lock:
+                self._buf2.append(mono)
+                self._buf2_n += len(mono)
+                while self._buf2_n > dsp.AUDIO_RATE and len(self._buf2) > 1:     # over 1 s behind: drop
+                    self._buf2_n -= len(self._buf2.popleft())
+        self._tap2 = tap
+        self.eng.taps.append(tap)
+
+    def _stop_audio2(self):
+        tap = getattr(self, "_tap2", None)
+        if tap is not None and tap in self.eng.taps:
+            self.eng.taps.remove(tap)
+        self._tap2 = None
+        sink = getattr(self, "_sink2", None)
+        if sink is not None:
+            try:
+                sink.stop()
+            except Exception:
+                pass
+            sink.deleteLater()
+        self._sink2 = None
+        self._io2 = None
+
+    def _pump_audio2(self):
+        sink, io = getattr(self, "_sink2", None), getattr(self, "_io2", None)
+        if sink is None or io is None:
+            return
+        free = sink.bytesFree() // 4
+        if free <= 0:
+            return
+        with self._buf2_lock:
+            if not self._buf2:
+                return
+            a = np.concatenate(list(self._buf2))
+            self._buf2.clear()
+            self._buf2_n = 0
+            if len(a) > free:                            # keep the rest for the next round
+                self._buf2.append(a[free:])
+                self._buf2_n = len(a) - free
+                a = a[:free]
+        s = (np.clip(a, -1, 1) * 32000).astype("<i2")
+        io.write(np.column_stack((s, s)).tobytes())
+
     def _start_audio(self):
+        self._start_audio2()
         try:
             from PySide6.QtMultimedia import QAudio, QAudioFormat, QAudioSink, QMediaDevices
         except ImportError:
@@ -1494,6 +1618,7 @@ class SdrWindow(GlassPanel):
         _ = QAudio
 
     def _stop_audio(self):
+        self._stop_audio2()
         if self._sink is not None:
             try:
                 self._sink.stop()
@@ -1527,6 +1652,7 @@ class SdrWindow(GlassPanel):
                 self._show_state()
             return
         self._pump_audio()
+        self._pump_audio2()
         lines = self.eng.lines()
         if lines:
             self.pano.add_lines(lines)
@@ -1536,7 +1662,8 @@ class SdrWindow(GlassPanel):
         db = self.eng.demod.level_db
         snr = self.eng.snr_db()
         self.smeter.set_db(db, snr)
-        txt = t("sdr.level", db=f"{db:.0f}") + (f"  ·  {s_text(snr)}  ·  SNR {snr:.0f} dB" if snr is not None else "")
+        # fixed-width numbers: the text must not change length and make the panels shift
+        txt = t("sdr.level", db=f"{db:4.0f}") + (f"  ·  {s_text(snr):<6}·  SNR {snr:3.0f} dB" if snr is not None else "")
         warn = []
         if getattr(self.eng.dev, "overload", False):
             warn.append(t("sdr.overload"))
@@ -1547,11 +1674,11 @@ class SdrWindow(GlassPanel):
         if time.monotonic() < getattr(self, "_drops_until", 0):
             warn.append(t("sdr.drops"))
         self.level_v.setText(txt + ("  ·  " + "  ·  ".join(warn) if warn else ""))
-        self.level_v.setStyleSheet(f"color: {S.RED if warn else S.TEXT};")
+        self.level_v.setStyleSheet(f"color: {S.RED if warn else S.TEXT}; background: transparent;")
         dev = self.eng.dev
         diag = (f"DSP {self.eng.load * 100:.0f} %  ·  queue drops {self.eng.dropped}  ·  "
                 f"driver gaps {getattr(dev, 'gaps', 0)}  ·  overloads {getattr(dev, 'overloads', 0)}")
-        self.level_v.setToolTip((t("sdr.warn_tip") + "\n\n" if warn else "") + diag)
+        self.level_v.setToolTip((t("sdr.warn_tip") + "\n\n" if warn else "") + t("sdr.level_tip") + "\n\n" + diag)
         if self.eng.error:
             self._show_state()
 
