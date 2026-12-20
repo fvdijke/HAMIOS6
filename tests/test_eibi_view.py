@@ -97,6 +97,23 @@ class ViewTests(unittest.TestCase):
         v.apply_filter()
         self.assertEqual([r.station for r in v.model.recs], ["Voice of Greece"])
 
+    def test_click_target_filters_and_country_codes_have_names(self):
+        from modules.eibi_codes import translate_target
+        self.assertTrue(translate_target("CUB"))                     # a country code as target: its name
+        self.assertTrue(translate_target("Cau"))
+        v = self._eibi()
+        from unittest import mock
+        with mock.patch("hud.eibi_view.save_config"):
+            v.on_air.setChecked(False)
+        row = next(i for i, r in enumerate(v.model.recs) if r.station == "Voice of Greece")
+        col = EV.COLS.index("target")
+        v._clicked(v.model.index(row, col))
+        self.assertEqual([r.station for r in v.model.recs], ["Voice of Greece"])
+        self.assertEqual(v.target.currentData(), v.model.recs[0].target_full)
+        v._clicked(v.model.index(0, col))                             # again: all
+        self.assertIsNone(v.target.currentData())
+        self.assertEqual(v.model.rowCount(), 3)
+
     def test_favourite_toggle_from_detail(self):
         from hud.listen_common import SelectedPanel
         v = self._eibi()
@@ -349,6 +366,25 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(v.model.tune_hz(next(i for i, r in enumerate(v.model.recs) if r.khz == 5000)), 5000000)
         LC.set_tuned(None)
         self.assertIsNone(LC.tuned_hz())
+
+    def test_only_the_clicked_row_of_a_frequency_is_tuned(self):
+        from unittest import mock
+        from hud import listen_common as LC
+        v = self._eibi()
+        with mock.patch("hud.eibi_view.save_config"):
+            v.on_air.setChecked(False)
+        v.set_rows(ROWS + [["5000", "1200-1300", "", "USA", "WWV", "E", "Eu", ""]])   # same kHz, other time/target
+        rows = [i for i, r in enumerate(v.model.recs) if r.khz == 5000]
+        self.assertEqual(len(rows), 2)
+        tcol = EV.COLS.index("tune")
+        LC.on_tune_button(v.table, v.model.index(rows[1], tcol))     # Tune clicked on the second row
+        LC.set_tuned(5_000_000)
+        self.assertFalse(LC.row_is_tuned(v.model, rows[0], 5_000_000))
+        self.assertTrue(LC.row_is_tuned(v.model, rows[1], 5_000_000))
+        LC.set_tuned(9_420_000)                                       # tuned elsewhere, then back via CAT/console
+        LC.set_tuned(5_000_000)
+        self.assertTrue(LC.row_is_tuned(v.model, rows[0], 5_000_000))   # no row picked: every row of the kHz
+        LC.set_tuned(None)
 
 
 if __name__ == "__main__":

@@ -233,9 +233,6 @@ class DigiReceiver(QObject):
         self._set_state("paused" if self.paused else "listening")
         return True
 
-    def current_state(self) -> str:
-        return self._state
-
     def _set_state(self, s: str):
         if s != self._state:
             self._state = s

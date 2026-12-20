@@ -27,6 +27,35 @@ class MapTests(unittest.TestCase):
         self.assertIsNone(AM.mismatch(self.cfg, 3_573_000, None))  # radio does not tell
         self.assertIsNone(AM.mismatch(self.cfg, 7_074_000, 1))     # band not set
 
+    def test_saved_per_frequency_wins_over_band(self):
+        AM.remember(self.cfg, 3_573_000, 1)                     # FT8 80 m on ANT 1, the rest of 80 m on ANT 2
+        self.assertEqual(AM.for_freq(self.cfg, 3_573_000), 1)
+        self.assertEqual(AM.expected(self.cfg, 3_573_000), 1)
+        self.assertEqual(AM.expected(self.cfg, 3_700_000), 2)  # other 80 m frequency: the band setting
+        self.assertEqual(AM.expected(self.cfg, 9_400_000.0), None)
+        AM.remember(self.cfg, 7_100_000, 2)                     # a band without a setting
+        self.assertEqual(AM.expected(self.cfg, 7_100_000), 2)
+        AM.remember(self.cfg, 3_573_000, None)                  # forget
+        self.assertEqual(AM.expected(self.cfg, 3_573_000), 2)
+
+    def test_tuning_switches_to_the_saved_port(self):
+        from PySide6.QtCore import QCoreApplication
+        QCoreApplication.instance() or QCoreApplication([])
+        from hud.core import Core
+        core = Core.__new__(Core)                               # only the antenna part
+        core.cfg = self.cfg
+        core.antenna = 0
+        AM.remember(self.cfg, 14_074_000, 2)
+        switched = []
+        core.set_antenna = lambda p: (switched.append(p), (True, ""))[1]
+        core.antenna_changed = mock.Mock()
+        core.antenna_warning = mock.Mock()
+        Core._on_antenna_read(core, 14_074_000, 1)              # radio on ANT 1, saved: ANT 2
+        self.assertEqual(switched, [2])
+        switched.clear()
+        Core._on_antenna_read(core, 14_074_000, 2)              # already right: nothing
+        self.assertEqual(switched, [])
+
     def test_default_is_empty(self):
         self.assertEqual(AppConfig().cat_band_antenna, {})
 

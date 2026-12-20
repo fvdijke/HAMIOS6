@@ -52,11 +52,6 @@ def band_color_khz(khz: float | None) -> str:
     return NO_BAND
 
 
-def qcolor(band: str | None):
-    from PySide6.QtGui import QColor
-    return QColor(band_color(band))
-
-
 def color_combo(cb):
     """A band QComboBox: every item and the chosen band in the band's colour."""
     from PySide6.QtCore import Qt

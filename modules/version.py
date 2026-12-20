@@ -23,7 +23,7 @@ import json
 import os
 import re
 
-VERSION = "6.8.0"
+VERSION = "6.9.0"
 CHANNEL = ""                          # leeg = definitieve versie; "beta"/"rc1" voor een testversie
 VERSION_LABEL = f"{VERSION} {CHANNEL}".strip()
 

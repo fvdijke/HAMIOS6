@@ -161,6 +161,19 @@ TARGET = {
     "SAU":  "Saudi-Arabië",
     "NGA":  "Nigeria",
     "ETH":  "Ethiopië",
+    # meer regio's uit de EiBi-lijst
+    "Am":   "Amerika",
+    "As":   "Azië",
+    "NAs":  "Noord-Azië",
+    "Cau":  "Kaukasus",
+    "CIS":  "GOS (voormalige Sovjet-Unie)",
+    "NIn":  "Noord-India",
+    "SIn":  "Zuid-India",
+    "EOc":  "Oost-Oceanië",
+    "SOc":  "Zuid-Oceanië",
+    "Tib":  "Tibet",
+    "CNA":  "Centraal-Noord-Amerika",
+    "Tas":  "Tasmanië",
 }
 
 # ── ITU landcodes (kolom Land) ────────────────────────────────────────────────
@@ -214,6 +227,15 @@ ITU = {
     "AGL": "Angola",            "SRL": "Sierra Leone",     "CLM": "Colombia",
     "NMB": "Namibië",           "MDR": "Madagaskar",       "TWN": "Taiwan",
     "VRC": "China (volksrep.)", "HON": "Honduras",         "CLN": "Sri Lanka",
+    "TUN": "Tunesië",
+    "NPL": "Nepal",
+    "BER": "Bermuda",
+    "SLM": "Salomonseilanden",
+    "VUT": "Vanuatu",
+    "SSD": "Zuid-Soedan",
+    "ARG": "Argentinië",
+    "VEN": "Venezuela",
+    "SEY": "Seychellen",
 }
 
 
@@ -261,6 +283,10 @@ TARGET_EN = {
     "FRA": "France", "ESP": "Spain", "NLD": "Netherlands", "PAK": "Pakistan",
     "BGD": "Bangladesh", "UKR": "Ukraine", "TUR": "Turkey", "SAU": "Saudi Arabia",
     "NGA": "Nigeria", "ETH": "Ethiopia",
+    "Am": "Americas", "As": "Asia", "NAs": "Northern Asia", "Cau": "Caucasus",
+    "CIS": "CIS (former Soviet Union)", "NIn": "Northern India", "SIn": "Southern India",
+    "EOc": "Eastern Oceania", "SOc": "Southern Oceania", "Tib": "Tibet",
+    "CNA": "Central North America", "Tas": "Tasmania",
 }
 
 ITU_EN = {
@@ -300,6 +326,15 @@ ITU_EN = {
     "AGL": "Angola", "SRL": "Sierra Leone", "CLM": "Colombia", "NMB": "Namibia",
     "MDR": "Madagascar", "TWN": "Taiwan", "VRC": "China (PRC)", "HON": "Honduras",
     "CLN": "Sri Lanka",
+    "TUN": "Tunisia",
+    "NPL": "Nepal",
+    "BER": "Bermuda",
+    "SLM": "Solomon Islands",
+    "VUT": "Vanuatu",
+    "SSD": "South Sudan",
+    "ARG": "Argentina",
+    "VEN": "Venezuela",
+    "SEY": "Seychelles",
 }
 
 
@@ -318,7 +353,7 @@ def translate_lang(code: str) -> str:
 def translate_target(code: str) -> str:
     """Vertaal EIBI doelgebied-code naar volledige naam."""
     code = code.strip()
-    return _table(TARGET, TARGET_EN).get(code) or TARGET.get(code, "")
+    return _table(TARGET, TARGET_EN).get(code) or TARGET.get(code, "") or translate_itu(code)
 
 
 def translate_itu(code: str) -> str:

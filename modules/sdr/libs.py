@@ -258,11 +258,6 @@ def load(kind: str) -> ctypes.CDLL:
     raise LibMissing(NAMES[kind][0] + (" — " + errs[0] if errs else ""))
 
 
-def path_of(kind: str) -> str:
-    lib = _loaded.get(kind)
-    return getattr(lib, "_hamios_path", "") if lib is not None else ""
-
-
 def status(found: dict[str, list[str]] | None = None) -> dict[str, tuple[str, str]]:
     """{kind: (path, 'folder' | 'installed' | '')} — where each library comes from."""
     found = find_sources() if found is None else found

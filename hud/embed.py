@@ -73,11 +73,6 @@ def as_widget(w: QWidget) -> QWidget:
     return keep_hud(w)
 
 
-def no_hscroll(w: QWidget):
-    for area in w.findChildren(QAbstractScrollArea):
-        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-
 class EmbedPanel(GlassPanel):
     """Glaspaneel met een kop en één v5-onderdeel eronder."""
 

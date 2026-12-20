@@ -10,9 +10,6 @@ import tempfile as _tmp
 from . import theme_engine as _engine
 _engine.activate()
 
-# Tijdelijke pijl-images worden bij app-start aangemaakt
-_ARROW_UP_PATH   = _os.path.join(_tmp.gettempdir(), "config/hamios_arrow_up.png")
-_ARROW_DOWN_PATH = _os.path.join(_tmp.gettempdir(), "config/hamios_arrow_dn.png")
 
 _CHECKMARK_PATH = _os.path.join(_tmp.gettempdir(), "config/hamios_checkmark.png")
 
@@ -69,37 +66,6 @@ def make_checkmark_path() -> str:
     pix.save(_CHECKMARK_PATH, "PNG")
     return _CHECKMARK_PATH.replace("\\", "/")
 
-
-def generate_spinbox_arrows():
-    """Genereer kleine pijl-PNG's voor QSpinBox na QApplication-start."""
-    from PySide6.QtGui import QPixmap, QPainter, QPen, QColor, QPolygon
-    from PySide6.QtCore import Qt, QPoint
-
-    def _arrow(path: str, up: bool):
-        pix = QPixmap(10, 6)
-        pix.fill(QColor(0, 0, 0, 0))
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.Antialiasing)
-        clr = QColor(TEXT_H1)
-        pen = QPen(clr, 1.6)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        p.setPen(pen)
-        p.setBrush(clr)
-        if up:
-            tri = QPolygon([QPoint(1, 5), QPoint(5, 1), QPoint(9, 5)])
-        else:
-            tri = QPolygon([QPoint(1, 1), QPoint(5, 5), QPoint(9, 1)])
-        p.drawPolyline(tri)
-        p.end()
-        pix.save(path, "PNG")
-
-    _arrow(_ARROW_UP_PATH,   True)
-    _arrow(_ARROW_DOWN_PATH, False)
-    # Vervang backslashes voor Qt
-    up   = _ARROW_UP_PATH.replace("\\", "/")
-    down = _ARROW_DOWN_PATH.replace("\\", "/")
-    return up, down
 
 # Kleuren (hex strings voor Qt stylesheets)
 BG_ROOT    = "#1A1C1F"
@@ -218,8 +184,6 @@ def check_indicator_qss(selector: str) -> str:
 
 # Afmetingen
 HDR_H      = 42     # header hoogte in pixels
-PANEL_GRID = 10     # snap-raster
-TITLE_H    = 26     # paneel-titelbalk hoogte
 
 # Globaal Qt stylesheet
 QSS = f"""

@@ -471,12 +471,6 @@ def missing_extra_groups(cache: dict) -> bool:
     return any(g not in (cache or {}) for g in EXTRA_GROUPS)
 
 
-def next_refresh_wait() -> float:
-    """Kortste wachttijd tot een primaire bron (die aan staat) weer benaderd mag worden."""
-    waits = [seconds_until_allowed(s) for s in ("satnogs", "amsat") if is_enabled(s)]
-    return min(waits) if waits else 0.0
-
-
 # ── Namen migreren (selecties behouden bij bronwissel) ────────────────────────
 
 def _name_keys(name: str) -> list[str]:

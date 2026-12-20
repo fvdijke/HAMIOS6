@@ -77,9 +77,6 @@ class MapBackdrop(QWidget):
             self._cache.clear()
             self.update()
 
-    def has_map(self) -> bool:
-        return not self._src.isNull()
-
     def _pixmap(self) -> QPixmap:
         key = QSize(round(self.width() * self.devicePixelRatioF()), round(self.height() * self.devicePixelRatioF()))
         if self._cache_size != key:                 # ook bij een ander scherm (andere schaal)

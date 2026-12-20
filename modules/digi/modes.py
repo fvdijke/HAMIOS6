@@ -78,5 +78,3 @@ def spec(name: str) -> ModeSpec | None:
     return next((s for n, s in SPECS.items() if n.upper() == key), None)
 
 
-def ready_modes() -> list[str]:
-    return [n for n, s in SPECS.items() if s.ready]

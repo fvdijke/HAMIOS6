@@ -25,7 +25,7 @@ import numpy as np
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLineEdit, QMenu, QPushButton, QSizePolicy, QSlider, QTableView,
+                               QHeaderView, QLineEdit, QMenu, QPushButton, QSizePolicy, QSlider, QSpinBox, QTableView,
                                QVBoxLayout, QWidget)
 
 from modules.config import save_config
@@ -55,6 +55,17 @@ def _fmt_bw(hz: int) -> str:
     return f"{hz / 1000:g} kHz".replace(".", ",") if hz >= 1000 else f"{hz} Hz"
 
 
+def _fmt_bw_short(hz: int) -> str:
+    """Bandwidth column: 2700 → '2,7k', 180000 → '180k', 500 → '500', 0 → '—'."""
+    if not hz:
+        return "—"
+    return f"{hz / 1000:g}k".replace(".", ",") if hz >= 1000 else str(hz)
+
+
+SORT_KEYS = {"name": lambda e: (e["name"].lower(), e["hz"]), "freq": lambda e: e["hz"],
+             "mode": lambda e: (e["mode"], e["hz"]), "bw": lambda e: (e.get("bw") or 0, e["hz"])}
+
+
 def _lut() -> np.ndarray:
     """Waterfall colours (BGRA): the noise stays dark blue, signals go cyan → green → yellow → red → white."""
     stops = [(0.0, (2, 3, 10)), (0.18, (8, 20, 70)), (0.35, (20, 70, 170)), (0.5, (30, 170, 230)),
@@ -76,6 +87,7 @@ class Panorama(QWidget):
     tune = Signal(int)            # VFO to this frequency (Hz)
     step = Signal(int)            # wheel: ±1 step
     move_center = Signal(int)     # right-drag: new centre frequency
+    marker_clicked = Signal(object)   # a saved frequency's flag was clicked: its entry
 
     OVERVIEW = 18
     AXIS = 18
@@ -107,6 +119,8 @@ class Panorama(QWidget):
         self._drag_c = 0
         self._hover_x = None
         self.notice = ""
+        self.markers: list[tuple[int, str, str, object]] = []   # saved frequencies: (Hz, name, colour, entry)
+        self._flags: list[tuple[QRectF, object]] = []           # where their flags were drawn (for clicks)
 
     # ── geometry ──
     def _rects(self):
@@ -192,7 +206,7 @@ class Panorama(QWidget):
         if not lines:
             return
         w = max(1, self.width())
-        _ov, _sp, wf, _ax = self._rects()
+        _ov, sp, wf, _ax = self._rects()
         h = max(1, int(wf.height()))
         if self._hist is None or self._hist.shape != (h, w):
             self._hist = np.full((h, w), -200.0, np.float32)
@@ -244,8 +258,21 @@ class Panorama(QWidget):
             p.fillRect(r, QColor(255, 154, 31, 40))
             p.setPen(QPen(QColor(S.ACCENT), 1))
             p.drawRect(r.adjusted(0, 0, -1, -1))
+        # waterfall; behind the spectrum its newest lines show through, dimmed and mirrored upwards, so the
+        # picture runs on without a seam under the curve
+        if self._img is not None:
+            p.drawImage(wf, self._img)
+            n = min(int(sp.height()), self._img.height())
+            if n > 0:
+                p.drawImage(QRectF(0, sp.bottom() - n, w, n), self._img.copy(0, 0, self._img.width(), n).mirrored(False, True))
+            p.fillRect(sp, QColor(7, 16, 30, 175))
+        else:
+            p.fillRect(sp, QColor(7, 16, 30))
+            if self.notice:
+                p.setPen(QColor(S.MUTED))
+                p.setFont(S.ui_font(13))
+                p.drawText(wf, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.notice)
         # spectrum
-        p.fillRect(sp, QColor(7, 16, 30))
         p.setPen(QPen(QColor(255, 255, 255, 16), 1))
         for i in range(1, 4):
             y = sp.top() + sp.height() * i / 4
@@ -259,15 +286,17 @@ class Panorama(QWidget):
         if self._spec is not None and len(self._spec) == w:
             ys = sp.bottom() - np.clip((self._spec - self.floor) / max(1, self.contrast), 0, 1) * (sp.height() - 2)
             pts = [QPointF(x, float(y)) for x, y in zip(range(w), ys)]
+            from PySide6.QtGui import QPolygonF
+            area = QPolygonF([QPointF(0, sp.bottom())] + pts + [QPointF(w - 1, sp.bottom())])
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(63, 208, 255, 34))              # light fill under the curve
+            p.drawPolygon(area)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(S.CYAN), 1.2))
             p.drawPolyline(pts)
-        # waterfall
-        if self._img is not None:
-            p.drawImage(wf, self._img)
-        elif self.notice:
-            p.setPen(QColor(S.MUTED))
-            p.setFont(S.ui_font(13))
-            p.drawText(wf, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.notice)
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.drawLine(QPointF(0, sp.bottom()), QPointF(w, sp.bottom()))
+        self._paint_markers(p, sp, wf)
         # passband and VFO
         lo, hi = self._passband()
         xa, xb = self.x_of(lo), self.x_of(hi)
@@ -291,6 +320,49 @@ class Panorama(QWidget):
         p.fillRect(ax, QColor(4, 6, 10))
         self._ticks(p, ax)
         p.end()
+
+    def _paint_markers(self, p: QPainter, sp: QRectF, wf: QRectF):
+        """Saved frequencies in view: a thin line down the waterfall and a flag with the name at the top of it
+        (flags that would overlap go a row lower). Click a flag to tune there."""
+        self._flags = []
+        if not self.markers:
+            return
+        lo = self.disp_center() - self.span() / 2
+        hi = lo + self.span()
+        p.setFont(S.ui_font(10, QFont.Weight.DemiBold))
+        fm = p.fontMetrics()
+        rows: list[float] = []                        # right edge of the last flag per row
+        for hz, name, col, entry in sorted(self.markers, key=lambda m: m[0]):
+            if not lo <= hz <= hi:
+                continue
+            x = self.x_of(hz)
+            c = QColor(col)
+            line = QColor(c)
+            line.setAlpha(110)
+            p.setPen(QPen(line, 1, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(x, wf.top()), QPointF(x, wf.bottom()))
+            text = name or _fmt_hz(hz)
+            tw = fm.horizontalAdvance(text) + 10
+            row = next((i for i, right in enumerate(rows) if right < x - 2), None)
+            if row is None:
+                if len(rows) >= 3:
+                    continue                          # crowded: the line stays, the name is left out
+                rows.append(0.0)
+                row = len(rows) - 1
+            rows[row] = x + tw
+            r = QRectF(x, wf.top() + 3 + row * 17, tw, 15)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(4, 6, 10, 190))
+            p.drawRoundedRect(r, 3, 3)
+            p.setBrush(c)
+            p.drawRect(QRectF(x, r.top(), 2, r.height()))
+            p.setPen(c)
+            p.drawText(r.adjusted(5, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            self._flags.append((r, entry))
+
+    def flag_at(self, pos) -> object:
+        return next((e for r, e in self._flags if r.contains(pos)), None)
 
     def _passband(self) -> tuple[float, float]:
         v, bw = self.vfo, self.bw
@@ -325,6 +397,11 @@ class Panorama(QWidget):
             self.tune.emit(int(hz))
             return
         if ev.button() == Qt.MouseButton.LeftButton:
+            hit = self.flag_at(ev.position())
+            if hit is not None:                               # a saved frequency's flag: tune to it (mode, bw too)
+                self.marker_clicked.emit(hit)
+                self._drag_x = None
+                return
             self.tune.emit(int(self.hz_of(x)))
             self._drag_x = None
         elif ev.button() == Qt.MouseButton.RightButton:
@@ -335,12 +412,14 @@ class Panorama(QWidget):
     def mouseMoveEvent(self, ev):
         x = ev.position().x()
         self._hover_x = x
-        if ev.buttons() & Qt.MouseButton.LeftButton and self._drag_x is None:
+        if ev.buttons() & Qt.MouseButton.LeftButton and self._drag_x is None and self.flag_at(ev.position()) is None:
             self.tune.emit(int(self.hz_of(x)))
         elif self._drag_x is not None:
             dhz = (self._drag_x - x) / max(1, self.width()) * self.span()
             self.move_center.emit(int(self._drag_c + dhz))
-        self.setToolTip(_fmt_hz(self.hz_of(x)))
+        hit = self.flag_at(ev.position())
+        self.setToolTip(f"{hit.get('name') or ''} · {_fmt_hz(hit['hz'])} · {hit['mode']}" if isinstance(hit, dict)
+                        else _fmt_hz(self.hz_of(x)))
         self.update()
 
     def mouseReleaseEvent(self, ev):
@@ -483,7 +562,7 @@ def parse_freq(text: str) -> int | None:
         if s.endswith(suf):
             s, mult = s[: -len(suf)], m
             break
-    if s.count(".") > 1:
+    if s.count(".") > 1 or ("," in s and "." in s):    # '7.130,000' (as shown in the list): dots group thousands
         s = s.replace(".", "")
     s = s.replace(",", ".")
     try:
@@ -562,7 +641,7 @@ class SMeter(QWidget):
 
 # ── my frequencies ─────────────────────────────────────────────────────────
 class FreqModel(QAbstractTableModel):
-    COLS = ("name", "freq", "mode")
+    COLS = ("name", "freq", "mode", "bw")
 
     def __init__(self):
         super().__init__()
@@ -583,6 +662,8 @@ class FreqModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return t(f"sdr.col.{self.COLS[section]}").upper()
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.ToolTipRole:
+            return t("sdr.sort_tip")
         return None
 
     def flags(self, index):
@@ -599,10 +680,14 @@ class FreqModel(QAbstractTableModel):
                 return e["name"]
             if k == "freq":
                 return SF.fmt_khz(e["hz"])
+            if k == "bw":
+                return _fmt_bw_short(e.get("bw") or 0)
             return e["mode"]
         if role == Qt.ItemDataRole.ForegroundRole:
             if k == "mode":
                 return QColor(S.ACCENT)
+            if k == "bw":
+                return QColor(S.MUTED)
             if k == "freq":
                 from modules.band_colors import band_of_khz, band_color
                 b = band_of_khz(e["hz"] / 1000)
@@ -746,6 +831,7 @@ class SdrWindow(GlassPanel):
         self.pano.tune.connect(self._pano_tune)
         self.pano.step.connect(self._step)
         self.pano.move_center.connect(self._move_center)
+        self.pano.marker_clicked.connect(lambda e: self.tune_entry(e))
         left.addWidget(self.pano, 1)
         lv = QHBoxLayout()
         lv.setSpacing(14)
@@ -783,13 +869,35 @@ class SdrWindow(GlassPanel):
         side.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         side.setStyleSheet("QFrame#card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);"
                            " border-radius: 12px; }")
-        side.setFixedWidth(330)
+        side.setFixedWidth(390)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(12, 12, 12, 12)
         sv.setSpacing(8)
         sh = QHBoxLayout()
         sh.addWidget(caps_label(t("sdr.mine")))
         sh.addStretch(1)
+        acts = QHBoxLayout()                                   # under the list: change, delete, flags
+        acts.setSpacing(6)
+        self.edit_btn = _btn(t("sdr.edit"), h=28)
+        self.edit_btn.setToolTip(t("sdr.edit_tip"))
+        self.edit_btn.clicked.connect(lambda: self.edit_entry(self._selected()))
+        acts.addWidget(self.edit_btn)
+        self.del_btn = _btn(t("sdr.del"), h=28)
+        self.del_btn.setToolTip(t("sdr.del_tip"))
+        self.del_btn.clicked.connect(self._delete_clicked)
+        acts.addWidget(self.del_btn)
+        self._del_qss = self.del_btn.styleSheet()
+        acts.addStretch(1)
+        self.marks_btn = QCheckBox(t("sdr.markers"))            # saved frequencies as flags in the waterfall
+        self.marks_btn.setChecked(bool(getattr(self.cfg, "sdr_markers", True)))
+        self.marks_btn.setToolTip(t("sdr.markers_tip"))
+        self.marks_btn.toggled.connect(self._markers_toggled)
+        acts.addWidget(self.marks_btn)
+        self._del_armed = None                                 # first click arms, second deletes
+        self._del_timer = QTimer(self)
+        self._del_timer.setSingleShot(True)
+        self._del_timer.setInterval(3000)
+        self._del_timer.timeout.connect(self._disarm_delete)
         self.save_btn = _btn(t("sdr.save"), h=30)
         self.save_btn.setToolTip(t("sdr.save_tip"))
         self.save_btn.clicked.connect(self.save_current)
@@ -813,6 +921,10 @@ class SdrWindow(GlassPanel):
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSortIndicatorShown(True)                         # click a column title: sort by it (again: reverse)
+        hh.setSectionsClickable(True)
+        hh.sectionClicked.connect(self._sort_clicked)
         hh.setFont(S.ui_font(11, QFont.Weight.DemiBold))
         self.table.verticalHeader().setDefaultSectionSize(30)
         from .listen_common import TABLE_QSS, RowStyle
@@ -827,8 +939,11 @@ class SdrWindow(GlassPanel):
         self.table.activated.connect(lambda ix: self.tune_entry(self._shown[ix.row()]))
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._row_menu)
-        self.fmodel.dataChanged.connect(lambda *_: SF.save(self.entries))
+        self.fmodel.dataChanged.connect(lambda *_: (SF.save(self.entries), self._refresh_markers()))
+        self.table.selectionModel().selectionChanged.connect(lambda *_: self._sync_row_btns())
         sv.addWidget(self.table, 1)
+        sv.addLayout(acts)
+        sv.addWidget(self._build_form())
         sv.addWidget(label(t("sdr.list_hint"), S.ui_font(11), S.MUTED))
         mid.addWidget(side)
         v.addLayout(mid, 1)
@@ -1685,12 +1800,18 @@ class SdrWindow(GlassPanel):
     # ── my frequencies ──
     def _filter(self):
         q = self.search.text().strip().lower().replace(",", ".")
-        rows = sorted(self.entries, key=lambda e: e["hz"])
+        key, rev = self._sort_key()
+        rows = sorted(self.entries, key=SORT_KEYS[key], reverse=rev)
         if q:
             rows = [e for e in rows if q in f"{e['name']} {e['hz'] / 1000:g} {SF.fmt_khz(e['hz'])} {e['mode']} "
                                              f"{e['group']} {e['note']}".lower().replace(",", ".")]
         self._shown = rows
         self.fmodel.set_rows(rows)
+        hh = self.table.horizontalHeader()
+        hh.setSortIndicator(FreqModel.COLS.index(key),
+                            Qt.SortOrder.DescendingOrder if rev else Qt.SortOrder.AscendingOrder)
+        self._refresh_markers()
+        self._sync_row_btns()
 
     def tune_entry(self, e: dict):
         if e["mode"] in dsp.MODES:
@@ -1702,23 +1823,213 @@ class SdrWindow(GlassPanel):
         self.tune_to(int(e["hz"]))
 
     def save_current(self):
+        """+ Save: the form with the frequency, mode and bandwidth you are on and an empty name. Already saved
+        (same frequency and mode): that entry opens instead, to change it."""
         hz = int(self.eng.vfo)
         e = next((x for x in self.entries if x["hz"] == hz and x["mode"] == self.mode), None)
-        if e is None:
+        if e is not None:
+            self.edit_entry(e)
+            return
+        grp = "HF" if hz < 30_000_000 else "VHF/UHF"
+        self._open_form(None, {"name": "", "hz": hz, "mode": self.mode, "bw": int(self.eng.demod.bw),
+                               "group": grp, "note": ""})
+
+    # ── the edit form under the list ──
+    def _build_form(self) -> QFrame:
+        f = QFrame()
+        f.setObjectName("sdrform")
+        f.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        f.setStyleSheet("QFrame#sdrform { background: rgba(255,154,31,0.05); border: 1px solid rgba(255,154,31,0.30);"
+                        " border-radius: 10px; }" + FIELD_QSS +
+                        f"QSpinBox {{ color: {S.TEXT}; background: rgba(255,255,255,0.05);"
+                        " border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 2px 8px; }"
+                        f"QSpinBox:focus {{ border-color: {S.ACCENT}; }}"
+                        "QLineEdit, QComboBox, QSpinBox { min-height: 26px; }")
+        g = QGridLayout(f)
+        g.setContentsMargins(10, 8, 10, 10)
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(6)
+        self.form_title = caps_label(t("sdr.f.new"))
+        g.addWidget(self.form_title, 0, 0, 1, 4)
+        self.f_name = QLineEdit()
+        self.f_name.setPlaceholderText(t("sdr.f.name_ph"))
+        self.f_name.returnPressed.connect(self._form_save)
+        self.f_freq = QLineEdit()
+        self.f_freq.setToolTip(t("sdr.f.freq_tip"))
+        self.f_freq.returnPressed.connect(self._form_save)
+        self.f_mode = QComboBox()
+        for m in dsp.MODES:
+            self.f_mode.addItem(m, m)
+        self.f_bw = QSpinBox()
+        self.f_bw.setRange(0, 250_000)
+        self.f_bw.setSingleStep(100)
+        self.f_bw.setSuffix(" Hz")
+        self.f_bw.setSpecialValueText("—")
+        self.f_bw.setToolTip(t("sdr.f.bw_tip"))
+        self.f_group = QComboBox()
+        for grp in SF.GROUPS:
+            self.f_group.addItem(t(f"sdr.group.{grp}"), grp)
+        self.f_note = QLineEdit()
+        self.f_note.setPlaceholderText(t("sdr.f.note"))
+        rows = ((t("sdr.col.name"), self.f_name, None, None),
+                (t("sdr.f.freq"), self.f_freq, t("sdr.col.mode"), self.f_mode),
+                (t("sdr.f.bw"), self.f_bw, t("sdr.m.group"), self.f_group),
+                (t("sdr.f.note"), self.f_note, None, None))
+        for r, (l1, w1, l2, w2) in enumerate(rows, start=1):
+            g.addWidget(label(l1, S.ui_font(11), S.MUTED), r, 0)
+            if w2 is None:
+                g.addWidget(w1, r, 1, 1, 3)
+            else:
+                g.addWidget(w1, r, 1)
+                g.addWidget(label(l2, S.ui_font(11), S.MUTED), r, 2)
+                g.addWidget(w2, r, 3)
+        g.setColumnStretch(1, 3)
+        g.setColumnStretch(3, 2)
+        b = QHBoxLayout()
+        cur = _btn(t("sdr.f.current"), h=28)          # take the receiver's frequency, mode, bandwidth
+        cur.setToolTip(t("sdr.f.current_tip"))
+        cur.clicked.connect(self._form_current)
+        b.addWidget(cur)
+        b.addStretch(1)
+        cancel = _btn(t("sdr.f.cancel"), h=28)
+        cancel.clicked.connect(self._close_form)
+        b.addWidget(cancel)
+        ok = _btn(t("sdr.f.save"), primary=True, h=28)
+        ok.clicked.connect(self._form_save)
+        b.addWidget(ok)
+        g.addLayout(b, len(rows) + 1, 0, 1, 4)
+        f.hide()
+        self.form = f
+        self._editing = None
+        return f
+
+    def _open_form(self, entry: dict | None, values: dict):
+        self._editing = entry
+        self.form_title.setText(t("sdr.f.edit") if entry is not None else t("sdr.f.new"))
+        self.f_name.setText(values.get("name", ""))
+        self.f_freq.setText(SF.fmt_khz(int(values["hz"])))
+        self.f_freq.setStyleSheet("")
+        i = self.f_mode.findData(values.get("mode"))
+        self.f_mode.setCurrentIndex(max(0, i))
+        self.f_bw.setValue(int(values.get("bw") or 0))
+        i = self.f_group.findData(values.get("group", "Other"))
+        self.f_group.setCurrentIndex(max(0, i))
+        self.f_note.setText(values.get("note", ""))
+        self.form.show()
+        self.f_name.setFocus()
+        self.f_name.selectAll()
+
+    def edit_entry(self, e: dict | None):
+        if e is not None:
+            self._open_form(e, e)
+
+    def _form_current(self):
+        """Take what the receiver is on now: frequency, mode and bandwidth."""
+        self.f_freq.setText(SF.fmt_khz(int(self.eng.vfo)))
+        self.f_mode.setCurrentIndex(max(0, self.f_mode.findData(self.mode)))
+        self.f_bw.setValue(int(self.eng.demod.bw))
+
+    def _close_form(self):
+        self.form.hide()
+        self._editing = None
+
+    def _form_save(self):
+        hz = parse_freq(self.f_freq.text())
+        if not hz:
+            self.f_freq.setStyleSheet(f"QLineEdit {{ border: 1px solid {S.RED}; }}")
+            self.f_freq.setFocus()
+            return
+        mode = self.f_mode.currentData()
+        name = self.f_name.text().strip()
+        if not name:                                     # left empty: band + mode, as before
             from modules.band_colors import band_of_khz
             b = band_of_khz(hz / 1000)
-            grp = "HF" if hz < 30_000_000 else "VHF/UHF"
-            e = {"name": f"{b} {self.mode}".strip() if b else f"{_fmt_hz(hz)} {self.mode}", "hz": hz,
-                 "mode": self.mode, "bw": int(self.eng.demod.bw), "group": grp, "note": ""}
+            name = f"{b} {mode}".strip() if b else f"{_fmt_hz(hz)} {mode}"
+        vals = {"name": name, "hz": int(hz), "mode": mode, "bw": int(self.f_bw.value()),
+                "group": self.f_group.currentData(), "note": self.f_note.text().strip()}
+        e = self._editing
+        if e is None:
+            e = dict(vals)
             self.entries.append(e)
-            SF.save(self.entries)
+        else:
+            e.update(vals)
+        SF.save(self.entries)
+        self._close_form()
         self.search.clear()
         self._filter()
-        row = self._shown.index(e)
-        self.table.selectRow(row)
-        ix = self.fmodel.index(row, 0)
-        self.table.scrollTo(ix)
-        self.table.edit(ix)                               # type a name right away
+        if e in self._shown:
+            row = self._shown.index(e)
+            self.table.selectRow(row)
+            self.table.scrollTo(self.fmodel.index(row, 0))
+
+    def _selected(self) -> dict | None:
+        rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+        if rows and 0 <= rows[0].row() < len(self._shown):
+            return self._shown[rows[0].row()]
+        return None
+
+    def _sync_row_btns(self):
+        on = self._selected() is not None
+        self.edit_btn.setEnabled(on)
+        self.del_btn.setEnabled(on)
+        if not on:
+            self._disarm_delete()
+
+    def _delete_clicked(self):
+        """🗑: the first click arms it (red, 3 s), the second deletes the selected frequency."""
+        e = self._selected()
+        if e is None:
+            return
+        if self._del_armed is e:
+            self._disarm_delete()
+            if self._editing is e:
+                self._close_form()
+            self._delete(e)
+            return
+        self._del_armed = e
+        self.del_btn.setText(t("sdr.del_confirm"))
+        self.del_btn.setStyleSheet(self._del_qss + f"QPushButton {{ color: {S.RED}; border-color: {S.RED}; }}")
+        self._del_timer.start()
+
+    def _disarm_delete(self):
+        if self._del_armed is None:
+            return
+        self._del_armed = None
+        self.del_btn.setText(t("sdr.del"))
+        self.del_btn.setStyleSheet(self._del_qss)
+
+    # ── sorting and markers ──
+    def _sort_key(self) -> tuple[str, bool]:
+        v = str(getattr(self.cfg, "sdr_freq_sort", "freq") or "freq")
+        key = v.lstrip("-")
+        return (key if key in SORT_KEYS else "freq"), v.startswith("-")
+
+    def _sort_clicked(self, col: int):
+        key = FreqModel.COLS[col]
+        cur, rev = self._sort_key()
+        rev = (not rev) if key == cur else False
+        self.cfg.sdr_freq_sort = ("-" if rev else "") + key
+        save_config(self.cfg)
+        self._filter()
+
+    def _markers_toggled(self, on: bool):
+        self.cfg.sdr_markers = bool(on)
+        save_config(self.cfg)
+        self._refresh_markers()
+
+    def _refresh_markers(self):
+        if not hasattr(self, "pano"):
+            return
+        if not getattr(self.cfg, "sdr_markers", True):
+            self.pano.markers = []
+        else:
+            from modules.band_colors import band_of_khz, band_color
+            out = []
+            for e in self.entries:
+                b = band_of_khz(e["hz"] / 1000)
+                out.append((int(e["hz"]), e["name"], band_color(b) if b else S.CYAN_LIGHT, e))
+            self.pano.markers = out
+        self.pano.update()
 
     def _row_menu(self, pos):
         ix = self.table.indexAt(pos)
@@ -1727,6 +2038,7 @@ class SdrWindow(GlassPanel):
         e = self._shown[ix.row()]
         m = _menu(self)
         m.addAction(t("sdr.m.tune"), lambda: self.tune_entry(e))
+        m.addAction(t("sdr.m.edit"), lambda: self.edit_entry(e))
         m.addAction(t("sdr.m.rename"), lambda: self.table.edit(self.fmodel.index(ix.row(), 0)))
         m.addAction(t("sdr.m.update"), lambda: self._update_entry(e))
         g = m.addMenu(t("sdr.m.group"))

@@ -930,9 +930,6 @@ class SatelliteLayer(QGraphicsItem):
     def zone_changed(self) -> Signal:
         return self._sig.zone_changed
 
-    def set_ping_enabled(self, on: bool):
-        self._ping_enabled = on
-
     def set_overlay_font_size(self, size: int):
         self._overlay_font_size = max(6, size)
         self.update()

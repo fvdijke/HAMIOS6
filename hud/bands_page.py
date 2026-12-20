@@ -16,7 +16,7 @@ import math
 import datetime as _dt
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                QPushButton, QButtonGroup, QToolTip, QFrame)
 
@@ -77,18 +77,7 @@ class BandRadar(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         c, r_in, r_out, ring = self._geom()
-        pal = []
-        for col, a in zip(S.LEVEL_COLORS, S.LEVEL_ALPHA):         # zelfde kleuren als 'Banden nu'
-            q = QColor(col)
-            q.setAlpha(a)
-            pal.append(q)
-        for bi, band in enumerate(BM.RADAR_BANDS):
-            r0, r1 = r_in + bi * ring + 1, r_in + (bi + 1) * ring - 1
-            vals = self.grid.get(band, [0] * 24)       # per UTC-uur
-            for h in range(24):                         # h = uur in QTH-tijd
-                a0, a1 = _ang(h) + 0.6, _ang(h + 1) - 0.6
-                path = _segment(c, r0, r1, a0, a1)
-                p.fillPath(path, pal[BM.level_for(vals[(h - self.off) % 24])])
+        p.drawPixmap(0, 0, self._rings_pixmap(c, r_in, ring))   # the 240 segments: redrawn only on a change
         # bandnamen in de opening
         f = S.mono_font(max(9, int(ring * 0.62)), QFont.Weight.Bold)
         p.setFont(f)
@@ -141,6 +130,36 @@ class BandRadar(QWidget):
             p.setFont(S.mono_font(11, QFont.Weight.DemiBold))
             p.drawText(QRectF(c.x() - 80, c.y() + r_in * 0.47, 160, 16), Qt.AlignmentFlag.AlignCenter,
                        f"QTH {self.qth}")
+
+    _rings_key = None
+    _rings_pix = None
+
+    def _rings_pixmap(self, c, r_in, ring) -> QPixmap:
+        """Band rings × 24 hours as one picture; made again only when size, data or time offset change."""
+        dpr = self.devicePixelRatioF()
+        key = (self.width(), self.height(), dpr, self.off,
+               tuple(tuple(self.grid.get(b, ())) for b in BM.RADAR_BANDS))
+        if key == self._rings_key and self._rings_pix is not None:
+            return self._rings_pix
+        pix = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
+        pix.setDevicePixelRatio(dpr)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pal = []
+        for col, a in zip(S.LEVEL_COLORS, S.LEVEL_ALPHA):         # zelfde kleuren als 'Banden nu'
+            q = QColor(col)
+            q.setAlpha(a)
+            pal.append(q)
+        for bi, band in enumerate(BM.RADAR_BANDS):
+            r0, r1 = r_in + bi * ring + 1, r_in + (bi + 1) * ring - 1
+            vals = self.grid.get(band, [0] * 24)       # per UTC-uur
+            for h in range(24):                         # h = uur in QTH-tijd
+                a0, a1 = _ang(h) + 0.6, _ang(h + 1) - 0.6
+                p.fillPath(_segment(c, r0, r1, a0, a1), pal[BM.level_for(vals[(h - self.off) % 24])])
+        p.end()
+        self._rings_key, self._rings_pix = key, pix
+        return pix
 
     def mouseMoveEvent(self, ev):
         c, r_in, r_out, ring = self._geom()

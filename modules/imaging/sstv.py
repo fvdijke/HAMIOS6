@@ -253,13 +253,6 @@ class Picture:
         return self.lines >= self.mode.height
 
 
-@dataclass
-class _Lock:
-    a: float = 0.0
-    b: float = 0.0
-    found: list = field(default_factory=list)
-
-
 def _find_syncs(f: np.ndarray, rate: int, mode: Mode, t0: int, groups: int):
     """Sync pulse starts per group: [(group, sample)] for the pulses that are clearly there.
     The search follows the pulses found so far (a straight line through them), so a sound card

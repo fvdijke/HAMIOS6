@@ -59,6 +59,10 @@ def _btn(text: str, w: int = 0, h: int = 32, checkable=False, min_w: int = 0) ->
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+
+# CW is received on one side: CW (CW-U) on the upper sideband, CW-R (CW-L) on the lower
+CW_SIDE = {"CW": "USB", "CW-U": "USB", "CW-R": "LSB", "CWR": "LSB", "CW-L": "LSB"}
+
 class _SMeter(QWidget):
     """30 segmenten zoals de mock-up: tot S9 cyaan, daarboven oranje."""
     SEGS = 30
@@ -245,6 +249,7 @@ class RigPanel(GlassPanel):
             b.clicked.connect(lambda _=False, mm=m: self._set_mode(mm))
             self.radio_row.addWidget(b)
             self.mode_btns[m] = b
+        self._mode_qss = {m: b.styleSheet() for m, b in self.mode_btns.items()}
         self.radio_row.addStretch(1)
         mid.addLayout(self.radio_row)
         h.addLayout(mid, 1)
@@ -335,8 +340,18 @@ class RigPanel(GlassPanel):
         from modules.panels5 import _CAT_DIGITAL
         cur = (cat.mode or "").upper()
         cur = "DATA" if cur in _CAT_DIGITAL else cur        # FT8, FT4, JS8 … run in the data mode
+        side = CW_SIDE.get(cur)                         # CW: the sideband it listens on lights up too (dashed)
         for m, b in self.mode_btns.items():
             b.setChecked(m == cur)
+            qss = self._mode_qss.get(m, "")
+            if m == side:
+                qss += (f"QPushButton {{ color: {S.ACCENT}; border: 1px dashed {S.ACCENT};"
+                        " background: rgba(255,154,31,0.06); }")
+                b.setToolTip(t("con.cw_side", mode=cur, side=side))
+            elif b.toolTip() and m in ("USB", "LSB"):
+                b.setToolTip(t("con.mode_tip", mode=m))
+            if b.styleSheet() != qss:
+                b.setStyleSheet(qss)
         self._style_bands()
         if not online:
             self.set_meters({})

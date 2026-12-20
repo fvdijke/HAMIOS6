@@ -31,10 +31,6 @@ def set_keep_minutes(minutes: float, rebase: bool = True, now: float | None = No
         _keep["since"] = now or time.time()
 
 
-def keep_s() -> float:
-    return _keep["s"]
-
-
 def age_frac(t: float, now: float) -> float:
     """How far through its keep time a station heard at t is (0 … 1 and beyond); 0 for good."""
     if not _keep["s"]:

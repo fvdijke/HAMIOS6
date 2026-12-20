@@ -46,8 +46,7 @@ from .theme import surface_bg as _surface_bg
 from . import history as _hist_csv
 from . import qtime as _QT
 from .i18n import tr, language_changed
-from .propagation import (ENGINE as _PROP, is_day as _prop_is_day,
-                          representative_time as _prop_rep_time)
+from .propagation import ENGINE as _PROP, representative_time as _prop_rep_time
 
 
 
@@ -228,13 +227,6 @@ def _prop_source_tip(c) -> str:
                   age=int(c.measured.age_s() // 60), w=int(round(c.cal_weight * 100)))
     return tr("prop.src.model")
 
-
-
-def _rel_color(rel: float) -> QColor:
-    if rel >= 0.7: return QColor("#4CAF50")
-    if rel >= 0.4: return QColor("#FFC107")
-    if rel >= 0.15: return QColor("#FF9800")
-    return QColor("#555A60")
 
 
 # ── BandRelWidget ─────────────────────────────────────────────────────────────
@@ -458,12 +450,6 @@ class BandRelWidget(QWidget):
     def set_cfg(self, cfg):
         self._cfg = cfg
         self._recalc()
-
-    @staticmethod
-    def _is_day_at_qth(qth_lat: float, qth_lon: float) -> bool:
-        """Dag/nacht via werkelijke zonsstand op de QTH (centraal model)."""
-        return _prop_is_day(qth_lat, qth_lon)
-
 
     def set_data(self, solar: dict):
         try:
@@ -979,38 +965,8 @@ def _gap_limit(data: list) -> float:
     return max(0.75, 4 * median)
 
 
-class SolarHistChart(QWidget):
-    """SFI + Kp historiek — leest uit HAMIOS_history.csv."""
-
-    _SEL_H  = 14
-    _RANGES = [("24h", 24), ("7d", 168), ("30d", 720), ("1j", 8760)]
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._hours = 24.0
-        self._range_rects: list = []
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setMinimumHeight(80)
-        self.setCursor(Qt.PointingHandCursor)
-        t = QTimer(self)
-        t.timeout.connect(self.update)
-        t.start(60_000)
-
-    def set_hours(self, h: float):
-        self._hours = h
-        self.update()
-
-    def set_data(self, solar: dict):
-        self.update()
-
-    def mousePressEvent(self, event):
-        px, py = event.position().x(), event.position().y()
-        for hours, (rx, ry, rw, rh) in self._range_rects:
-            if rx <= px <= rx + rw and ry <= py <= ry + rh:
-                self._hours = float(hours)
-                self.update()
-                return
-        super().mousePressEvent(event)
+class _RangeSelectorMixin:
+    """Range buttons top right of a history chart, shared by both history charts."""
 
     def _draw_range_selector(self, p: QPainter, W: int):
         f7 = QFont("Segoe UI", 7)
@@ -1030,6 +986,36 @@ class SolarHistChart(QWidget):
             rects.append((hours, (x, 1, tw, self._SEL_H - 2)))
             x -= 2
         self._range_rects = rects
+
+
+class SolarHistChart(_RangeSelectorMixin, QWidget):
+    """SFI + Kp historiek — leest uit HAMIOS_history.csv."""
+
+    _SEL_H  = 14
+    _RANGES = [("24h", 24), ("7d", 168), ("30d", 720), ("1j", 8760)]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hours = 24.0
+        self._range_rects: list = []
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
+        self.setMinimumHeight(80)
+        self.setCursor(Qt.PointingHandCursor)
+        t = QTimer(self)
+        t.timeout.connect(self.update)
+        t.start(60_000)
+
+    def set_data(self, solar: dict):
+        self.update()
+
+    def mousePressEvent(self, event):
+        px, py = event.position().x(), event.position().y()
+        for hours, (rx, ry, rw, rh) in self._range_rects:
+            if rx <= px <= rx + rw and ry <= py <= ry + rh:
+                self._hours = float(hours)
+                self.update()
+                return
+        super().mousePressEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -1128,7 +1114,7 @@ class SolarHistChart(QWidget):
         p.drawText(PL + 2, PT, 24, 10, Qt.AlignLeft, "SFI")
 
 
-class BandHistChart(QWidget):
+class BandHistChart(_RangeSelectorMixin, QWidget):
     """Band-betrouwbaarheid historiek per band — leest uit HAMIOS_history.csv."""
 
     SHOW   = ["160m","80m","60m","40m","30m","20m","17m","15m","12m","10m","6m"]
@@ -1243,26 +1229,6 @@ class BandHistChart(QWidget):
 
         # Legenda onder tijdlabels
         self._draw_legend(p, W, H)
-
-    def _draw_range_selector(self, p: QPainter, W: int):
-        """Teken tijdbereik-knoppen bovenaan de grafiek."""
-        f7 = QFont("Segoe UI", 7)
-        p.setFont(f7)
-        fm   = p.fontMetrics()
-        x    = W - 4
-        rects = []
-        for label, hours in reversed(self._RANGES):
-            tw = fm.horizontalAdvance(label) + 10
-            x -= tw
-            active = int(self._hours) == hours
-            bg = QColor(ACCENT) if active else QColor(BG_PANEL)
-            fg = QColor("#1A1D22") if active else QColor(TEXT_DIM)
-            p.fillRect(x, 1, tw, self._SEL_H - 2, bg)
-            p.setPen(fg)
-            p.drawText(x, 1, tw, self._SEL_H - 2, Qt.AlignCenter, label)
-            rects.append((hours, (x, 1, tw, self._SEL_H - 2)))
-            x -= 2
-        self._range_rects = rects
 
     def _draw_legend(self, p: QPainter, W: int, H: int):
         """Teken twee rijen met klikbare band-labels.
@@ -2118,12 +2084,6 @@ _ANT_DB   = {
     "Beam ~10dBi":     10,
     "Stack 2×Yagi":    13,
 }
-
-
-def _set_cb_text(cb: "QComboBox", text: str):
-    """Stel combobox in op text; valt terug op index 0 als niet gevonden."""
-    idx = cb.findText(text)
-    cb.setCurrentIndex(idx if idx >= 0 else 0)
 
 
 # PropAdvWidget is verhuisd naar advice_panel.py (P2: advies op basis van

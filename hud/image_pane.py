@@ -330,9 +330,6 @@ class ImagePane(QWidget):
         self.view.set_image(None, True)
         self.view.set_empty_text(t("img.decoding", name=name))
 
-    def current_image(self) -> np.ndarray | None:
-        return self.shifted(image_of(self.kind, self._result))
-
     def current_result(self):
         return self._result
 

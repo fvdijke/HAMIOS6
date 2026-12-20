@@ -72,9 +72,6 @@ class CatBar(GlassPanel):
         cat.state_changed.connect(lambda _st: self.refresh())
         self.refresh()
 
-    def set_rotor_heading(self, deg: float | None):
-        self.rotor.setText("" if deg is None else f"{deg:.0f}°")
-
     def refresh(self):
         st = self._cat.state
         online = st == "online"

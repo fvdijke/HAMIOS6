@@ -80,11 +80,6 @@ def play_beep(frequency: int, duration: int) -> None:
             pass
 
 
-def play_tick() -> None:
-    """Geigerteller-tick: één korte puls."""
-    play_beep(2800, 5)
-
-
 def play_sat_enter() -> None:
     """Satelliet komt QTH-zone binnen: één hoge ping."""
     play_beep(1400, 180)

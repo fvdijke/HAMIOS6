@@ -263,10 +263,6 @@ class HeaderBar(QWidget):
         from .version import RELEASES_URL
         QDesktopServices.openUrl(QUrl(RELEASES_URL))
 
-    def set_offline(self, offline: bool):
-        """Toon/verberg OFFLINE indicator."""
-        self._offline_lbl.setVisible(offline)
-
     def set_lightning_warning(self, text: str | None):
         """Toon (tekst) of verberg (None) de onweer-nabijheid waarschuwing."""
         if text:
@@ -427,13 +423,3 @@ def tz_name_lookup(lat: float, lon: float) -> str | None:
     return name
 
 
-def _tz_from_latlon(lat: float, lon: float):
-    """Tijdzone van (lat, lon) als tzinfo (blokkerend; terugval: systeemtijdzone)."""
-    import zoneinfo
-    name = tz_name_cached(lat, lon) or tz_name_lookup(lat, lon)
-    if name:
-        try:
-            return zoneinfo.ZoneInfo(name)
-        except Exception:
-            pass
-    return datetime.datetime.now().astimezone().tzinfo

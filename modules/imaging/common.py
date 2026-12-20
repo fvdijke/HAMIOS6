@@ -85,11 +85,6 @@ def freq_to_level(f: np.ndarray, black: float = 1500.0, white: float = 2300.0) -
     return np.clip((f - black) / (white - black), 0.0, 1.0)
 
 
-def sample_at(track: np.ndarray, t: np.ndarray, rate: int) -> np.ndarray:
-    """Values of a per-sample track at times t (s), linear interpolation."""
-    return np.interp(np.asarray(t) * rate, np.arange(len(track)), track, left=np.nan, right=np.nan)
-
-
 def tone(freqs_durs, rate: int, phase: float = 0.0) -> tuple[np.ndarray, float]:
     """Phase-continuous tone sequence [(Hz, s), ...] -> samples (encoders)."""
     out = []

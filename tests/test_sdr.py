@@ -188,9 +188,32 @@ class WindowTests(unittest.TestCase):
             self.assertGreater(w.eng.demod.level_db, -50)          # the AM station is in the passband
             self.assertIsNotNone(w.pano._img)                      # waterfall drawn
             n = len(w.entries)
-            w.save_current()                                        # + Save
+            w.save_current()                                        # + Save: form with an empty name
+            self.assertFalse(w.form.isHidden())
+            self.assertEqual(w.f_name.text(), "")
+            self.assertEqual(len(w.entries), n)                     # nothing saved yet
+            w.f_name.setText("Test AM")
+            w._form_save()
             self.assertEqual(len(w.entries), n + 1)
-            self.assertEqual(w.entries[-1]["mode"], "AM")
+            new = next(x for x in w.entries if x["name"] == "Test AM")
+            self.assertEqual((new["mode"], new["bw"]), ("AM", int(w.eng.demod.bw)))
+            self.assertTrue(any(m[3] is new for m in w.pano.markers))   # a flag in the waterfall
+            w.edit_entry(new)                                       # change it
+            w.f_name.setText("Changed")
+            w.f_bw.setValue(6000)
+            w._form_save()
+            self.assertEqual((new["name"], new["bw"]), ("Changed", 6000))
+            w.cfg.sdr_freq_sort = "freq"
+            w._sort_clicked(0)                                      # by name
+            names = [x["name"].lower() for x in w._shown]
+            self.assertEqual(names, sorted(names))
+            w._sort_clicked(0)                                      # again: reversed
+            self.assertEqual([x["name"].lower() for x in w._shown], sorted(names, reverse=True))
+            w.table.selectRow(w._shown.index(new))
+            w._delete_clicked()                                     # first click arms
+            self.assertIn(new, w.entries)
+            w._delete_clicked()                                     # second deletes
+            self.assertNotIn(new, w.entries)
             e = next(x for x in w.entries if x["mode"] == "WFM")
             w.tune_entry(e)                                         # a list entry: mode, bandwidth, frequency
             self.assertEqual(w.mode, "WFM")

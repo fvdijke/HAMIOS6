@@ -105,6 +105,18 @@ class HudPagesTests(unittest.TestCase):
         rig.refresh()
         self.assertTrue(rig.mode_btns["LSB"].isChecked())
         self.assertFalse(rig.mode_btns["DATA"].isChecked())
+        self.cat.mode = "CW"                                              # CW: USB shown as its sideband (dashed)
+        rig.refresh()
+        self.assertTrue(rig.mode_btns["CW"].isChecked())
+        self.assertIn("dashed", rig.mode_btns["USB"].styleSheet())
+        self.assertNotIn("dashed", rig.mode_btns["LSB"].styleSheet())
+        self.cat.mode = "CW-R"
+        rig.refresh()
+        self.assertIn("dashed", rig.mode_btns["LSB"].styleSheet())
+        self.assertNotIn("dashed", rig.mode_btns["USB"].styleSheet())
+        self.cat.mode = "LSB"
+        rig.refresh()
+        self.assertNotIn("dashed", rig.mode_btns["LSB"].styleSheet())
         self.assertLessEqual(rig.smeter.height(), 8)                      # the S-meter is a small card now
         rig.set_meters({"s": 160, "tx": False})
         self.assertTrue(rig.s_val.text().startswith("S9+"))

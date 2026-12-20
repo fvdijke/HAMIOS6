@@ -139,6 +139,9 @@ class AppConfig:
     sdr_freq:           int   = 7_130_000
     sdr_mode:           str   = "LSB"
     sdr_bw:             dict  = field(default_factory=dict)   # mode → bandwidth Hz
+    sdr_freq_sort:      str   = "freq"      # SDR › My frequencies: sort column (name/freq/mode/bw), "-" = reversed
+    freq_antenna:       dict  = field(default_factory=dict)   # Hz (str) → antenna port picked for that frequency
+    sdr_markers:        bool  = True        # SDR: saved frequencies as flags in the waterfall
     sdr_rate:           dict  = field(default_factory=dict)   # kind → sample rate
     sdr_controls:       dict  = field(default_factory=dict)   # kind → {control: value}
     sdr_volume:         int   = 70

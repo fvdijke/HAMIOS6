@@ -215,16 +215,37 @@ def on_tune_button(table, index) -> bool:
     x = table.viewport().mapFromGlobal(QCursor.pos()).x()
     left = table.columnViewportPosition(index.column())
     if x < left or x > left + table.columnWidth(index.column()):
-        return True                                     # (geen muis, b.v. toetsenbord of test)
-    return x <= left + 6 + 78
+        hit = True                                      # (geen muis, b.v. toetsenbord of test)
+    else:
+        hit = x <= left + 6 + 78
+    if hit:                                             # this row, not every row of the same kHz, says 'Tuned'
+        m = table.model()
+        hz = m.tune_hz(index.row()) if hasattr(m, "tune_hz") else None
+        _TUNED_ROW[0] = (int(hz), row_key(m, index.row())) if hz else None
+    return hit
+
+
+def row_is_tuned(model, row: int, hz) -> bool:
+    """The radio is on this row's frequency, and (when tuned from a list row) this is that row."""
+    if hz is None or hz != _TUNED[0]:
+        return False
+    return _TUNED_ROW[0] is None or row_key(model, row) == _TUNED_ROW[0][1]
+
+
+def row_key(model, row: int) -> tuple:
+    """What a list row shows (station, times, target …): tells rows of the same frequency apart."""
+    return tuple(model.index(row, c).data() for c in range(model.columnCount()))
 
 
 _TUNE_OK = [lambda: True]          # gezet door ListenPage (CAT-status)
 _TUNED = [None]                    # hz waarop het laatst is afgestemd: die knop staat 'aan'
+_TUNED_ROW = [None]                # (hz, row_key) of the list row tuned from, or None (tuned elsewhere)
 
 
 def set_tuned(hz: int | None):
     _TUNED[0] = int(hz) if hz else None
+    if _TUNED_ROW[0] is not None and _TUNED_ROW[0][0] != _TUNED[0]:
+        _TUNED_ROW[0] = None                       # tuned from somewhere else: no particular row
     from .tuned import BUS
     BUS.changed.emit()                             # every Tune button of this frequency: green
 
@@ -338,7 +359,7 @@ class ListDelegate(QStyledItemDelegate):
                     else:
                         p.setPen(QColor(255, 255, 255, 80))
                     p.drawText(hr, Qt.AlignmentFlag.AlignCenter, txt)
-            on = ok and hz is not None and hz == _TUNED[0]          # hierop afgestemd: omgekeerd
+            on = ok and row_is_tuned(model, index.row(), hz)        # hierop afgestemd: omgekeerd
             edge = QColor(S.GREEN) if on else (QColor(255, 154, 31, 140) if ok else QColor(255, 255, 255, 30))
             p.setPen(QPen(edge, 1))
             p.setBrush(QColor(S.GREEN) if on else Qt.BrushStyle.NoBrush)
@@ -633,9 +654,18 @@ class SelectedPanel(GlassPanel):
         self.ant_msg.setText(txt if isinstance(txt, str) else "")
 
     def _set_ant(self, port: int):
+        """ANT 1/2: switch the radio, and keep that port for this frequency (switched to again on tuning)."""
         ok, msg = self._core.set_antenna(port)
         if not ok:
             self.say(t("ant.set_failed") + (f": {msg}" if msg else ""), S.RED)
+        else:
+            hz = self._tune_hz(0)
+            if hz:
+                from modules import antenna_map as AM
+                from modules.config import save_config
+                AM.remember(self._core.cfg, hz, port)
+                save_config(self._core.cfg)
+                self.say(t("ant.saved", port=port), S.GREEN)
         self._show_ant()
 
     def _tune_hz(self, i: int):

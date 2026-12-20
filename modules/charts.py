@@ -782,15 +782,6 @@ class HistoryStore:
         except Exception:
             pass
 
-    def get_hours(self, hours: float) -> list[tuple[float, float, float]]:
-        """→ [(hours_ago, sfi, k_index), ...] oudste eerst."""
-        now = time.time()
-        cutoff = now - hours * 3600
-        with self._lock:
-            raw = [d for d in self._data if d[0] >= cutoff]
-        return [((now - d[0]) / 3600, d[1], d[2]) for d in raw]
-
-
 # Singleton instantie
 history = HistoryStore()
 
@@ -883,10 +874,6 @@ class BzChart(QWidget):
 
     def set_data(self, pts: list):
         self._pts = pts
-        self.update()
-
-    def set_range(self, nT: float):
-        self._bz_range = max(10.0, nT)
         self.update()
 
     def paintEvent(self, event):

@@ -68,11 +68,6 @@ class TuneGate(QObject):
         self._wants[w] = bool(want)
         self._apply(w)
 
-    def set_tip(self, w, tip: str):
-        """Tip voor als afstemmen wel kan (de knop zet die zelf, b.v. per frequentie)."""
-        self._tips[w] = tip
-        self._apply(w)
-
     def _apply(self, w):
         try:
             fn = self._allow.get(w)

@@ -811,11 +811,21 @@ class Core(QObject):
         from modules import antenna_map as AM
         from .strings import t as _t
         bad = AM.mismatch(self.cfg, hz, self.antenna)
-        return _t("ant.warn", band=bad[0], want=bad[1], have=self.antenna) if bad else ""
+        if not bad:
+            return ""
+        if AM.for_freq(self.cfg, hz):
+            return _t("ant.warn_freq", want=bad[1], have=self.antenna)
+        return _t("ant.warn", band=bad[0], want=bad[1], have=self.antenna)
 
     def _on_antenna_read(self, hz: int, port: int):
         if port:
             self.antenna = port
+        from modules import antenna_map as AM
+        own = AM.for_freq(self.cfg, hz) if hz else None
+        if own and port and own != port:                 # a port saved for this frequency: switch to it
+            ok, _msg = self.set_antenna(own)
+            if ok:
+                return
         self.antenna_changed.emit(port)
         if hz and port:
             txt = self.antenna_text(hz)
@@ -936,11 +946,11 @@ class Core(QObject):
             tles = {n: sat._tle[n] for n in sat._selected if n in sat._tle}
         return tles, self.cfg.qth_lat, self.cfg.qth_lon
 
-    # ── satellieten: zone-ping en TLE-leeftijd (= v5 mainwindow) ─────────────
+    # ── satellieten: zone-ping en TLE-leeftijd (overgenomen uit v5) ─────────────
     def _check_sat_zone(self):
         import math
         from modules.layers import _qth_in_footprint
-        from modules.mainwindow import _sat_elevation
+        from modules.sat_passes import sat_elevation as _sat_elevation
         from modules.sound import play_sat_enter, play_sat_exit
         R = 6371.0
         sat = self.map._sat_layer

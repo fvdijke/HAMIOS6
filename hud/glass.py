@@ -99,10 +99,6 @@ class IconButton(QPushButton):
         self.setFlat(True)
         self.setStyleSheet("QPushButton { border: none; background: transparent; }")
 
-    def set_badge(self, text: str):
-        self._badge = text
-        self.update()
-
     def paintEvent(self, _ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)

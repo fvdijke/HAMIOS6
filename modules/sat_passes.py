@@ -125,6 +125,16 @@ _COMPASS = {"nl": ("N", "NO", "O", "ZO", "Z", "ZW", "W", "NW"),
             "fr": ("N", "NE", "E", "SE", "S", "SO", "O", "NO")}
 
 
+
+def sat_elevation(sat_lat: float, sat_lon: float, alt_km: float,
+                  qth_lat: float, qth_lon: float, R: float = 6371.0) -> float:
+    """Elevatiehoek (graden) van de satelliet gezien vanaf de QTH (topocentrisch)."""
+    import math
+    r = R + alt_km
+    la, lo = math.radians(sat_lat), math.radians(sat_lon)
+    ecef = (r * math.cos(la) * math.cos(lo), r * math.cos(la) * math.sin(lo), r * math.sin(la))
+    return look_angles(ecef, qth_lat, qth_lon)[1]
+
 def compass(az: float) -> str:
     from .i18n import get_language
     names = _COMPASS.get(get_language(), _COMPASS["en"])

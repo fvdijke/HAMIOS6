@@ -196,7 +196,8 @@ class EibiModel(QAbstractTableModel):
             if k == "station":
                 return f"{r.name} · {r.itu_full}"
             if k in ("lang", "target"):
-                return r.lang_full if k == "lang" else r.target_full
+                v = r.lang_full if k == "lang" else r.target_full
+                return f"{v}\n{t('listen.click_filter')}" if v and not r.user else v
         if role == Qt.ItemDataRole.ForegroundRole:
             if r.user and k in ("khz", "station"):
                 return QColor(S.ACCENT)
@@ -415,6 +416,12 @@ class EibiView(QWidget):
     def _clicked(self, index):
         r = self.model.recs[index.row()]
         d = detail_for(r)
+        col = COLS[index.column()]
+        if col in ("lang", "target") and not r.user:       # click a language/target: filter on it (again: all)
+            cb, val = (self.lang, r.lang_full) if col == "lang" else (self.target, r.target_full)
+            i = cb.findData(val) if val else -1
+            if i >= 0:
+                cb.setCurrentIndex(0 if cb.currentIndex() == i else i)
         self.picked.emit(d)
         from .listen_common import on_src_switch, row_tune_allowed
         if COLS[index.column()] != "tune" or not d.get("tunes"):

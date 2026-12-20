@@ -10,7 +10,6 @@ import datetime
 from ._appdir import APP_DIR as _HERE
 
 _RESOURCES_FILE = os.path.join(_HERE, "config", "hamios_resources.json")
-_DEFAULTS_FILE = os.path.join(_HERE, "config", "hamios_resources_defaults.json")
 
 
 def get_eibi_url() -> str:
@@ -113,15 +112,6 @@ class ResourceConfig:
     """Manage custom resource URLs."""
 
     @staticmethod
-    def save_defaults():
-        """Save current DEFAULT_RESOURCES to defaults file."""
-        try:
-            with open(_DEFAULTS_FILE, "w", encoding="utf-8") as f:
-                json.dump(DEFAULT_RESOURCES, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"Failed to save defaults: {e}")
-
-    @staticmethod
     def load_resources() -> dict:
         """Laad custom resource URLs of gebruik defaults."""
         try:
@@ -141,31 +131,3 @@ class ResourceConfig:
         except Exception as e:
             print(f"Failed to save resources: {e}")
 
-    @staticmethod
-    def get_resource(key: str) -> dict:
-        """Haal specifieke resource op."""
-        resources = ResourceConfig.load_resources()
-        return resources.get(key, {})
-
-    @staticmethod
-    def update_resource(key: str, url: str) -> bool:
-        """Update resource URL."""
-        resources = ResourceConfig.load_resources()
-        if key not in resources:
-            return False
-        resources[key]["url"] = url
-        ResourceConfig.save_resources(resources)
-        return True
-
-    @staticmethod
-    def reset_to_defaults() -> bool:
-        """Reset alle resources naar defaults."""
-        ResourceConfig.save_resources(DEFAULT_RESOURCES.copy())
-        return True
-
-    @staticmethod
-    def get_categories() -> list:
-        """Geef lijst van unieke categorieën."""
-        resources = ResourceConfig.load_resources()
-        categories = sorted(set(r.get("category", "") for r in resources.values()))
-        return categories

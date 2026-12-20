@@ -14,47 +14,6 @@ _LAYOUTS_FILE = os.path.join(_HERE, "config", "hamios_layouts.json")
 _CONFIG_FILE  = os.path.join(_HERE, "config", "hamios_config.json")
 
 
-def _load_layouts() -> dict:
-    """Laad layouts — eerst uit config, dan uit legacy JSON."""
-    # Primair: hamios_config.json → "layouts"
-    try:
-        if os.path.exists(_CONFIG_FILE):
-            with open(_CONFIG_FILE, encoding="utf-8") as f:
-                data = json.load(f)
-            if data.get("layouts"):
-                return data["layouts"]
-    except Exception:
-        pass
-    # Fallback: legacy hamios_layouts.json
-    try:
-        if os.path.exists(_LAYOUTS_FILE):
-            with open(_LAYOUTS_FILE, encoding="utf-8") as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {}
-
-
-def _save_layouts(layouts: dict):
-    """Sla layouts op in hamios_config.json → 'layouts' EN legacy JSON."""
-    # Primair: config
-    try:
-        data = {}
-        if os.path.exists(_CONFIG_FILE):
-            with open(_CONFIG_FILE, encoding="utf-8") as f:
-                data = json.load(f)
-        data["layouts"] = layouts
-        with open(_CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-    # Secundair: legacy (voor v4-tools en scripts die het nog lezen)
-    try:
-        with open(_LAYOUTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(layouts, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-
 from PySide6.QtCore import Signal, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
@@ -72,9 +31,6 @@ from .i18n import tr
 # ── Stylesheet constants ──────────────────────────────────────────────────────
 _STYLE_STATUS_OK = "color: #4CAF50; font-size: 8pt;"
 _STYLE_STATUS_ERR = "color: #EF5350; font-size: 8pt;"
-_STYLE_STATUS_DIM = f"color: {TEXT_DIM}; font-size: 7pt;"
-_STYLE_LABEL_DIM = f"color: {TEXT_DIM}; font-size: 8pt;"
-_STYLE_LABEL_DIM_SMALL = f"color: {TEXT_DIM}; font-size: 7pt; font-style: italic;"
 _STYLE_ERR_DIM = "color: #EF5350; font-size: 7pt;"
 _STYLE_OK_NO_SIZE = "color: #4CAF50;"
 _STYLE_ERR_NO_SIZE = "color: #EF5350;"
@@ -191,13 +147,6 @@ def _section(parent_layout: QVBoxLayout, title: str):
     lbl.setFont(QFont("Segoe UI", 8, QFont.Bold))
     lbl.setStyleSheet(f"color: {ACCENT}; padding-top: 4px;")
     parent_layout.addWidget(lbl)
-
-
-def _tab_scroll(content: QWidget) -> QScrollArea:
-    scroll = QScrollArea()
-    scroll.setWidgetResizable(True)
-    scroll.setWidget(content)
-    return scroll
 
 
 # ── Dialoog ───────────────────────────────────────────────────────────────────
@@ -1248,9 +1197,6 @@ class SettingsDialog(QDialog):
         return layout
 
     # ── Layout-acties ─────────────────────────────────────────────────────
-    def _current_layout_dict(self) -> dict:
-        """Lees huidge panel-geometrie + zichtbaarheid (legacy compat)."""
-        return self._get_current_layout_dict()
 
     def _apply_layout_dict(self, layout: dict):
         """Pas een opgeslagen layout toe op panelen én venster."""
@@ -1855,10 +1801,6 @@ class SettingsDialog(QDialog):
         if self._original_cfg:
             self.applied.emit(self._original_cfg)
         self.reject()
-
-    def current_config(self) -> AppConfig:
-        return self._cfg
-
 
 # ── Hulpfuncties ──────────────────────────────────────────────────────────────
 
