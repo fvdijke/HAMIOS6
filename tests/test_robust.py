@@ -156,8 +156,10 @@ class FakeRigctld:
                     time.sleep(s)
                 if line == "s":
                     c.sendall(b"0\n")
-                    time.sleep(0.05)
+                    time.sleep(0.2)                         # the second line comes later
                     c.sendall(b"VFOA\n")
+                elif line == "m":
+                    c.sendall(b"RPRT -11\n")
                 else:
                     c.sendall(b"14074000\n" if line == "f" else b"-20\n" if line.startswith("l STR") else b"0\n")
         except OSError:
@@ -182,18 +184,20 @@ class NetRigTests(unittest.TestCase):
         from modules import rig_net as R
         srv = FakeRigctld()
         self.addCleanup(srv.close)
-        with mock.patch.object(R, "TIMEOUT_S", 0.3):
+        with mock.patch.object(R, "TIMEOUT_S", 1.0):
             rig = R.NetRig("rigctld", f"127.0.0.1:{srv.port}")
             rig.open()
-            srv.slow, srv.slow_cmd = 0.6, "l STR"
+            srv.slow, srv.slow_cmd = 1.5, "l STR"
             with self.assertRaises(TimeoutError):
                 rig.levels()
             for _ in range(4):
                 self.assertEqual(rig.read_freq(), 14_074_000)
                 self.assertEqual(rig.levels()["strength_db"], -20)
                 time.sleep(0.15)
-            self.assertEqual(rig._cmd("s"), "0")           # two lines: the second is not left behind
-            time.sleep(0.15)
+            for _ in range(3):                             # two lines: the second is not left behind
+                self.assertEqual(rig._cmd("s"), "0")
+                self.assertEqual(rig.read_freq(), 14_074_000)
+            self.assertEqual(rig._cmd("m"), "RPRT -11")    # an error is one line: no waiting for a second
             self.assertEqual(rig.read_freq(), 14_074_000)
             rig.close()
 
@@ -209,7 +213,7 @@ class CatReconnectTests(unittest.TestCase):
         from modules import cat_interface as CI
         from modules import rig_net as R
         from modules.config import AppConfig
-        for obj, name, val in ((R, "TIMEOUT_S", 0.3), (CC, "RETRY_S", (0.2,)),
+        for obj, name, val in ((R, "TIMEOUT_S", 1.0), (CC, "RETRY_S", (0.2,)),
                                (CI.CatInterface, "_POLL_INTERVAL", 0.05)):
             p = mock.patch.object(obj, name, val)
             p.start()
@@ -237,8 +241,8 @@ class CatReconnectTests(unittest.TestCase):
 
     def test_one_slow_answer_does_not_lose_the_radio(self):
         srv, c = self._net()
-        srv.slow = 0.6
-        _spin(self.app, lambda: False, 1.5)
+        srv.slow = 1.5
+        _spin(self.app, lambda: False, 3)
         self.assertEqual(c.state, "online")
         self.assertNotIn("lost", self.states)
 

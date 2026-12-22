@@ -16,6 +16,8 @@ import xmlrpc.client
 
 DEFAULT_PORT = {"rigctld": 4532, "flrig": 12345, "rotctld": 4533}
 TIMEOUT_S = 2.0
+# rigctld-vragen met een antwoord van twee regels: split + TX-VFO, mode + doorlaat
+_TWO_LINES = ("s", "m")
 
 # HAMIOS-radiomodus (zie CatInterface._MODE_CODES) → Hamlib-modus
 _HAMLIB_MODES = {"LSB": "LSB", "USB": "USB", "CW": "CW", "CW-R": "CWR", "AM": "AM",
@@ -123,10 +125,11 @@ class NetRig:
                 self.is_open = False
                 raise
         self._drain()
-        buf = b""
+        buf, want = b"", 2 if line.strip() in _TWO_LINES else 1
         try:
             self._sock.sendall(line.encode("ascii") + b"\n")
-            while not buf.endswith(b"\n"):
+            # een foutantwoord ("RPRT -11") is altijd één regel
+            while not buf.endswith(b"\n") or (buf.count(b"\n") < want and not buf.startswith(b"RPRT")):
                 chunk = self._sock.recv(256)
                 if not chunk:
                     self.is_open = False
