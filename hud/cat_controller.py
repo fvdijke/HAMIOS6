@@ -11,17 +11,23 @@ Status (signaal state_changed):
     "online"      frequentie ontvangen
     "offline"     poort open, radio antwoordt niet
     "lost"        verbinding verbroken / openen mislukt
+
+Valt een verbinding die gewerkt heeft weg (USB los, rigctld gestopt), dan verbindt de
+controller vanzelf opnieuw, met een oplopende pauze (RETRY_S).
 """
 
 from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from modules import cat_interface as _cat_mod
 
 from .bands import BandStack, band_of
+
+
+RETRY_S = (3, 5, 10, 30)            # pauze vóór elke nieuwe poging; de laatste blijft gelden
 
 
 class CatController(QObject):
@@ -31,7 +37,8 @@ class CatController(QObject):
     meters_changed = Signal(dict)      # S-meter/TX/SWR/ALC/vermogen (alleen Yaesu)
     _meters_thread = Signal(object)
     _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
-    _connect_done = Signal(bool, str)
+    _connect_done = Signal(int, bool, str)   # int: nummer van de verbinding (zie _gen)
+    _poll_value   = Signal(int, object)      # poll-thread, met het nummer van de verbinding
     _start_signal = Signal()            # opnieuw verbinden nadat de oude poort dicht is
 
     def __init__(self, cfg, parent=None):
@@ -47,6 +54,10 @@ class CatController(QObject):
         self.meters: dict = {}
         self._meters_thread.connect(self._on_meters)
         self._connect_done.connect(self._on_connected)
+        self._poll_value.connect(self._on_poll_value)
+        self._gen = 0                  # nummer van de huidige verbinding: late meldingen van een oude vervallen
+        self._had_link = False         # met deze instellingen al eens verbonden geweest
+        self._tries = 0
         self._start_signal.connect(self.start)
         self._closing = None
 
@@ -82,22 +93,31 @@ class CatController(QObject):
             self._set_state("off")
             return
         self._set_state("connecting")
-        self._cat._cfg = self._cfg
-        self._cat._freq_callback = self._from_thread.emit
-        self._cat._meter_callback = self._meters_thread.emit
+        self._gen += 1
+        gen, cat = self._gen, self._cat
+        cat._cfg = self._cfg
+        cat._freq_callback = lambda v: self._poll_value.emit(gen, v)
+        cat._meter_callback = self._meters_thread.emit
 
         def work():
+            if gen != self._gen:            # intussen alweer gestopt
+                return
             try:
-                ok, msg = self._cat.connect()
+                ok, msg = cat.connect()
             except Exception as e:          # pragma: no cover - hardwarefout
                 ok, msg = False, str(e)
-            self._connect_done.emit(ok, msg)
+            if gen != self._gen:            # gestopt tijdens het verbinden: niets open laten
+                if ok:
+                    cat.disconnect()
+                return
+            self._connect_done.emit(gen, ok, msg)
 
         threading.Thread(target=work, daemon=True, name="cat-connect").start()
 
     def stop(self, wait: bool = False):
         """Verbinding sluiten in een achtergrond-thread: een COM-poort die niet
         reageert (USB-driver, radio uit) mag de HUD nooit laten hangen."""
+        self._gen += 1
         self._cat._freq_callback = None            # late meldingen van de oude verbinding negeren
         self._cat._meter_callback = None
         cat = self._cat
@@ -118,6 +138,7 @@ class CatController(QObject):
     def apply_config(self, cfg):
         """Na wijzigen van de instellingen: opnieuw verbinden indien nodig."""
         self._cfg = cfg
+        self._had_link, self._tries = False, 0
         old = self._cat
         self.stop()
         if getattr(cfg, "cat_enabled", False):
@@ -125,11 +146,13 @@ class CatController(QObject):
             self._cat = _cat_mod.CatInterface(cfg)
             _cat_mod.set_instance(self._cat)
             closing = getattr(self, "_closing", None)
+            gen = self._gen
 
             def later():
                 if closing is not None:
                     closing.join(timeout=5.0)     # zelfde poort: eerst de oude dicht
-                self._start_signal.emit()
+                if gen == self._gen:              # niet alweer gestopt of gewijzigd
+                    self._start_signal.emit()
 
             if closing is not None and old is not self._cat:
                 threading.Thread(target=later, daemon=True, name="cat-reconnect").start()
@@ -172,8 +195,32 @@ class CatController(QObject):
         return self.tune(self.stack.step(self._freq, direction))
 
     # ── intern ────────────────────────────────────────────────────────────────
-    def _on_connected(self, ok: bool, _msg: str):
-        self._set_state("connecting" if ok else "lost")
+    def _on_connected(self, gen: int, ok: bool, _msg: str):
+        if gen != self._gen:
+            return
+        if ok:
+            self._had_link = True
+            if self._state != "online":          # de eerste frequentie kan er al zijn
+                self._set_state("connecting")
+        else:
+            self._set_state("lost")
+            if self._had_link:
+                self._retry()
+
+    def _on_poll_value(self, gen: int, value):
+        if gen != self._gen:
+            return
+        self._on_poll(value)
+        if value is None and self._cat.broken:
+            self._had_link = True
+            self._retry()
+
+    def _retry(self):
+        """Over een paar tellen opnieuw verbinden, tenzij er intussen iets anders is gebeurd."""
+        wait = RETRY_S[min(self._tries, len(RETRY_S) - 1)]
+        self._tries += 1
+        gen = self._gen
+        QTimer.singleShot(int(wait * 1000), self, lambda: self.start() if gen == self._gen else None)
 
     def _on_poll(self, value):
         if value is None:
@@ -181,6 +228,7 @@ class CatController(QObject):
         elif value == -1:
             self._set_state("offline")
         elif value and value > 0:
+            self._tries = 0
             self._update_freq(int(value))
             self._set_state("online")
 

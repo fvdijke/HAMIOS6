@@ -132,6 +132,9 @@ def _base_call(call: str) -> str:
         return ""
     if len(parts) == 1:
         return parts[0]
+    # vooraan is zo'n achtervoegsel juist een landprefix: M/DL1ABC zendt uit vanuit Engeland
+    if parts[0] in {"M", "MM", "AM", "B", "LH", "R"} and len(parts[1]) >= 3 and any(c.isdigit() for c in parts[1]):
+        return parts[0]
     junk = {"P", "M", "MM", "AM", "QRP", "A", "B", "LH", "R", "T"}
     parts = [p for p in parts if p not in junk and not p.isdigit()] or parts[:1]
     if len(parts) == 1:

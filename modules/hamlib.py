@@ -240,6 +240,7 @@ class Rigctld:
         self.tcp_port = 0
         self.proc: subprocess.Popen | None = None
         self._log = None
+        self._closed = False
 
     @property
     def address(self) -> str:
@@ -251,14 +252,17 @@ class Rigctld:
         self.tcp_port = _free_port()
         cmd = command(self.exe, self.model, self.port, self.baud, self.tcp_port, **self.serial_opts)
         self._log = tempfile.TemporaryFile()
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self._log, stderr=self._log,
-                                     **_popen_flags())
+        proc = self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self._log, stderr=self._log,
+                                            **_popen_flags())
         deadline = time.monotonic() + self.START_TIMEOUT_S
         while time.monotonic() < deadline:
-            if self.proc.poll() is not None:
+            if self._closed:                         # close() uit een andere thread tijdens het starten
+                self.close()
+                raise RuntimeError("rigctld start cancelled")
+            if proc.poll() is not None:
                 msg = self._tail()
                 self.close()
-                raise RuntimeError(msg or f"rigctld stopped (exit {self.proc.returncode if self.proc else '?'})")
+                raise RuntimeError(msg or f"rigctld stopped (exit {proc.returncode})")
             try:
                 with socket.create_connection(("127.0.0.1", self.tcp_port), timeout=0.3):
                     return
@@ -268,11 +272,12 @@ class Rigctld:
         raise RuntimeError("rigctld did not start in time")
 
     def _tail(self) -> str:
-        if self._log is None:
+        log = self._log
+        if log is None:
             return ""
         try:
-            self._log.seek(0)
-            lines = [ln.strip() for ln in self._log.read().decode("utf-8", "replace").splitlines() if ln.strip()]
+            log.seek(0)
+            lines = [ln.strip() for ln in log.read().decode("utf-8", "replace").splitlines() if ln.strip()]
         except (OSError, ValueError):
             return ""
         err = [ln for ln in lines if "error" in ln.lower() or "fail" in ln.lower() or "unable" in ln.lower()]
@@ -283,6 +288,7 @@ class Rigctld:
         return self.proc is not None and self.proc.poll() is None
 
     def close(self):
+        self._closed = True
         p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
             p.terminate()
@@ -290,12 +296,12 @@ class Rigctld:
                 p.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 p.kill()
-        if self._log is not None:
+        log, self._log = self._log, None
+        if log is not None:
             try:
-                self._log.close()
+                log.close()
             except OSError:
                 pass
-            self._log = None
 
 
 # ── meters ───────────────────────────────────────────────────────────────────

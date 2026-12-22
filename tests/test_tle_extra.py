@@ -1,5 +1,6 @@
 """6.0.11: extra satellietgroepen van CelesTrak (Landsat e.d.), rustig opgehaald."""
 
+import datetime as _dt
 import os
 import sys
 import tempfile
@@ -8,7 +9,16 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-ISS1 = "1 25544U 98067A   26326.17166235  .00010101  00000-0  18757-3 0  9994"
+
+
+def _fresh(line1: str) -> str:
+    """The same TLE line with yesterday's epoch and a new checksum: old TLEs are refused."""
+    d = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)
+    body = f"{line1[:18]}{d:%y%j}{line1[23:68]}"
+    return body + str(sum(int(c) if c.isdigit() else c == "-" for c in body) % 10)
+
+
+ISS1 = _fresh("1 25544U 98067A   26326.17166235  .00010101  00000-0  18757-3 0  9994")
 ISS2 = "2 25544  51.6321 238.2738 0007393  52.3454 307.8204 15.49546258596247"
 LS1, LS2 = ISS1.replace("25544", "49260"), ISS2.replace("25544", "49260")   # 'Landsat 9'
 

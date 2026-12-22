@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import time
+from html import escape
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
@@ -188,13 +189,13 @@ class DigiStationsLayer(QGraphicsItem):
         call = s.get("call", key)
         i = s.get("info", {})
         col = band_color(s.get("band", ""))                     # call in the band colour, as on the map
-        head = f"<b style='color:{col};font-size:10pt;'>{call}</b>"
+        head = f"<b style='color:{col};font-size:10pt;'>{escape(call)}</b>"
         if i.get("country"):
-            head += f"  <span style='color:#C8D0DC;'>{i['country']}</span>"
+            head += f"  <span style='color:#C8D0DC;'>{escape(str(i['country']))}</span>"
         rows = [head]
         where = []
         if i.get("grid"):
-            where.append(f"<b>{i['grid']}</b>")
+            where.append(f"<b>{escape(str(i['grid']))}</b>")
         if i.get("km"):
             where.append(f"{i['km']} km")
         if i.get("bearing") is not None:
@@ -215,7 +216,7 @@ class DigiStationsLayer(QGraphicsItem):
         if sig:
             rows.append("  ".join(sig))
         if i.get("msg"):
-            rows.append(f"<span style='color:#9be7ff;font-family:Consolas,monospace;'>{i['msg']}</span>")
+            rows.append(f"<span style='color:#9be7ff;font-family:Consolas,monospace;'>{escape(str(i['msg']))}</span>")
         ago = max(0, int((time.time() - s["t"]) / 60))
         when = time.strftime("%H:%M:%S", time.gmtime(s["t"]))
         more = f" · {s.get('n', 1)}×" if s.get("n", 1) > 1 else ""

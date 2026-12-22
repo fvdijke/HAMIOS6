@@ -26,20 +26,22 @@ _LAYOUTS_FILE = os.path.join(_HERE, "config", "hamios_layouts.json")   # legacy 
 
 # ── Interne helpers ───────────────────────────────────────────────────────────
 
-def _load_cfg() -> dict:
+def _load_cfg() -> dict | None:
+    """Inhoud van het configbestand; None als het er is maar niet te lezen valt."""
+    if not os.path.exists(_CONFIG_FILE):
+        return {}
     try:
-        if os.path.exists(_CONFIG_FILE):
-            with open(_CONFIG_FILE, encoding="utf-8") as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {}
+        with open(_CONFIG_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 def _save_cfg(data: dict):
     try:
-        with open(_CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        from .safe_json import write
+        write(_CONFIG_FILE, data)
     except Exception:
         pass
 
@@ -58,8 +60,9 @@ def save_geom(widget, name: str):
 
     # Stap 1: JSON bijwerken
     data = _load_cfg()
-    data.setdefault("dialog_geometries", {})[name] = geom
-    _save_cfg(data)
+    if data is not None:                 # onleesbaar: niet vervangen door alleen een vensterpositie
+        data.setdefault("dialog_geometries", {})[name] = geom
+        _save_cfg(data)
 
     # Stap 2: In-memory cfg bijwerken (via mainwindow als bereikbaar)
     try:
@@ -75,7 +78,7 @@ def save_geom(widget, name: str):
 def restore_geom(widget, name: str):
     """Herstel geometrie vanuit hamios_config.json (of legacy layouts-bestand)."""
     # Zoek eerst in config, dan in legacy layouts JSON
-    data = _load_cfg()
+    data = _load_cfg() or {}
     geom = data.get("dialog_geometries", {}).get(name)
 
     if geom is None:

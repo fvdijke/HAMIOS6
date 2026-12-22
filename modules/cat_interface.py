@@ -77,6 +77,9 @@ class CatInterface:
         self._serial       = None
         self._net          = None    # rig_net.NetRig bij rigctld / flrig / hamlib
         self._rigctld      = None    # hamlib.Rigctld: door HAMIOS gestarte rigctld
+        self._starting     = None    # dezelfde, zolang het verbinden nog loopt
+        self._closings     = 0       # aantal keer disconnect(): een verbinding die daarna pas klaar is, vervalt
+        self.broken        = False   # verbinding weggevallen door een fout (niet door disconnect())
         self._lock         = threading.Lock()
         self._log_callback  = None   # callable(direction, data)
         self._freq_callback = None   # callable(freq_hz: int | None)
@@ -98,6 +101,16 @@ class CatInterface:
     # ── Verbinding ────────────────────────────────────────────────────────────
 
     def connect(self) -> tuple[bool, str]:
+        closings = self._closings
+        self.broken = False
+        ok, msg = self._connect()
+        if ok and closings != self._closings:        # disconnect() tijdens het verbinden: niets open laten
+            self._stop_polling()
+            self._close_links()
+            return False, ""
+        return ok, msg
+
+    def _connect(self) -> tuple[bool, str]:
         self._model_id = None                        # another radio may be on the port now
         if self._kind() == "hamlib":
             return self._connect_hamlib()
@@ -215,6 +228,7 @@ class CatInterface:
                         rtscts=bool(getattr(cfg, "cat_rtscts", False)),
                         dtr=bool(getattr(cfg, "cat_dtr", False)), rts=bool(getattr(cfg, "cat_rts", False)))
         name = getattr(cfg, "cat_hamlib_name", "") or f"Hamlib #{model}"
+        self._starting = rig                       # disconnect() kan hem zo ook nu al stoppen
         try:
             rig.start()
             net = NetRig("rigctld", rig.address)
@@ -224,11 +238,13 @@ class CatInterface:
                 raise RuntimeError(tr("cat.err.hamlib_noresp", radio=name, port=port or "—"))
         except Exception as e:
             rig.close()
+            self._starting = None
             msg = str(e) if isinstance(e, RuntimeError) else tr("cat.err.net", kind="Hamlib", err=str(e))
             self._log("ERR", msg)
             return False, msg
         with self._lock:
             self._rigctld, self._net = rig, net
+        self._starting = None
         self._log("INFO", tr("cat.log.connected", port=port or "—", baud=getattr(cfg, "cat_baud", "") or "—",
                              radio=f"{name} (Hamlib)"))
         self._start_polling()
@@ -253,7 +269,14 @@ class CatInterface:
                 self._serial = None
 
     def disconnect(self):
+        self._closings += 1
+        self.broken = False
         self._stop_polling()
+        # Eerst de eigen rigctld stoppen, vóór het wachten op het slot: bij het afsluiten is er weinig
+        # tijd, en een achtergebleven rigctld houdt de COM-poort bezet
+        for rig in (self._starting, self._rigctld):
+            if rig is not None:
+                rig.close()
         # HAMIOS 6: niet eindeloos op de poll-thread wachten; hangt die in de driver,
         # dan sluiten we de poort toch (dat breekt zijn lees-/schrijfactie af)
         got = self._lock.acquire(timeout=3.0)
@@ -316,6 +339,8 @@ class CatInterface:
             cb = self._freq_callback
             if freq is None:
                 # Poort dicht / exception → echte disconnect
+                if self._polling:
+                    self.broken = True               # CatController verbindt dan opnieuw
                 if cb:
                     try: cb(None)
                     except Exception: pass
@@ -413,13 +438,18 @@ class CatInterface:
             sock = getattr(self._net, "_sock", None)
             if sock is None:
                 return None
-            sock.sendall(b"+y 0\n")
+            self._net._drain()
             buf = b""
-            while b"RPRT" not in buf or not buf.endswith(b"\n"):
-                chunk = sock.recv(512)
-                if not chunk:
-                    return None
-                buf += chunk
+            try:
+                sock.sendall(b"+y 0\n")
+                while b"RPRT" not in buf or not buf.endswith(b"\n"):
+                    chunk = sock.recv(512)
+                    if not chunk:
+                        return None
+                    buf += chunk
+            except TimeoutError:
+                self._net.drop()
+                raise
         m = re.search(rb"AntCurr:\s*(?:ANT)?(\d+)", buf)
         return int(m.group(1)) if m and int(m.group(1)) > 0 else None
 
@@ -511,8 +541,11 @@ class CatInterface:
         kind = self._kind()
         try:
             if kind in _NET:
-                with self._lock:
-                    return self._net.read_freq() if self._net else None
+                try:
+                    with self._lock:
+                        return self._net.read_freq() if self._net else None
+                except TimeoutError:
+                    return 0                         # trage reactie: niet kwijt, volgende keer weer proberen
             if kind == "icom":
                 result = self._icom_read_freq()
             elif kind == "ft817":

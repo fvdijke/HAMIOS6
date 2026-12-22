@@ -36,7 +36,7 @@ _COLS = ["timestamp"] + _BAND_NAMES + _SOLAR_COLS
 # Kolom → sleutel in de solar-dict (Bz heet daar sw_bz)
 _SOLAR_KEYS = {"bz": "sw_bz"}
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 def _migrate_old_file() -> None:
@@ -82,34 +82,39 @@ def load() -> list:
     Geeft lijst van (datetime, band_dict, solar_dict) terug.
     """
     _migrate_old_file()
+    try:
+        return _read()
+    except Exception:
+        return []
+
+
+def _read() -> list:
+    """De leesbare regels; een beschadigde regel wordt overgeslagen, een leesfout is een uitzondering."""
     if not os.path.exists(_FILE):
         return []
     cutoff = (datetime.datetime.now(datetime.timezone.utc)
               - datetime.timedelta(days=_KEEP_DAYS))
     rows = []
-    try:
-        with open(_FILE, newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                try:
-                    ts = datetime.datetime.fromisoformat(row["timestamp"])
-                    if ts.tzinfo is None:
-                        ts = ts.replace(tzinfo=datetime.timezone.utc)
-                    if ts < cutoff:
-                        continue
-                    bp  = {name: int(float(row.get(name, 0)))
-                           for name in _BAND_NAMES}
-                    sol = {}
-                    for k in _SOLAR_COLS:
-                        try:
-                            sol[k] = float(row[k]) if k in row else 0.0
-                        except (ValueError, TypeError):
-                            sol[k] = 0.0
-                    rows.append((ts, bp, sol))
-                except (ValueError, KeyError):
+    with open(_FILE, newline="", encoding="utf-8", errors="replace") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            try:
+                ts = datetime.datetime.fromisoformat(row["timestamp"])
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=datetime.timezone.utc)
+                if ts < cutoff:
                     continue
-    except Exception:
-        pass
+                bp  = {name: int(float(row.get(name, 0)))
+                       for name in _BAND_NAMES}
+                sol = {}
+                for k in _SOLAR_COLS:
+                    try:
+                        sol[k] = float(row[k]) if k in row else 0.0
+                    except (ValueError, TypeError):
+                        sol[k] = 0.0
+                rows.append((ts, bp, sol))
+            except (ValueError, KeyError, TypeError, OverflowError):   # b.v. een half geschreven regel
+                continue
     return rows
 
 
@@ -134,16 +139,19 @@ def append(band_pct: dict, solar: dict) -> None:
 
 def prune() -> None:
     """Herschrijf CSV zonder regels ouder dan _KEEP_DAYS."""
-    rows = load()
+    _migrate_old_file()
     try:
-        with _lock:
-            with open(_FILE, "w", newline="", encoding="utf-8") as f:
+        with _lock:                      # lezen en schrijven in één keer: geen punt van append() ertussen kwijt
+            rows = _read()
+            tmp = _FILE + ".tmp"
+            with open(tmp, "w", newline="", encoding="utf-8") as f:
                 w = csv.writer(f)
                 w.writerow(_COLS)
                 for ts, bp, sol in rows:
                     band_vals  = [bp.get(name, 0)  for name in _BAND_NAMES]
                     solar_vals = [sol.get(k, 0)     for k    in _SOLAR_COLS]
                     w.writerow([ts.isoformat()] + band_vals + solar_vals)
+            os.replace(tmp, _FILE)
     except Exception:
         pass
 

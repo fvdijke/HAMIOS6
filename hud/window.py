@@ -691,7 +691,7 @@ class HudWindow(QMainWindow):
         self.hide()
         QApplication.processEvents()
         # CAT: COM-poort netjes sluiten, maar hooguit 1 s wachten (lopende vraag aan de radio)
-        t = threading.Thread(target=self.cat.stop, daemon=True, name="stop-cat")
+        t = threading.Thread(target=lambda: self.cat.stop(wait=True), daemon=True, name="stop-cat")
         t.start()
         t.join(1.0)
         if self.core is not None:

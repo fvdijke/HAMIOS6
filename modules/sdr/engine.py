@@ -41,6 +41,7 @@ class SdrEngine:
         self.volume = 0.7
         self.muted = False
         self.error = ""
+        self._dsp_error = ""          # the part of error that came from the DSP thread
         self._iq: queue.Queue = queue.Queue(maxsize=4096)   # receivers deliver small blocks (SDRplay ~1000 samples)
         self._audio = collections.deque()
         self._audio_n = 0
@@ -235,8 +236,12 @@ class SdrEngine:
             t0 = time.perf_counter()
             try:
                 self._process(iq)
+                if self._dsp_error:                       # it works again: the window need not show it any more
+                    if self.error == self._dsp_error:
+                        self.error = ""
+                    self._dsp_error = ""
             except Exception as e:                        # keep running; the window shows it
-                self.error = f"{type(e).__name__}: {e}"
+                self.error = self._dsp_error = f"{type(e).__name__}: {e}"
             if self.rate:                                  # share of real time spent on DSP (100 % = cannot keep up)
                 busy = (time.perf_counter() - t0) / (len(iq) / self.rate)
                 self.load = 0.9 * self.load + 0.1 * busy

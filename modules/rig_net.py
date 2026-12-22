@@ -88,18 +88,53 @@ class NetRig:
         self._rpc = None
 
     # ── rigctld ─────────────────────────────────────────────────────────────
+    def drop(self):
+        """Na een time-out kan het antwoord alsnog komen en zou het bij de volgende vraag horen.
+        Daarom deze verbinding weg; _cmd maakt bij de volgende opdracht een nieuwe."""
+        sock, self._sock = self._sock, None
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    def _drain(self):
+        """Weggooien wat er nog ligt (b.v. de tweede antwoordregel van een eerdere vraag)."""
+        timeout = self._sock.gettimeout()
+        self._sock.setblocking(False)
+        try:
+            while self._sock.recv(4096):
+                pass
+            self.is_open = False                     # lege lezing: rigctld heeft opgehangen
+            raise OSError("connection closed")
+        except BlockingIOError:
+            pass
+        finally:
+            self._sock.settimeout(timeout)
+
     def _cmd(self, line: str) -> str:
         """Eén rigctld-opdracht; geeft de eerste antwoordregel terug."""
-        if self._sock is None:
+        if not self.is_open and self._sock is None:
             raise OSError("not connected")
-        self._sock.sendall(line.encode("ascii") + b"\n")
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = self._sock.recv(256)
-            if not chunk:
+        if self._sock is None:
+            try:
+                self._sock = socket.create_connection((self.host, self.port), timeout=TIMEOUT_S)
+            except OSError:
                 self.is_open = False
-                raise OSError("connection closed")
-            buf += chunk
+                raise
+        self._drain()
+        buf = b""
+        try:
+            self._sock.sendall(line.encode("ascii") + b"\n")
+            while not buf.endswith(b"\n"):
+                chunk = self._sock.recv(256)
+                if not chunk:
+                    self.is_open = False
+                    raise OSError("connection closed")
+                buf += chunk
+        except TimeoutError:
+            self.drop()
+            raise
         return buf.decode("ascii", errors="replace").splitlines()[0].strip()
 
     @staticmethod

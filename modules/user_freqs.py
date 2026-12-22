@@ -63,24 +63,36 @@ def norm_utc(s: str) -> str:
     return out if valid_utc(out) else ""
 
 
-def load() -> list[dict]:
+def _read() -> list:
+    """The raw list; ValueError when the file is damaged, OSError when it cannot be read."""
     try:
         with open(path(), encoding="utf-8") as f:
             data = json.load(f)
+    except FileNotFoundError:
+        return []
+    if not isinstance(data, list):
+        raise ValueError("not a list")
+    return data
+
+
+def load() -> list[dict]:
+    try:
+        data = _read()
     except (OSError, ValueError):
         return []
-    out = [c for c in (_clean(e) for e in data if isinstance(e, dict)) if c] if isinstance(data, list) else []
+    out = [c for c in (_clean(e) for e in data if isinstance(e, dict)) if c]
     out.sort(key=lambda e: e["khz"])
     return out
 
 
 def save(entries: list[dict]) -> None:
-    p = path()
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump([c for c in (_clean(e) for e in entries) if c], f, ensure_ascii=False, indent=2)
-    os.replace(tmp, p)
+    from .safe_json import set_aside, write
+    try:
+        _read()                          # OSError (locked, no rights): do not replace what we cannot read
+    except ValueError:                   # damaged: keep it next to the new list
+        if not set_aside(path()):
+            raise OSError(f"cannot set aside {path()}") from None
+    write(path(), [c for c in (_clean(e) for e in entries) if c])
 
 
 def put(entry: dict) -> dict:

@@ -15,6 +15,7 @@ join without clicks.
 from __future__ import annotations
 
 import math
+import threading
 
 import numpy as np
 
@@ -185,20 +186,20 @@ class Demod:
         self.stereo = True             # WFM: decode stereo when the pilot is there
         self.wfm = None                # WFM: FmStereo (stereo + RDS)
         self._phase = 0.0
+        self._lock = threading.RLock()  # the window changes the mode while the DSP thread processes
         self._build()
 
     # ── configuration ──
     def set(self, offset: float | None = None, mode: str | None = None, bw: int | None = None):
-        rebuild = False
         if offset is not None:
             self.offset = float(offset)
-        if mode is not None and mode != self.mode:
-            self.mode = mode
-            rebuild = True
-        if bw is not None and int(bw) != self.bw:
-            self.bw = int(bw)
-            rebuild = True
-        if rebuild:
+        if (mode is None or mode == self.mode) and (bw is None or int(bw) == self.bw):
+            return
+        with self._lock:
+            if mode is not None:
+                self.mode = mode
+            if bw is not None:
+                self.bw = int(bw)
             self._build()
 
     def set_stereo(self, on: bool):
@@ -208,8 +209,9 @@ class Demod:
 
     def set_rate(self, fs: int):
         if int(fs) != self.fs:
-            self.fs = int(fs)
-            self._build()
+            with self._lock:
+                self.fs = int(fs)
+                self._build()
 
     def _build(self):
         wide = self.mode == "WFM"
@@ -257,6 +259,10 @@ class Demod:
 
     # ── processing ──
     def process(self, iq: np.ndarray) -> np.ndarray:
+        with self._lock:
+            return self._process(iq)
+
+    def _process(self, iq: np.ndarray) -> np.ndarray:
         x = iq
         if self.nb:
             mag = np.abs(x)

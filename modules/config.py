@@ -243,13 +243,48 @@ def migrate_lightning_zones(data: dict) -> dict:
     return data
 
 
+def _read_file(path: str) -> dict:
+    """Instellingen uit een bestand; ValueError als de inhoud beschadigd is."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("geen instellingen")
+    return data
+
+
+def _recover() -> dict:
+    """Het configbestand is beschadigd: bewaar het apart en neem de nieuwste leesbare
+    dagelijkse kopie uit config/backup (geen kopie: de standaardinstellingen)."""
+    from .safe_json import set_aside, write
+    if not set_aside(_CONFIG_FILE):
+        return {}
+    bdir = os.path.join(os.path.dirname(_CONFIG_FILE), "backup")
+    try:
+        names = sorted((f for f in os.listdir(bdir) if f.startswith("hamios_config-") and f.endswith(".json")),
+                       reverse=True)
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            data = _read_file(os.path.join(bdir, name))
+        except (OSError, ValueError):
+            continue
+        write(_CONFIG_FILE, data)
+        print(f"Instellingen hersteld uit {name}")
+        return data
+    return {}
+
+
 def load_config() -> AppConfig:
     cfg = AppConfig()
     try:
         os.makedirs(os.path.dirname(_CONFIG_FILE), exist_ok=True)
         if os.path.exists(_CONFIG_FILE):
-            with open(_CONFIG_FILE, encoding="utf-8") as f:
-                data = migrate_lightning_zones(json.load(f))
+            try:
+                data = _read_file(_CONFIG_FILE)
+            except ValueError:
+                data = _recover()
+            data = migrate_lightning_zones(data)
             for k, v in data.items():
                 if hasattr(cfg, k):
                     default = getattr(cfg, k)
@@ -272,8 +307,12 @@ def save_config(cfg: AppConfig):
         # geometry.py en settings_dialog.py schrijven deze velden direct naar
         # JSON; save_config mag ze niet overschrijven met lege dicts.
         if os.path.exists(_CONFIG_FILE):
-            with open(_CONFIG_FILE, encoding="utf-8") as f:
-                existing = json.load(f)
+            try:
+                existing = _read_file(_CONFIG_FILE)
+            except ValueError:                       # beschadigd: apart bewaren en gewoon opslaan
+                from .safe_json import set_aside
+                set_aside(_CONFIG_FILE)
+                existing = {}
             if not cfg.dialog_geometries and existing.get("dialog_geometries"):
                 cfg.dialog_geometries = existing["dialog_geometries"]
             if not cfg.layouts and existing.get("layouts"):
