@@ -10,6 +10,8 @@ New in 6.9: **My frequencies** in the SDR window can be changed and deleted, sor
 
 New in 6.8: the decoder waterfall shows your **radio's receive filter** over CAT — passband width and IF shift, notch and contour (Yaesu; width in Hz for the FT-950). The SDR gets a second sound output, **Also to**, for a virtual audio cable to WSJT-X or fldigi, and the help explains step by step how to get audio to a decoder. CAT setups keep an **antenna per band** (ANT 1/2, with a warning when the wrong one is in use), and every Listen list has **All CAT / All SDR** buttons. **WEFAX**: a status card with signal and tuning, a Start/Stop button to decode without the start tone (speed and slant found automatically), click to set the line start, and the chart builds top-down. **SSTV**: a status card with sync, picture tones, tuning and the mode recognised by its rhythm. The **decoder map** gets a keep time (5 minutes to 24 hours, or for good) with fading, stacks callsigns that would overlap, shows each station once, keeps its zoom and settings and opens in front. The SDR window says clearly when the SDRplay service is stopped and can start it. Selected rows are amber; Radio info is larger.
 
+6.9.2: short **news messages** from the maker: a card above the button bar, shown once; earlier messages stay under the bell › News until you delete them.
+
 6.9.1: the EiBi broadcast list keeps updating after New Year; damaged settings are restored from the daily backup; CAT reconnects by itself after a dropped link and no longer drops out on one slow answer; no rigctld is left behind; changing the SDR mode no longer leaves an error on screen.
 
 6.7.1: the SDR window also opens on Linux without PulseAudio.

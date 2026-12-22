@@ -11,12 +11,12 @@ nieuwe melding, ook die het v5-paneel zelf maakt.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout
+from PySide6.QtGui import QColor, QFont
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout
 
 from . import style as S
 from .embed import as_widget
-from .glass import GlassPanel, IconButton, caps_label, icon
+from .glass import GlassPanel, IconButton, icon
 from .strings import t
 
 
@@ -91,7 +91,18 @@ class AlertsPopup(GlassPanel):
         v.setContentsMargins(16, 12, 12, 12)
         v.setSpacing(6)
         head = QHBoxLayout()
-        head.addWidget(caps_label(t("alerts.title")))
+        self.tabs = []                                  # Meldingen | Nieuws
+        for i, key in enumerate(("alerts.title", "news.tab")):
+            b = QPushButton(t(key))
+            b.setCheckable(True)
+            b.setFont(S.ui_font(12, QFont.Weight.DemiBold))
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(f"QPushButton {{ color: {S.MUTED}; background: transparent; border: none;"
+                            f" border-radius: 8px; padding: 5px 12px; }}"
+                            f"QPushButton:checked {{ color: {S.ACCENT}; background: rgba(255,154,31,0.16); }}")
+            b.clicked.connect(lambda _=False, n=i: self.show_tab(n))
+            head.addWidget(b)
+            self.tabs.append(b)
         head.addStretch(1)
         close = IconButton(icon("close"), t("set6.close"), size=30)
         close.clicked.connect(self.hide)
@@ -108,7 +119,14 @@ class AlertsPopup(GlassPanel):
             if not self._feeding:
                 core.alerts.bump()
         self.aw.add_alert = counted
-        v.addWidget(as_widget(self.aw), 1)
+        from .news_card import NewsList
+        self.news = NewsList(core)
+        self.pages = QStackedWidget()
+        self.pages.setStyleSheet("QStackedWidget { background: transparent; }")   # niet de kleur van het venster
+        self.pages.addWidget(as_widget(self.aw))
+        self.pages.addWidget(self.news)
+        v.addWidget(self.pages, 1)
+        self.show_tab(0)
 
         core.data_mgr.alerts_ready.connect(self.aw.set_data)
         core.data_mgr.solar_ready.connect(self.aw.set_solar_data)
@@ -124,6 +142,11 @@ class AlertsPopup(GlassPanel):
             self.aw.add_alert(a.icon, a.text, a.color, a.source)
         finally:
             self._feeding = False
+
+    def show_tab(self, i: int):
+        self.pages.setCurrentIndex(i)
+        for n, b in enumerate(self.tabs):
+            b.setChecked(n == i)
 
     def toggle(self):
         if self.isHidden():

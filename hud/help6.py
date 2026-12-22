@@ -49,6 +49,8 @@ after 20 seconds; a click or Enter skips it. Turn it off with <i>Show at start-u
 <p>HAMIOS 6 checks for a newer version at start-up and every 6 hours. When one is available, a green
 <i>Update</i> button appears next to the name at the top (click it to download) and a notice is added
 under the bell. <i>Settings → About</i> has a <i>Check for updates</i> button.</p>
+<p>Now and then a short <b>news message</b> from the maker appears above the buttons at the bottom. It comes once; close it with ×.
+Earlier messages stay under the bell, tab <i>News</i>, until you delete them there.</p>
 """),
     ("🖥 The six views", "Map", """
 <h3>Map</h3>
@@ -268,6 +270,8 @@ seconden; een klik of Enter slaat het over. Zet het uit met <i>Tonen bij het ops
 <p>HAMIOS 6 zoekt bij het opstarten en daarna elke 6 uur naar een nieuwere versie. Is die er, dan
 verschijnt bovenin naast de naam een groene knop <i>Update</i> (klik = downloaden) en staat er een
 melding onder het belletje. <i>Instellingen → Over</i> heeft een knop <i>Zoeken naar updates</i>.</p>
+<p>Af en toe verschijnt boven de knoppen onderaan een kort <b>nieuwsbericht</b> van de maker. Het komt één keer; sluit het met ×.
+Eerdere berichten blijven onder het belletje staan, tab <i>Nieuws</i>, tot je ze daar verwijdert.</p>
 """),
     ("🖥 De zes schermen", "Kaart", """
 <h3>Kaart</h3>

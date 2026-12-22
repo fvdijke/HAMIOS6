@@ -89,6 +89,9 @@ class Core(QObject):
     qth_changed         = Signal(float, float)
     update_available    = Signal(str)        # nieuwere HAMIOS-versie op hamios.space
     _update_found       = Signal(str)
+    news_available      = Signal(list)       # nieuwsberichten die nog niet in beeld waren (modules/news.py)
+    news_changed        = Signal()           # archief gewijzigd (bel › Nieuws)
+    _news_found         = Signal(object)
     _update_checked     = Signal(bool)
     map_style_changed   = Signal(str)
     spots_updated       = Signal(list)       # DX-spots (dicts) van het cluster
@@ -108,6 +111,7 @@ class Core(QObject):
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
         self._update_found.connect(self._on_update_found)
+        self._news_found.connect(self._on_news)
         self._update_checked.connect(lambda ok: self.mark_source("update", ok))
         self._update_seen = ""
         self.cfg = cfg
@@ -1049,6 +1053,10 @@ class Core(QObject):
             self._update_checked.emit(bool(pub))
             if new:
                 self._update_found.emit(new)
+            from modules import news
+            items = news.fetch()
+            if items is not None:
+                self._news_found.emit(items)
         threading.Thread(target=run, daemon=True, name="update-check").start()
 
     def _on_update_found(self, new: str):
@@ -1057,6 +1065,25 @@ class Core(QObject):
             self._update_seen = new
             from .strings import t
             self.alerts.add("⬆", t("update.alert", v=new), "#3ddc84", t("update.source"))
+
+    def _on_news(self, items: list):
+        """Berichten van hamios.space: alleen wat nog niet in beeld is geweest."""
+        self.news_available.emit([n for n in items if n.id not in self.cfg.news_seen])
+
+    def news_shown(self, n):
+        """Eén keer in beeld geweest: niet meer tonen, wel terug te lezen (bel › Nieuws)."""
+        if n.id in self.cfg.news_seen:
+            return
+        from modules import news
+        news.remember(n)
+        self.cfg.news_seen = (list(self.cfg.news_seen) + [n.id])[-100:]
+        save_config(self.cfg)
+        self.news_changed.emit()
+
+    def forget_news(self, news_id: str):
+        from modules import news
+        news.forget(news_id)
+        self.news_changed.emit()
 
     def set_sat_hours(self, back_h: int, fwd_h: int):
         """Lengte van de satellietbaan: uren terug (verleden) en vooruit (toekomst)."""

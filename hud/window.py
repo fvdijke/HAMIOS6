@@ -168,7 +168,7 @@ class HudWindow(QMainWindow):
         self.winctl.fullscreen_requested.connect(self.toggle_fullscreen)
         self.winctl.exit_requested.connect(self.confirm_exit)
 
-        self.settings = self.alerts_popup = None
+        self.settings = self.alerts_popup = self.news_card = None
         from .help_page import HelpScreen
         self.help = HelpScreen(root)
         self.help.closed.connect(self._settings_closed)
@@ -187,6 +187,11 @@ class HudWindow(QMainWindow):
             on(self, core.alerts.changed, lambda: self.topbar.set_alert_count(core.alerts.unread))
             core.map_style_changed.connect(self._on_map_style)
             core.update_available.connect(self.topbar.set_update)
+            from .news_card import NewsCard
+            self.news_card = NewsCard(root)
+            self.news_card.shown.connect(core.news_shown)
+            self.news_card.resized.connect(self._layout)
+            core.news_available.connect(self.news_card.set_news)
             self._on_map_style(core.map.style)
             core.qth_changed.connect(self.topbar.set_qth)
             self.topbar.set_qth(core.cfg.qth_lat, core.cfg.qth_lon)
@@ -658,6 +663,8 @@ class HudWindow(QMainWindow):
             pw = 440
             right = right_edge - ((S.CATBAR_W + S.GAP) if cat_visible else 0)
             self.alerts_popup.setGeometry(right - pw, top, pw, min(560, bottom - top))
+        if self.news_card is not None and not self.news_card.isHidden():
+            self.news_card.place(r.width() // 2, self.dock.y() - S.GAP, r.width() - 2 * m)
         layers = None
         for vk in ("map", "sats"):                       # Lagen-paneel van het huidige scherm bovenop
             lp = getattr(self.views.get(vk), "layers", None)
@@ -676,6 +683,8 @@ class HudWindow(QMainWindow):
         from .sheet import HudSheet
         for sh in self._root.findChildren(HudSheet, options=Qt.FindChildOption.FindDirectChildrenOnly):
             sh.raise_()                                  # een open v5-dialoog blijft bovenaan
+        if self.news_card is not None:
+            self.news_card.raise_()                      # nieuws staat altijd voorop
 
     def closeEvent(self, ev):
         """Afsluiten moet direct reageren: eerst bewaren en het venster weg, dan pas

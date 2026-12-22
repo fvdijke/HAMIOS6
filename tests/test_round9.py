@@ -136,6 +136,81 @@ class ViewTests(unittest.TestCase):
         self.core._on_update_found("99.0.0")                   # zelfde versie: geen tweede melding
         self.assertEqual(len(self.core.alerts.items), n)
 
+    def test_news_comes_once(self):
+        import json, tempfile, time
+        from unittest import mock
+        def item(i, **kw):
+            return dict({"id": i, "title": {"en": f"Title {i}", "nl": f"Titel {i}"}, "text": {"en": "<b>text</b>"}}, **kw)
+        f = os.path.join(tempfile.mkdtemp(), "news.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"news": [item("a", link="https://hamios.space/#download"), item("b")]}, fh)
+        card, lst = self.win.news_card, self.win.alerts_popup.news
+        self.assertEqual(lst.items, [])
+        self.assertTrue(card.isHidden())
+
+        def check():
+            with mock.patch.dict(os.environ, {"HAMIOS_NEWS_URL": f, "HAMIOS_UPDATE_URL": f, "HAMIOS_UPDATE_CHECK": "1"}):
+                got = []
+                self.core.news_available.connect(got.append)
+                self.core.check_update()
+                end = time.time() + 5
+                while not got and time.time() < end:
+                    self.app.processEvents()
+                    time.sleep(0.02)
+                self.core.news_available.disconnect(got.append)
+                self.assertTrue(got)
+        check()
+        self.assertFalse(card.isHidden())
+        self.assertTrue(card.title.text().endswith(" a"))
+        self.assertEqual(card.text.text(), "<b>text</b>")                     # plain text, never HTML
+        from PySide6.QtCore import Qt
+        self.assertEqual(card.text.textFormat(), Qt.TextFormat.PlainText)
+        self.assertFalse(card.more.isHidden())
+        self.assertLess(card.geometry().bottom(), self.win.dock.y())          # above the button bar
+        seen = ["a"] if card.isVisible() else []
+        self.assertEqual(self.cfg.news_seen, seen)                            # remembered once it is on screen
+        self.win.show()
+        self.app.processEvents()
+        self.assertEqual(self.cfg.news_seen, ["a"])
+        check()                                                               # next round: kept once in the list,
+        self.assertEqual([n.id for n in lst.items], ["a"])
+        self.assertTrue(card.title.text().endswith(" a"))                     # and it stays until closed
+        self.assertFalse(card.isHidden())
+        from PySide6.QtWidgets import QWidget
+        root, late = card.parentWidget(), QWidget(card.parentWidget())
+        for w in (self.win.stack, self.win.dock, self.win.alerts_popup, self.win.settings, self.win.help, late):
+            w.show()
+            w.raise_()                                                        # whatever comes to the front
+            self.app.processEvents()
+            self.assertIs(root.children()[-1], card, w)                       # the news stays on top
+        for w in (self.win.alerts_popup, self.win.settings, self.win.help):
+            w.hide()
+        late.deleteLater()
+        card.close_btn.click()
+        self.assertTrue(card.title.text().endswith(" b"))                     # the next message
+        self.assertTrue(card.more.isHidden())
+        card.close_btn.click()
+        self.assertTrue(card.isHidden())
+        self.assertEqual(self.cfg.news_seen, ["a", "b"])
+        check()
+        self.assertTrue(card.isHidden())                                      # shown once: not again
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"news": [item("c"), item("a"), item("b")]}, fh)
+        check()                                                               # a new message does pop up
+        self.assertTrue(card.title.text().endswith(" c"))
+        card.close_btn.click()
+        self.assertTrue(card.isHidden())
+        self.assertEqual([n.id for n in lst.items], ["c", "b", "a"])          # read again under the bell
+        lst.delete_btns[1].click()                                            # first click only asks
+        self.app.processEvents()
+        self.assertEqual(len(lst.items), 3)
+        lst.delete_btns[1].click()
+        self.app.processEvents()
+        self.assertEqual([n.id for n in lst.items], ["c", "a"])
+        check()
+        self.assertTrue(card.isHidden())                                      # deleted: never back
+        self.assertEqual([n.id for n in lst.items], ["c", "a"])
+
     def test_band_list_shows_all_bands(self):
         from modules.propagation import BANDS
         b = self.win.views["map"].layers.band

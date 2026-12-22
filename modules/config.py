@@ -97,6 +97,7 @@ class AppConfig:
     map_style:          str   = "classic"   # classic/dark/light/contrast/satellite/night/relief
     map_follow_theme:   bool  = False       # kaartstijl volgt het thema
     hud_view:           str   = "map"       # laatst gekozen scherm
+    news_seen:          list  = field(default_factory=list)   # al getoonde nieuwsberichten (id's)
     start_view:         str   = "map"       # scherm bij het opstarten (Instellingen → Layout)
     map_hover_info:     bool  = True        # kaart: info onder de muis (prefixen, locator, tooltips)
     map_detail:         bool  = True        # kaart: scherpere tegels bij inzoomen (eenmalige download)
