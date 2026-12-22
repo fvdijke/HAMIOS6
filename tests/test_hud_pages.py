@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PySide6.QtWidgets import QApplication
 
+_app = QApplication.instance() or QApplication([])        # first: hud.settings_page asks for fonts on import
+
 import hud.console_page
 import hud.settings_page
 import hud.core
@@ -28,7 +30,6 @@ from hud.console_model import Workable
 from hud.core import Core
 from hud.window import HudWindow
 
-_app = QApplication.instance() or QApplication([])
 from tests.test_hamlib import LIST as H_LIST
 from hud.strings import t as t_
 

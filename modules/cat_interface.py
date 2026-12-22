@@ -79,6 +79,7 @@ class CatInterface:
         self._rigctld      = None    # hamlib.Rigctld: door HAMIOS gestarte rigctld
         self._starting     = None    # dezelfde, zolang het verbinden nog loopt
         self._closings     = 0       # aantal keer disconnect(): een verbinding die daarna pas klaar is, vervalt
+        self.setup_error   = False   # connect() kan niet slagen zolang de instellingen zo zijn: niet herhalen
         self.broken        = False   # verbinding weggevallen door een fout (niet door disconnect())
         self._lock         = threading.Lock()
         self._log_callback  = None   # callable(direction, data)
@@ -102,7 +103,7 @@ class CatInterface:
 
     def connect(self) -> tuple[bool, str]:
         closings = self._closings
-        self.broken = False
+        self.broken = self.setup_error = False
         ok, msg = self._connect()
         if ok and closings != self._closings:        # disconnect() tijdens het verbinden: niets open laten
             self._stop_polling()
@@ -117,14 +118,14 @@ class CatInterface:
         if self._kind() in _NET:
             return self._connect_net()
         if not _serial_available:
-            return False, tr("cat.err.no_pyserial")
+            return self._setup_err("cat.err.no_pyserial")
 
         cfg = self._cfg
         if cfg is None:
-            return False, tr("cat.err.no_cfg")
+            return self._setup_err("cat.err.no_cfg")
         port = getattr(cfg, "cat_port", "").strip()
         if not port:
-            return False, tr("cat.err.no_port")
+            return self._setup_err("cat.err.no_port")
 
         try:
             with self._lock:
@@ -177,12 +178,16 @@ class CatInterface:
             self._log("ERR", str(e))
             return False, str(e)
 
+    def _setup_err(self, key: str) -> tuple[bool, str]:
+        self.setup_error = True
+        return False, tr(key)
+
     def _connect_net(self) -> tuple[bool, str]:
         """Hamlib rigctld / flrig: adres uit het poortveld (host:poort)."""
         from .rig_net import NetRig
         cfg = self._cfg
         if cfg is None:
-            return False, tr("cat.err.no_cfg")
+            return self._setup_err("cat.err.no_cfg")
         kind = self._kind()
         try:
             with self._lock:
@@ -213,16 +218,16 @@ class CatInterface:
         from .rig_net import NetRig
         cfg = self._cfg
         if cfg is None:
-            return False, tr("cat.err.no_cfg")
+            return self._setup_err("cat.err.no_cfg")
         exe = H.find_rigctld(getattr(cfg, "cat_rigctld_path", "") or "")
         if not exe:
-            return False, tr("cat.err.no_hamlib")
+            return self._setup_err("cat.err.no_hamlib")
         model = int(getattr(cfg, "cat_hamlib_model", 0) or 0)
         if model <= 0:
-            return False, tr("cat.err.no_model")
+            return self._setup_err("cat.err.no_model")
         port = (getattr(cfg, "cat_port", "") or "").strip()
         if H.needs_port(model) and not port:
-            return False, tr("cat.err.no_port")
+            return self._setup_err("cat.err.no_port")
         self._close_links()
         rig = H.Rigctld(exe, model, port, int(getattr(cfg, "cat_baud", 0) or 0),
                         rtscts=bool(getattr(cfg, "cat_rtscts", False)),

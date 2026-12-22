@@ -36,6 +36,9 @@ class Control:
     tip: str = ""
 
 
+POWER_CONTROLS = ("biast", "antpwr")       # DC up the antenna cable
+
+
 @dataclass
 class DeviceInfo:
     kind: str               # sdrplay | hackrf | rtlsdr | test
@@ -46,6 +49,12 @@ class DeviceInfo:
     @property
     def key(self) -> str:
         return f"{self.kind}:{self.serial or self.index}"
+
+    @property
+    def power_key(self) -> str:
+        """Where the antenna power (POWER_CONTROLS) of this one receiver is kept; "" = not remembered:
+        without a serial number of its own it cannot be told from another receiver."""
+        return f"power:{self.key}" if self.serial.strip("0") not in ("", "1") else ""
 
     @property
     def label(self) -> str:

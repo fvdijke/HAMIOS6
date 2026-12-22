@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QLabel, QPushButton
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QLabel, QPushButton, QSizePolicy
 
 from . import style as S
 from .glass import GlassPanel, IconButton, IconMark, icon, label
@@ -46,7 +46,8 @@ class TopBar(GlassPanel):
         lay.setSpacing(12)
 
         lay.addWidget(IconMark("bolt", 18, S.ACCENT))
-        lay.addWidget(label("HAMIOS 6", S.display_font(17), S.TEXT))
+        self.brand = label("HAMIOS 6", S.display_font(17), S.TEXT)
+        lay.addWidget(self.brand)
         self.update_btn = QPushButton("")              # verschijnt alleen bij een nieuwere versie
         self.update_btn.setFont(S.ui_font(12, QFont.Weight.DemiBold))
         self.update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -83,6 +84,7 @@ class TopBar(GlassPanel):
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.badge.setMinimumWidth(24)
         self.badge.setFixedHeight(22)
+        self.badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.badge.setStyleSheet(f"color: {S.ACCENT_INK}; background: {S.ACCENT}; border-radius: 11px; padding: 0 7px;")
         self.badge.setCursor(Qt.CursorShape.PointingHandCursor)
         self.badge.mousePressEvent = lambda _e: self.alerts_requested.emit()
@@ -99,13 +101,45 @@ class TopBar(GlassPanel):
         self._local_tz = None
         self._tz_qth = None
         self._next_refresh = -1.0
+        self._local_on = False                  # er is een lokale tijd om te tonen
         self._tz_ready.connect(self._on_tz_ready)
-
 
         self._tick()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(1000)
+
+    # ── passend maken ─────────────────────────────────────────────────────────
+    def _fit(self):
+        """Te smal voor alles (klein venster met CAT-balk ernaast)? Dan eerst een smaller zoekveld, daarna
+        zonder briefing, merknaam en lokale tijd. Die tijd blijft in de tooltip van de klok, de briefing
+        in die van de status-chip."""
+        lay = self.layout()
+        m = lay.contentsMargins()
+        rest = m.left() + m.right() + 18 + lay.spacing()               # marges + bliksem
+        for w in (self.update_btn, self.chip, self.badge, self.bell, self.clock):
+            if not w.isHidden():
+                rest += max(w.sizeHint().width(), w.minimumWidth()) + lay.spacing()
+        brand = self.brand.sizeHint().width() + lay.spacing()
+        local = self.local_clock.sizeHint().width() + lay.spacing() if self._local_on else 0
+        for search, summary, with_brand, with_local in (
+                (250, True, True, True), (170, True, True, True), (170, False, True, True),
+                (120, False, True, True), (120, False, False, True), (120, False, False, False),
+                (80, False, False, False)):
+            need = rest + search + (self.summary.minimumWidth() + lay.spacing() if summary else 0) \
+                + (brand if with_brand else 0) + (local if with_local else 0)
+            if need <= self.width():
+                break
+        spare = 0 if summary else max(0, self.width() - need)     # zonder briefing krijgt het zoekveld de rest
+        self.search.setFixedWidth(min(250, search + spare))
+        self.summary.setVisible(summary)
+        self.brand.setVisible(with_brand)
+        self.local_clock.setVisible(self._local_on and with_local)
+        self.chip.setToolTip("" if summary else self.summary.text())
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._fit()
 
     # ── publieke API ──────────────────────────────────────────────────────────
     def set_status(self, text: str, level: str = "good"):
@@ -114,12 +148,14 @@ class TopBar(GlassPanel):
         fg, bg = colors.get(level, colors["none"])
         self.chip.setText(text)
         self.chip.set_colors(fg, bg)
+        self._fit()
 
     def set_update(self, version: str):
         """Groene knop 'Update x.y.z' naast de naam; klik = downloadpagina."""
         self.update_btn.setText(t("update.button", v=version))
         self.update_btn.setToolTip(t("update.tip", v=version))
         self.update_btn.setVisible(bool(version))
+        self._fit()
 
     def _open_update(self):
         from PySide6.QtCore import QUrl
@@ -130,10 +166,12 @@ class TopBar(GlassPanel):
     def set_summary(self, text: str):
         self.summary.setText(text)
         self.summary.setToolTip(text)
+        self._fit()
 
     def set_alert_count(self, n: int):
         self.badge.setText(str(n) if n < 100 else "99+")
         self.badge.setVisible(n > 0)
+        self._fit()
 
     def focus_search(self):
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -184,9 +222,12 @@ class TopBar(GlassPanel):
             loc = QT.qth_time(now)
             zone = QT.zone_label(now, qth=True)
             self.local_clock.setText(f"{loc.strftime('%H:%M')} {zone}")
-            self.local_clock.setVisible(loc.utcoffset() != now.utcoffset())
+            local_on = loc.utcoffset() != now.utcoffset()
         else:
-            self.local_clock.hide()
+            local_on = False
+        if local_on != self._local_on:
+            self._local_on = local_on
+            self._fit()
         tip = [now.strftime("UTC  %Y-%m-%d  %H:%M:%S")]
         if self._local_tz is not None:
             from modules import qtime as QT

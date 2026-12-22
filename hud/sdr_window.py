@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from modules.config import save_config
 from modules.sdr import dsp, freqs as SF
+from modules.sdr.devices import POWER_CONTROLS
 from modules.sdr.engine import SdrEngine
 
 from . import style as S
@@ -1169,7 +1170,10 @@ class SdrWindow(GlassPanel):
             self._show_state()
             return False
         self.cfg.sdr_device = info.key
-        saved = (self.cfg.sdr_controls or {}).get(info.kind, {})
+        allc = self.cfg.sdr_controls or {}
+        # 5 V on the antenna can damage what is connected to another receiver: only for this very one
+        saved = {k: v for k, v in allc.get(info.kind, {}).items() if k not in POWER_CONTROLS}
+        saved.update(allc.get(info.power_key, {}) if info.power_key else {})
         for c in dev.controls:
             if c.key in saved:
                 try:
@@ -1406,10 +1410,13 @@ class SdrWindow(GlassPanel):
         c = dev.control(key)
         if c is not None and key == "lna" and getattr(c, "_slider", None) is not None:
             c._slider.setMaximum(int(c.hi))
+        where = dev.info.power_key if key in POWER_CONTROLS else dev.kind
+        if not where:                                    # no serial number: antenna power is off next time
+            return
         allc = dict(self.cfg.sdr_controls or {})
-        mine = dict(allc.get(dev.kind, {}))
+        mine = dict(allc.get(where, {}))
         mine[key] = value
-        allc[dev.kind] = mine
+        allc[where] = mine
         self.cfg.sdr_controls = allc
         self._save()
 

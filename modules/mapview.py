@@ -1048,43 +1048,27 @@ class _HiresDownloadThread(QThread):
     _UA = f"HAMIOS/{_HAMIOS_VERSION} (+https://hamios.space; HF propagation monitor)"
 
     def _fetch(self, url: str, dest: str) -> bool:
-        """Download url naar dest. Probeert eerst normale SSL, dan zonder verificatie.
-        Geeft True terug bij succes."""
+        """Download url naar dest (altijd met certificaatcontrole). Geeft True terug bij succes."""
         import urllib.request
-        import ssl
         tmp = dest + ".tmp"
         try:
             dest_dir = os.path.dirname(dest)
             if dest_dir:
                 os.makedirs(dest_dir, exist_ok=True)
             req = urllib.request.Request(url, headers={"User-Agent": self._UA})
-            for attempt in range(2):
-                try:
-                    ctx = None
-                    if attempt == 1:
-                        ctx = ssl.create_default_context()
-                        ctx.check_hostname = False
-                        ctx.verify_mode    = ssl.CERT_NONE
-                    kwargs = {"timeout": 30}
-                    if ctx is not None:
-                        kwargs["context"] = ctx
-                    with urllib.request.urlopen(req, **kwargs) as resp:
-                        total    = int(resp.headers.get("Content-Length", -1))
-                        received = 0
-                        with open(tmp, "wb") as f:
-                            while True:
-                                chunk = resp.read(65536)
-                                if not chunk:
-                                    break
-                                f.write(chunk)
-                                received += len(chunk)
-                                self.progress.emit(received, total)
-                    os.replace(tmp, dest)
-                    return True
-                except ssl.SSLError:
-                    if attempt == 0:
-                        continue
-                    raise
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                total    = int(resp.headers.get("Content-Length", -1))
+                received = 0
+                with open(tmp, "wb") as f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        received += len(chunk)
+                        self.progress.emit(received, total)
+            os.replace(tmp, dest)
+            return True
         except Exception as e:
             import sys as _sys, traceback as _tb
             print(f"Map download failed ({url}): {e}", file=_sys.stderr)

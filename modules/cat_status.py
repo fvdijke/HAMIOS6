@@ -18,10 +18,23 @@ _YAESU_MODES = {"1": "LSB", "2": "USB", "3": "CW", "4": "FM", "5": "AM", "6": "R
                 "8": "DATA-L", "9": "RTTY-U", "A": "DATA-FM", "B": "FM-N", "C": "DATA-U", "D": "AM-N"}
 _YAESU_AGC = {"0": "off", "1": "fast", "2": "mid", "3": "slow", "4": "auto", "5": "auto (fast)",
               "6": "auto (mid)"}
-_YAESU_IDS = {"0310": "FT-950", "0251": "FT-2000", "0252": "FT-2000D", "0241": "FTDX9000",
+_YAESU_IDS = {"0310": "FT-950", "0251": "FT-2000", "0252": "FT-2000D", "0241": "FT-450", "0244": "FT-450D",
+              "0101": "FTDX9000D", "0102": "FTDX9000 Contest", "0103": "FTDX9000MP",
               "0362": "FTDX5000", "0460": "FT-3000", "0570": "FT-991", "0670": "FT-991A",
-              "0462": "FTDX3000", "0650": "FTDX101D", "0681": "FTDX101MP", "0761": "FTDX10",
+              "0462": "FTDX3000", "0681": "FTDX101D", "0682": "FTDX101MP", "0761": "FTDX10",
               "0800": "FT-710"}
+
+# ID → (Hz at KP 00, Hz per step); every other Yaesu: 300 + 10 × KP
+_PITCH = {"0310": (300, 50), "0251": (300, 50), "0252": (300, 50),
+          "0101": (300, 50), "0102": (300, 50), "0103": (300, 50), "0241": (400, 100), "0244": (400, 100)}
+
+
+def cw_pitch(kp: str | None, model: str = "") -> int | None:
+    """KP answer → Hz. The steps differ per radio (Hamlib, rigs/yaesu: LVL_CWPITCH)."""
+    if not kp or not kp.isdigit():
+        return None
+    base, step = _PITCH.get(model or "", (300, 10))
+    return base + step * int(kp)
 
 
 def _on(v: str | None) -> str | None:
@@ -114,9 +127,8 @@ def read_yaesu(query) -> list[tuple[str, list[tuple[str, str]]]]:
     # CW
     add("cw", "keyer", _on(q("KR;")))
     add("cw", "key_speed", _num(q("KS;"), "WPM"))
-    kp = q("KP;")
-    if kp and kp.isdigit():
-        add("cw", "pitch", f"{300 + 10 * int(kp)} Hz")
+    hz = cw_pitch(q("KP;"), (q("ID;") or "")[-4:])
+    add("cw", "pitch", f"{hz} Hz" if hz else None)
     add("cw", "break_in", _on(q("BI;")))
     # FM and tones
     ct = q("CT0;")
@@ -212,8 +224,7 @@ def read_hamlib(cmd) -> list[tuple[str, list[tuple[str, str]]]]:
 _WIDTHS = {
     "0310": {"ssb": ((0, 200, 400, 600, 850, 1100, 1350, 1500, 1650, 1800, 1950, 2100, 2250, 2400,
                       2450, 2500, 2600, 2700, 2800, 2900, 3000), (2400, 1800)),
-             "cw": ((0, 0, 0, 100, 200, 300, 400, 500, 800, 1200, 1400, 1700, 2000, 2400), (500, 300)),
-             "pitch": (300, 50)},                                     # KP: Hz = 300 + 50 × index
+             "cw": ((0, 0, 0, 100, 200, 300, 400, 500, 800, 1200, 1400, 1700, 2000, 2400), (500, 300))},
 }
 _GROUP = {"LSB": "ssb", "USB": "ssb", "CW": "cw", "CW-R": "cw", "RTTY-L": "cw", "RTTY-U": "cw",
           "DATA-L": "cw", "DATA-U": "cw"}
@@ -248,10 +259,7 @@ def read_yaesu_filter(query, model: str = "") -> dict | None:
                 na = q("NA0;")
                 out["width"] = defaults[1 if na and na[-1:] == "1" else 0]
         if mode.startswith("CW"):
-            kp = q("KP;")
-            base, step = tab["pitch"]
-            if kp and kp.isdigit():
-                out["pitch"] = base + step * int(kp)
+            out["pitch"] = cw_pitch(q("KP;"), model)
         centre = (out["pitch"] or 700) if mode.startswith("CW") else RTTY_CENTRE if mode.startswith("RTTY") \
             else SSB_CENTRE
         if out["width"]:

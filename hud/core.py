@@ -218,7 +218,7 @@ class Core(QObject):
         self.wspr.start()
         self.apply_config()                       # past ook de verversingstijden toe
         QTimer.singleShot(6000, self, self._check_tle_age)
-        QTimer.singleShot(8000, self, self.check_update)            # na het opstarten
+        QTimer.singleShot(8000, self, self._first_update)           # na het opstarten
         for kind, attr in (("clouds", "show_clouds"), ("precip", "show_precip")):
             if getattr(self.cfg, attr, False):
                 self._show_weather(kind, True)
@@ -335,6 +335,12 @@ class Core(QObject):
             restart(self._src_timer("cty", self._auto_cty), "cty")
         self._applied.update({k: now[k] for k in changed})
         self.intervals_changed.emit()
+
+    def _first_update(self):
+        """Na het opstarten; staat de bron op uit, dan wordt hamios.space niet benaderd."""
+        from . import sources as SRC
+        if SRC.minutes(self.cfg, "update") > 0:
+            self.check_update()
 
     def _auto_update(self):
         """Update-controle als de laatste langer geleden is dan de ingestelde tijd."""

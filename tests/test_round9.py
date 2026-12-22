@@ -115,6 +115,17 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(self.cfg.sat_path, [])
         self.win.dock.select("map")
 
+    def test_update_check_off_is_off_at_start_too(self):
+        from unittest import mock
+        with mock.patch.object(self.core, "check_update") as chk, mock.patch.dict(self.core.cfg.source_intervals):
+            self.core.cfg.source_intervals["update"] = 0
+            self.core._first_update()
+            self.core._auto_update()
+            chk.assert_not_called()
+            self.core.cfg.source_intervals["update"] = 6
+            self.core._first_update()
+            chk.assert_called_once()
+
     def test_update_button_and_alert(self):
         import tempfile, time
         from unittest import mock

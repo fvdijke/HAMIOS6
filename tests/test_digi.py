@@ -2,6 +2,7 @@
 
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -542,6 +543,18 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(set(dw._layer.stations()), {"K1ABC", "JA1XYZ"})
         self.assertIs(dw._main_layer.scene(), core.map.scene())          # also on the main map
         self.assertEqual(set(dw._main_layer.stations()), {"K1ABC", "JA1XYZ"})
+        # band changed while the slot was still being decoded: it keeps the band and mode it was received in
+        now = time.time()
+        dw._dial_log.clear()
+        dw._dial_log.extend([(now - 100, 14_074_000), (now - 3, 7_047_500)])
+        dw._sel_hz = 7_047_500
+        dw.rx.mode = "FT4"
+        dw.rx.decoded.emit(SlotResult("FT8", now - 18, [ftx.Decode("FT8", -5, 0.1, 900, "CQ G4ABC IO91")], 0.1, -30))
+        late = next(r for r in dw.model.all if r["call"] == "G4ABC")
+        self.assertEqual((late["band"], late["mode"]), ("20m", "FT8"))
+        dw.rx.mode = "FT8"
+        dw._dial_log.clear()
+        dw._sel_hz = 14_074_000
         dw._set_filter("me")
         self.assertEqual([r["call"] for r in dw.model.rows], ["K1ABC"])
         dw._row_clicked(dw.model.index(0, 0))

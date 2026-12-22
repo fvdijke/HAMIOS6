@@ -256,6 +256,24 @@ class CatReconnectTests(unittest.TestCase):
         self.addCleanup(srv2.close)
         self.assertTrue(_spin(self.app, lambda: c.state == "online", 8))
 
+    def test_first_connection_is_tried_again(self):
+        srv = FakeRigctld()
+        port = srv.port
+        srv.close()                                          # not started yet when HAMIOS starts
+        self.cfg.cat_radio_type, self.cfg.cat_port = "Hamlib rigctld (TCP)", f"127.0.0.1:{port}"
+        c = self._start()
+        self.assertTrue(_spin(self.app, lambda: "lost" in self.states, 10))
+        srv2 = FakeRigctld(port)
+        self.addCleanup(srv2.close)
+        self.assertTrue(_spin(self.app, lambda: c.state == "online", 8))
+
+    def test_incomplete_settings_are_not_tried_again(self):
+        self.cfg.cat_radio_type, self.cfg.cat_port = "Kenwood / Elecraft", ""
+        c = self._start()
+        self.assertTrue(_spin(self.app, lambda: c.state == "lost", 5))
+        _spin(self.app, lambda: False, 0.7)
+        self.assertEqual(self.states, ["connecting", "lost"])
+
     def test_switched_off_stays_off(self):
         srv, c = self._net()
         srv.close()

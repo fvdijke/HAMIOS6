@@ -304,7 +304,9 @@ class SplashScreen(QWidget):
     # ── update ────────────────────────────────────────────────────────────────
     def _check_update(self):
         from modules import version as V
-        if not V.update_check_enabled():
+
+        from . import sources as SRC
+        if not V.update_check_enabled() or SRC.minutes(self._cfg, "update") <= 0:
             return
 
         def run():

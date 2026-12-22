@@ -71,6 +71,25 @@ class HudShellTests(unittest.TestCase):
         self.assertEqual(self.win.cat.state, "lost")
         self.assertEqual(self.win.catbar.freq.text(), "—")
 
+    def test_topbar_fits_in_a_narrow_window(self):
+        tb = self.win.topbar
+        tb.set_update("6.99.9")
+        tb.set_alert_count(12)
+        tb.set_summary("SFI 142 · K 3 · 20 m open")
+        tb._local_on = True
+        for width in (560, 642, 900, 1400):
+            tb.resize(width, tb.height())
+            tb._fit()
+            tb.layout().activate()
+            shown = [w for w in (tb.brand, tb.update_btn, tb.chip, tb.summary, tb.search, tb.badge, tb.bell,
+                                 tb.local_clock, tb.clock) if not w.isHidden()]
+            for a, b in zip(shown, shown[1:]):
+                self.assertLess(a.geometry().right(), b.geometry().left(), width)
+            self.assertLess(shown[-1].geometry().right(), width)
+            self.assertFalse(tb.clock.isHidden())
+        self.assertFalse(tb.summary.isHidden())                  # wide again: everything is back
+        self.assertFalse(tb.local_clock.isHidden())
+
     def test_layout_keeps_bars_inside_window(self):
         r = self.win.centralWidget().rect()
         for w in (self.win.topbar, self.win.catbar, self.win.dock, self.win.stack):

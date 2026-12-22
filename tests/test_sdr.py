@@ -153,6 +153,61 @@ class FreqTests(unittest.TestCase):
         self.assertIsNone(parse_freq("abc"))
 
 
+class AntennaPowerTests(unittest.TestCase):
+    """5 V on the antenna comes back only for the very receiver it was switched on for."""
+
+    def test_per_receiver(self):
+        if not os.environ.get("HAMIOS6_HOME"):
+            raise unittest.SkipTest("alleen via run_tests.py (HAMIOS6_HOME)")
+        from unittest import mock
+        from PySide6.QtWidgets import QApplication
+        _app = QApplication.instance() or QApplication([])
+        from modules.sdr.devices import Control, Device, DeviceInfo
+
+        class Dongle(Device):
+            kind = "rtlsdr"
+
+            def __init__(self, info):
+                super().__init__(info)
+                self.controls = [Control("biast", "sdr.c.biast", "toggle", False), Control("ragc", "sdr.c.ragc", "toggle", False)]
+
+            def set_control(self, key, value):
+                self.control(key).value = value
+
+        with mock.patch("hud.sdr_window.save_config"):
+            from hud.sdr_window import SdrWindow
+            from modules.config import AppConfig
+            core = mock.Mock()
+            core.cfg = AppConfig()
+            core.cfg.sdr_controls = {"rtlsdr": {"biast": True}}              # as older versions kept it
+            w = SdrWindow(core)
+            self.addCleanup(w.deleteLater)
+
+            def plug(serial):
+                info = DeviceInfo("rtlsdr", 0, serial, "RTL-SDR")
+                dev = Dongle(info)
+
+                def start(_info, _rate):
+                    w.eng.dev = dev
+                    return dev
+                with mock.patch.object(w, "_info", return_value=info), mock.patch.object(w.eng, "start", start), \
+                        mock.patch.object(w.eng, "tune"), mock.patch.object(w, "_start_audio"), \
+                        mock.patch("hud.listen_source.set_engine"):
+                    self.assertTrue(w.start())
+                return dev
+            self.assertFalse(plug("A17").control("biast").value)
+            w._set_control("biast", True)
+            w._set_control("ragc", True)
+            other = plug("B42")
+            self.assertFalse(other.control("biast").value)
+            self.assertTrue(other.control("ragc").value)                     # the rest stays per type
+            self.assertTrue(plug("A17").control("biast").value)
+            self.assertFalse(plug("00000001").control("biast").value)        # factory serial: not unique
+            w._set_control("biast", True)
+            self.assertFalse(plug("00000001").control("biast").value)
+            w.eng.dev = None
+
+
 class WindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -382,7 +437,7 @@ class RadioInfoTests(unittest.TestCase):
         from modules.cat_status import read_yaesu
         answers = {"FA;": "07074000", "FB;": "14074000", "MD0;": "2", "FR;": "0", "FT;": "1",
                    "AG0;": "128", "GT0;": "3", "PA0;": "1", "RA0;": "0", "NB0;": "1", "BC0;": "0",
-                   "PC;": "050", "KS;": "020", "KP;": "30", "IS0;": "+0100", "SM0;": "120",
+                   "PC;": "050", "KS;": "020", "KP;": "06", "IS0;": "+0100", "SM0;": "120",
                    "ID;": "0310", "AN0;": "2", "VD;": "0300"}
         res = dict(read_yaesu(lambda c: answers.get(c)))
         rx = dict(res["rx"])
@@ -399,6 +454,14 @@ class RadioInfoTests(unittest.TestCase):
         self.assertEqual(dict(res["cw"])["pitch"], "600 Hz")
         self.assertEqual(dict(res["radio"])["model"], "FT-950")
         self.assertNotIn("fm", res)                      # nothing answered: no empty category
+
+    def test_cw_pitch_steps_per_radio(self):
+        from modules.cat_status import cw_pitch, read_yaesu
+        for model, kp, hz in (("0310", "08", 700), ("0251", "08", 700), ("0241", "03", 700), ("0570", "40", 700), ("", "40", 700)):
+            self.assertEqual(cw_pitch(kp, model), hz, model)
+        self.assertIsNone(cw_pitch(None, "0310"))
+        res = dict(read_yaesu(lambda c: {"KP;": "08", "ID;": "0310"}.get(c)))
+        self.assertEqual(dict(res["cw"])["pitch"], "700 Hz")
 
     def test_hamlib_readout(self):
         from modules.cat_status import read_hamlib

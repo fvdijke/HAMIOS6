@@ -12,8 +12,9 @@ Status (signaal state_changed):
     "offline"     poort open, radio antwoordt niet
     "lost"        verbinding verbroken / openen mislukt
 
-Valt een verbinding die gewerkt heeft weg (USB los, rigctld gestopt), dan verbindt de
-controller vanzelf opnieuw, met een oplopende pauze (RETRY_S).
+Valt de verbinding weg (USB los, rigctld gestopt) of lukt de eerste keer niet (radio nog uit),
+dan probeert de controller het vanzelf opnieuw, met een oplopende pauze (RETRY_S). Alleen niet als
+de instellingen onvolledig zijn (geen poort, geen Hamlib): dan helpt opnieuw proberen niet.
 """
 
 from __future__ import annotations
@@ -56,7 +57,6 @@ class CatController(QObject):
         self._connect_done.connect(self._on_connected)
         self._poll_value.connect(self._on_poll_value)
         self._gen = 0                  # nummer van de huidige verbinding: late meldingen van een oude vervallen
-        self._had_link = False         # met deze instellingen al eens verbonden geweest
         self._tries = 0
         self._start_signal.connect(self.start)
         self._closing = None
@@ -138,7 +138,7 @@ class CatController(QObject):
     def apply_config(self, cfg):
         """Na wijzigen van de instellingen: opnieuw verbinden indien nodig."""
         self._cfg = cfg
-        self._had_link, self._tries = False, 0
+        self._tries = 0
         old = self._cat
         self.stop()
         if getattr(cfg, "cat_enabled", False):
@@ -199,12 +199,11 @@ class CatController(QObject):
         if gen != self._gen:
             return
         if ok:
-            self._had_link = True
             if self._state != "online":          # de eerste frequentie kan er al zijn
                 self._set_state("connecting")
         else:
             self._set_state("lost")
-            if self._had_link:
+            if not self._cat.setup_error:
                 self._retry()
 
     def _on_poll_value(self, gen: int, value):
@@ -212,7 +211,6 @@ class CatController(QObject):
             return
         self._on_poll(value)
         if value is None and self._cat.broken:
-            self._had_link = True
             self._retry()
 
     def _retry(self):

@@ -16,6 +16,7 @@ Clicking a line picks that station: its path is drawn on the decoder's own map
 
 from __future__ import annotations
 
+import collections
 import datetime as _dt
 import time
 
@@ -385,6 +386,7 @@ class DigiWindow(GlassPanel):
         self._filter = "all"
         from modules.digi.map_layer import DigiStationsLayer, set_keep_minutes
         set_keep_minutes(getattr(self.cfg, "digi_map_keep_min", 15), rebase=False)
+        self._dial_log = collections.deque(maxlen=50)     # (since when, dial Hz)
         self._layer = DigiStationsLayer()   # on the decoder's own map (hud/digi_map.py)
         self._main_layer = None             # a twin on the main map: same stations, own item
         m = getattr(core, "map", None)
@@ -1021,7 +1023,22 @@ class DigiWindow(GlassPanel):
         online = getattr(self.cat, "state", "off") == "online"
         return int(hz) if (online and hz) else int(self._sel_hz or 0)
 
+    def _note_dial(self):
+        """Remember when the dial changed: a slot is decoded seconds after it was received."""
+        hz = self._dial_hz()
+        if not self._dial_log or self._dial_log[-1][1] != hz:
+            self._dial_log.append((time.time(), hz))
+
+    def _dial_at(self, ts: float) -> int:
+        """The dial frequency at that moment (before the first note: the current one)."""
+        self._note_dial()
+        for t0, hz in reversed(self._dial_log):
+            if t0 <= ts:
+                return hz
+        return self._dial_hz()
+
     def _show_dial(self):
+        self._note_dial()
         online = getattr(self.cat, "state", "off") == "online"
         hz = self._dial_hz()
         self.dial.setToolTip(t("digi.dial_sdr") if self.rx.from_sdr else
@@ -1041,6 +1058,7 @@ class DigiWindow(GlassPanel):
         self.level_lbl.setText(f"{db:.0f} dB")
 
     def _tick(self):
+        self._note_dial()
         if self.rx.from_sdr:
             self._show_dial()                           # the SDR may be retuned in its own window
         slot = SPECS[self.rx.mode].period
@@ -1120,7 +1138,7 @@ class DigiWindow(GlassPanel):
         utc = _dt.datetime.fromtimestamp(res.slot_start, _dt.timezone.utc).strftime("%H%M%S")
         new, countries, marks = [], set(), []
         from modules.digi.map_layer import band_of
-        dial = self._dial_hz()
+        dial = self._dial_at(res.slot_start + SPECS[res.mode].period / 2)   # not what the radio is on now
         for d in sorted(res.decodes, key=lambda d: -d.snr):
             h = ST.who(d.text, mycall)
             country, km, pos = "", "", None
@@ -1133,14 +1151,14 @@ class DigiWindow(GlassPanel):
                 for lay in self._layers():
                     lay.add(h.call, lat, lon, h.kind, res.slot_start,
                                     {"country": country, "grid": h.grid, "km": km, "bearing": brg,
-                                     "snr": d.snr, "freq": d.freq, "msg": d.text, "mode": self.rx.mode,
-                                     "dial_hz": self._dial_hz()})
+                                     "snr": d.snr, "freq": d.freq, "msg": d.text, "mode": res.mode,
+                                     "dial_hz": dial})
             if country:
                 countries.add(country)
             new.append({"utc": utc, "db": f"{d.snr:+d}", "snr": d.snr, "dt": f"{d.dt:.1f}",
                         "hz": str(int(d.freq)), "msg": t("digi.js8_jsc") if d.text == "[JSC]" else d.text, "country": country, "km": km,
                         "band": band_of(dial + d.freq) if dial else "",
-                        "mode": self.rx.mode,                     # the mode it was received in
+                        "mode": res.mode,                         # the mode it was received in
                         "kind": h.kind, "call": h.call, "first": False})
             marks.append((d.freq, h.call, KIND_COLOR.get(h.kind, S.CYAN_LIGHT)))
             self._dts.append(d.dt)

@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
+_app = QApplication.instance() or QApplication([])        # first: hud.settings_page asks for fonts on import
+
 import hud.core
 import hud.map_page
 import hud.settings_page
@@ -27,7 +29,6 @@ from modules import profiel_manager as PM
 from modules.config import AppConfig
 from modules.profiel_manager import ProfileManager
 
-_app = QApplication.instance() or QApplication([])
 
 
 class HudProfileTests(unittest.TestCase):
