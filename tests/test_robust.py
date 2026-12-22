@@ -249,7 +249,8 @@ class CatReconnectTests(unittest.TestCase):
     def test_reconnects_when_rigctld_comes_back(self):
         srv, c = self._net()
         srv.close()
-        self.assertTrue(_spin(self.app, lambda: c.state == "lost", 5))
+        # "lost" can be over again within one look (RETRY_S is short here): ask whether it was reported
+        self.assertTrue(_spin(self.app, lambda: "lost" in self.states, 10))
         _spin(self.app, lambda: False, 0.7)                  # a few attempts that fail
         srv2 = FakeRigctld(srv.port)
         self.addCleanup(srv2.close)
@@ -258,7 +259,8 @@ class CatReconnectTests(unittest.TestCase):
     def test_switched_off_stays_off(self):
         srv, c = self._net()
         srv.close()
-        self.assertTrue(_spin(self.app, lambda: c.state == "lost", 5))
+        # "lost" can be over again within one look (RETRY_S is short here): ask whether it was reported
+        self.assertTrue(_spin(self.app, lambda: "lost" in self.states, 10))
         self.cfg.cat_enabled = False
         c.apply_config(self.cfg)
         _spin(self.app, lambda: False, 0.8)

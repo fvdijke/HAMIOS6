@@ -94,6 +94,69 @@ class FetchThreadLifetimeTests(unittest.TestCase):
         for t in mine:
             self.assertNotIn(t, _LIVE_THREADS)
 
+    def test_late_signal_never_reaches_another_object(self):
+        """A layer is no QObject: PySide called its method on freed memory when the signal was still queued
+        (CI Linux arm64, 22-12-2026: "'tuple' object has no attribute '_fetch_thread'")."""
+        _app()
+        import threading
+        import modules.layers as L
+        from modules.qthreads import keep_thread_alive, weak_slot
+        from PySide6.QtCore import QThread
+        from PySide6.QtWidgets import QGraphicsItem
+        got = []
+
+        class Layer(QGraphicsItem):
+            def hit(self):
+                got.append((type(self), threading.current_thread()))
+
+        class Work(QThread):
+            def run(self):
+                pass
+        for drop in (False, True) * 20:
+            layer, th = Layer(), keep_thread_alive(Work())
+            th.finished.connect(weak_slot(layer, "hit"))
+            th.start()
+            th.wait()                                        # the signal is in the queue now
+            if drop:
+                del layer
+            _wait(5)
+        self.assertEqual(got, [(Layer, threading.main_thread())] * 20)
+        for cls in (L.DXSpotsLayer, L.PSKReporterLayer):     # and the layers use it
+            self.assertIn("weak_slot", cls._fetch.__code__.co_names)
+
+    def test_garbage_is_collected_on_the_gui_thread(self):
+        """A QTimer thrown away by a worker thread stays in Qt's list: crash at its next tick."""
+        import threading
+        import weakref
+        from modules.qthreads import gc_on_gui_thread
+        app, was = _app(), gc.isenabled()
+        where = []
+
+        class Node:
+            pass
+
+        def work():
+            for _ in range(20_000):
+                n = Node()
+                n.me = n
+                n.data = [n]
+                if len(where) == 0 and _ == 0:
+                    weakref.finalize(n, lambda: where.append(threading.current_thread()))
+        timer = gc_on_gui_thread(app)
+        try:
+            self.assertFalse(gc.isenabled())
+            t = threading.Thread(target=work)
+            t.start()
+            t.join()
+            self.assertEqual(where, [])                      # not in the worker
+            _wait(2500)
+            self.assertEqual(where, [threading.main_thread()])
+        finally:
+            timer.stop()
+            timer.deleteLater()
+            if was:
+                gc.enable()
+
     def test_no_live_fetch_in_tests(self):
         """run_tests.py zet HAMIOS_OFFLINE: DX en PSK gaan dan niet naar buiten."""
         _app()

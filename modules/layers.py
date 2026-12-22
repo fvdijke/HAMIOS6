@@ -64,7 +64,7 @@ TLE_GROUPS = {**_tle_src.CELESTRAK_GROUPS, **_tle_src.EXTRA_GROUPS}   # filterkn
 # Python het QThread-object op terwijl de thread draait: Qt breekt dan hard af
 # ("Destroyed while thread is still running", access violation). Daarom houdt deze
 # set elke gestarte thread vast tot hij klaar is.
-from .qthreads import _LIVE_THREADS, keep_thread_alive  # noqa: E402,F401  (ook voor map_canvas)
+from .qthreads import _LIVE_THREADS, keep_thread_alive, weak_slot  # noqa: E402,F401  (ook voor map_canvas)
 
 
 def _alive(obj) -> bool:
@@ -378,7 +378,7 @@ class LightningLayer(QGraphicsItem):
         self._dots_drawn = 0.0
 
         self._worker = LightningWorker()
-        self._worker.strike.connect(self._on_strike)
+        self._worker.strike.connect(weak_slot(self, "_on_strike"))
         if os.environ.get("HAMIOS_OFFLINE") != "1":      # HAMIOS 6-tests: geen live verbinding
             self._worker.start()
 
@@ -1812,8 +1812,8 @@ class DXSpotsLayer(QGraphicsItem):
         if self._fetch_thread is not None or _offline():
             return                   # vorige fetch loopt nog / tests: niet naar buiten
         t = keep_thread_alive(_DXFetchThread(None))
-        t.spots_ready.connect(self._on_spots)
-        t.finished.connect(self._on_fetch_done)
+        t.spots_ready.connect(weak_slot(self, "_on_spots"))
+        t.finished.connect(weak_slot(self, "_on_fetch_done"))
         t.finished.connect(t.deleteLater)
         self._fetch_thread = t       # bewaar referentie
         t.start()
@@ -2120,8 +2120,8 @@ class PSKReporterLayer(QGraphicsItem):
         if self._fetch_thread is not None or _offline():
             return
         t = keep_thread_alive(_PSKFetchThread())
-        t.ready.connect(self._on_data)
-        t.finished.connect(self._on_fetch_done)
+        t.ready.connect(weak_slot(self, "_on_data"))
+        t.finished.connect(weak_slot(self, "_on_fetch_done"))
         t.finished.connect(t.deleteLater)
         self._fetch_thread = t
         t.start()

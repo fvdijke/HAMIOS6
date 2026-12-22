@@ -168,6 +168,8 @@ def main() -> int:
     seed_bundled_files()
     app = QApplication(sys.argv)
     app.setApplicationName("HAMIOS 6")
+    from modules.qthreads import gc_on_gui_thread
+    gc_on_gui_thread(app)
     from hud.style import apply_app_font
     apply_app_font(app)
     from hud.checks import CHECK_QSS

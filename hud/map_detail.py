@@ -29,6 +29,7 @@ from PySide6.QtGui import QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import QGraphicsItem
 
 from modules import mapview as _mv
+from modules.qthreads import weak_slot
 from modules.version import USER_AGENT
 
 from . import map_styles as MS
@@ -234,7 +235,7 @@ class DetailLayer(QGraphicsItem):
         self._pending: set = set()
         self._asked = False
         self._sig = _Loaded()
-        self._sig.ready.connect(self._on_loaded)
+        self._sig.ready.connect(weak_slot(self, "_on_loaded"))
         self._pool = QThreadPool()
         self._pool.setMaxThreadCount(2)
         self.setZValue(0.5)                # boven de basiskaart (0), onder nacht-items en lagen
