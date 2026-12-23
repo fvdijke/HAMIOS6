@@ -85,14 +85,14 @@ class ViewTests(unittest.TestCase):
         self.core.set_map_style("dark")
         w.dock.select("sats")
         self.app.processEvents()
-        self.core.set_map_style("light")
+        self.core.set_map_style("contrast")
         w.dock.select("map")
         self.app.processEvents()
         self.assertEqual(c.map_style, "dark")
         self.assertEqual(self.core.map.style, "dark")
         w.dock.select("sats")
         self.app.processEvents()
-        self.assertEqual(c.map_style, "light")
+        self.assertEqual(c.map_style, "contrast")
         w.dock.select("map")
 
     def test_sats_orbit_controls(self):

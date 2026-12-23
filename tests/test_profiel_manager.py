@@ -183,21 +183,6 @@ class TestProfielManager(unittest.TestCase):
             self.assertEqual(config["callsign"], "EA1ABC")
             self.assertEqual(layout["__window__"], [100, 100, 800, 600])
 
-    def test_has_profiles(self):
-        """Check of er named profielen zijn."""
-        with patch("modules.profiel_manager._PROFILES_FILE", self.test_file):
-            from modules.profiel_manager import ProfileManager
-
-            # Geen profielen
-            self.assertFalse(ProfileManager.has_profiles())
-
-            # Met default: nog steeds false
-            ProfileManager.set_default_profile({}, {})
-            self.assertFalse(ProfileManager.has_profiles())
-
-            # Met named profiel: true
-            ProfileManager.save_profile("MyProfile", {}, {})
-            self.assertTrue(ProfileManager.has_profiles())
 
 
 if __name__ == "__main__":

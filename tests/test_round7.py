@@ -128,7 +128,7 @@ class WidgetTests(unittest.TestCase):
         LC.set_tuned(14074000)                                            # radio tuned there
         self.assertEqual(big.text(), t_("con.tuned") + " 14.074 MHz FT8")
         self.assertIn("background: " + __import__("hud.style", fromlist=["GREEN"]).GREEN, big.styleSheet())
-        self.assertFalse(TU.is_on(small))
+        self.assertFalse(small._tuned_on)
         self.assertEqual(small.text(), "6m  50.280")
         big.setText(t_("con.tune") + " 7.074 MHz FT8")                   # owner shows another station
         hz[0] = 7074000

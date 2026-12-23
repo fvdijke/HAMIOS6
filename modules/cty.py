@@ -164,6 +164,13 @@ def lookup(call: str) -> Entity | None:
     return None
 
 
+def prefixes_of(prefix: str) -> list[str]:
+    """The general prefixes (at most 3 characters) of the entity this prefix belongs to."""
+    with _DB._lock:
+        ent = _DB.prefixes.get(prefix)
+        return [p for p, e in _DB.prefixes.items() if len(p) <= 3 and e.prefix == ent.prefix] if ent else []
+
+
 def load_cached() -> bool:
     """Bewaarde cty.dat inlezen (snel, bij het opstarten)."""
     try:

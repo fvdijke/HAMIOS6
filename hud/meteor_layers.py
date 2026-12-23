@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsObject
 
 from modules import meteors as MT
-from modules.layers import MAP_W, MAP_H, _xy, _maidenhead_to_latlon
+from modules.layers import MAP_W, MAP_H, _maidenhead_to_latlon, _on_screen, _xy
 
 from .strings import t
 
@@ -74,6 +74,8 @@ class MskLayer(QGraphicsObject):
     updated = Signal(list)           # [rapport-dicts], nieuwste eerst
 
     FRESH_S = 180
+    PULSE_R = 21.0                   # px: grootste pulsring + lijn
+    FADE_EVERY = 10.0                # s: paden en vonkjes vervagen in een uur; vaker hertekenen is niet te zien
     MAX_AGE_S = 3600
 
     def __init__(self, core):
@@ -90,7 +92,9 @@ class MskLayer(QGraphicsObject):
         self.timer.timeout.connect(self.fetch)
         self.timer.start(5 * 60_000)
         self._pulse = QTimer(self)                 # alleen als er verse paden zijn
-        self._pulse.timeout.connect(self._tick)
+        self._pulse.timeout.connect(self._pulse_step)
+        self._last_rects: list = []                # gebieden van de vorige pulsringen
+        self._drawn = 0.0                          # laatste keer dat de laag zelf getekend is (monotonic)
         QTimer.singleShot(9000, self, self.fetch)
 
     # ── ophalen ──────────────────────────────────────────────────────────────
@@ -134,6 +138,29 @@ class MskLayer(QGraphicsObject):
             self._pulse.stop()
         self.update()
 
+    def _views(self) -> list:
+        """Kaarten die de bewegende ringen zelf boven een beeldbuffer tekenen (StyledMapView)."""
+        sc = self.scene()
+        return [v for v in sc.views() if getattr(v, "draws_rings", False)] if sc is not None else []
+
+    def _pulse_step(self):
+        """Eén beeld van de pulserende ringen. Alleen hun eigen gebied: de hele laag (en dus de
+        hele kaart) acht keer per seconde hertekenen kostte een volle processorkern."""
+        now = time.time()
+        fresh = [r for r in self.reports if now - r["t"] < self.FRESH_S]
+        views = self._views()
+        if not fresh or not self.isVisible() or not views or time.monotonic() - self._drawn > self.FADE_EVERY:
+            self._tick()
+            return
+        if not _on_screen(self):
+            return
+        pts = [_xy(*self.midpoint(r)) for r in fresh]
+        for v in views:
+            h = self.PULSE_R / (v.viewportTransform().m11() or 1.0)
+            rects = [QRectF(q.x() - h, q.y() - h, 2 * h, 2 * h) for q in pts]
+            v.ring_update(rects + self._last_rects)
+            self._last_rects = rects
+
     # ── tekenen ──────────────────────────────────────────────────────────────
     def boundingRect(self) -> QRectF:
         return QRectF(0, 0, MAP_W, MAP_H)
@@ -149,6 +176,7 @@ class MskLayer(QGraphicsObject):
     def paint(self, p: QPainter, option, widget=None):
         if not self.reports:
             return
+        self._drawn = time.monotonic()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = time.time()
         T = p.worldTransform()
@@ -173,14 +201,28 @@ class MskLayer(QGraphicsObject):
                 p.drawEllipse(T.map(q), 2.2, 2.2)
             m = T.map(_xy(*self.midpoint(r)))       # het meteoorspoor
             self._spark(p, m, col, f)
-            if age < self.FRESH_S:
-                ph = (now % 1.4) / 1.4
-                c = QColor(col)
-                c.setAlpha(int(200 * (1 - ph)))
-                p.setPen(QPen(c, 1.6))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawEllipse(m, 5 + 14 * ph, 5 + 14 * ph)
             p.restore()
+        if not self._views():
+            self.paint_pulses(p)
+
+    def paint_pulses(self, p: QPainter):
+        """De uitdijende ringen om verse vonkjes (< 3 min); de kaart roept dit aan."""
+        now = time.time()
+        fresh = [r for r in self.reports if now - r["t"] < self.FRESH_S]
+        if not fresh:
+            return
+        T = p.worldTransform()
+        ph = (now % 1.4) / 1.4
+        p.save()
+        p.resetTransform()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for r in fresh:
+            c = QColor(BAND_COLORS.get(r["band"], QColor(200, 220, 255)))
+            c.setAlpha(int(200 * (1 - ph)))
+            p.setPen(QPen(c, 1.6))
+            p.drawEllipse(T.map(_xy(*self.midpoint(r))), 5 + 14 * ph, 5 + 14 * ph)
+        p.restore()
 
     @staticmethod
     def _spark(p: QPainter, c: QPointF, col: QColor, f: float):

@@ -66,10 +66,6 @@ def mark(btn, hz_fn: Callable[[], int | float | None]):
     refresh(btn)
 
 
-def is_on(btn) -> bool:
-    return bool(getattr(btn, "_tuned_on", False))
-
-
 def refresh(btn):
     fn = getattr(btn, "_tuned_fn", None)
     if fn is None:

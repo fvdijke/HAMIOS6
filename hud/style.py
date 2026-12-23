@@ -36,7 +36,6 @@ GLASS_FILL   = QColor(9, 13, 19, 190)     # rgba(9,13,19,0.74)
 FLOAT_FILL   = QColor(21, 28, 38)          # floating windows (decoder, SDR): opaque, a little lighter than the glass
 FLOAT_STROKE = QColor(255, 255, 255, 70)
 GLASS_STROKE = QColor(255, 255, 255, 56)  # rgba(255,255,255,0.22): thin, visible edge on every panel (as the decoder)
-GLASS_HOVER  = QColor(255, 255, 255, 13)
 FIELD_FILL   = QColor(255, 255, 255, 13)  # zoekveld, knoppen
 FIELD_STROKE = QColor(255, 255, 255, 26)
 
@@ -44,7 +43,6 @@ FIELD_STROKE = QColor(255, 255, 255, 26)
 # Banden: gesloten · matig · goed · uitstekend — zelfde kleuren in de lijst en de radar
 LEVEL_COLORS = [RED, AMBER, "#8fe8ff", GREEN]
 LEVEL_ALPHA  = [95, 200, 200, 215]      # radar: gesloten rustiger, zodat open banden opvallen
-OPENNESS = ["#2b3643", "#1f5a73", "#2fa6c9", "#8fe8ff"]
 
 # ── Maten (px) ────────────────────────────────────────────────────────────────
 MARGIN       = 24     # afstand tot de vensterrand
@@ -57,6 +55,7 @@ SIDE_W       = 430     # zijpaneel van de Kaart (iets breder dan de CAT-balk)
 DOCK_H       = 72
 SETTINGS_MAX_W = 1240   # instellingen: niet over de hele schermbreedte
 SPACE_MAX_W  = 1480     # Space-scherm: compact in de breedte
+SPACE_WIDE_W = 1880     # idem met een vierde kolom (propagatie-overzicht)
 FIELD_MAX_W  = 240      # invoervelden in instellingen
 
 
@@ -68,12 +67,14 @@ _MONO    = ["JetBrains Mono", "Cascadia Mono", FONT_MONO]
 _DISPLAY = ["Space Grotesk", "Bahnschrift", "Segoe UI Semibold", FONT_UI]
 
 _cache: dict[str, str] = {}
+_families: set[str] = set()                 # opvragen kost tientallen ms: één keer
 
 
 def _pick(key: str, choices: list[str]) -> str:
     if key not in _cache:
-        have = set(QFontDatabase.families())
-        _cache[key] = next((c for c in choices if c in have), choices[-1])
+        if not _families:
+            _families.update(QFontDatabase.families())
+        _cache[key] = next((c for c in choices if c in _families), choices[-1])
     return _cache[key]
 
 

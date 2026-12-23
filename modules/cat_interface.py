@@ -86,6 +86,9 @@ class CatInterface:
         self._freq_callback = None   # callable(freq_hz: int | None)
         self._model_id     = None    # Yaesu ID; ("0310" = FT-950), read once per connection
         self._meter_callback = None  # HAMIOS 6: callable(dict) — S-meter, TX, SWR, ALC, vermogen
+        self._extra_callback = None  # callable(dict): VFO B and the antenna port (read_extra)
+        self._extra_miss   = {}      # question → times without an answer; after EXTRA_TRIES no longer asked
+        self._targetable   = None    # rigctld: may VFO B be read without switching the radio to it?
         self._polling       = False
         self._poll_thread   = None
 
@@ -113,6 +116,8 @@ class CatInterface:
 
     def _connect(self) -> tuple[bool, str]:
         self._model_id = None                        # another radio may be on the port now
+        self._extra_miss = {}
+        self._targetable = None
         if self._kind() == "hamlib":
             return self._connect_hamlib()
         if self._kind() in _NET:
@@ -339,8 +344,9 @@ class CatInterface:
         """
         import time
         no_response_count = 0
-        while self._polling and self.connected:
-            freq = self._read_freq_hz_raw()
+        while self._polling:
+            # a connection that broke while reading the meters, VFO B or antenna counts as lost too
+            freq = self._read_freq_hz_raw() if self.connected else None
             cb = self._freq_callback
             if freq is None:
                 # Poort dicht / exception → echte disconnect
@@ -376,7 +382,65 @@ class CatInterface:
                             mcb(m)
                     except Exception:
                         pass
+                ecb = self._extra_callback
+                if ecb and self._polling:
+                    try:
+                        ecb(self.read_extra())
+                    except Exception:
+                        pass
             time.sleep(self._POLL_INTERVAL)
+
+    # ── VFO B and the antenna port, read with every poll (Console) ─────────────
+    EXTRA_TRIES = 3
+
+    def _ask(self, key: str, fn):
+        """fn(), unless the radio did not answer this question EXTRA_TRIES times in a row: a radio that
+        does not know a command then costs no time any more (until the next connection)."""
+        if self._extra_miss.get(key, 0) >= self.EXTRA_TRIES:
+            return None
+        v = fn()
+        self._extra_miss[key] = 0 if v is not None else self._extra_miss.get(key, 0) + 1
+        return v
+
+    def read_extra(self) -> dict:
+        """{'vfo_b': Hz | None, 'split': transmit on VFO B (bool | None), 'antenna': port | None}."""
+        hz, split = self._ask("vfo_b", self.read_vfo_b) or (None, None)
+        return {"vfo_b": hz, "split": split, "antenna": self._ask("antenna", self.get_antenna)}
+
+    def read_vfo_b(self) -> tuple[int, bool | None] | None:
+        """(Hz, transmits on VFO B) or None when this radio does not tell."""
+        if not self.connected:
+            return None
+        kind = self._kind()
+        try:
+            if kind in ("yaesu8", "yaesu9", "kenwood") and self._serial is not None:
+                v = self._yaesu_raw("FB;")
+                if not v or not v.isdigit() or int(v) == 0:
+                    return None
+                ft = self._ask("split", lambda: self._yaesu_raw("FT;"))
+                return int(v), (ft[-1:] == "1" if ft else None)
+            if kind in ("rigctld", "hamlib") and self._net is not None and self._net.kind == "rigctld":
+                return self._rigctld_vfo_b()
+        except Exception as e:
+            self._log("ERR", f"VFO B: {e}")
+        return None
+
+    def _rigctld_vfo_b(self) -> tuple[int, bool | None] | None:
+        """Only for radios that can read VFO B directly. For the others Hamlib would switch the radio to
+        VFO B and back at every reading."""
+        import re
+        if self._targetable is None:
+            caps = self._rigctld_ext("\\dump_caps")
+            m = re.search(rb"Targetable features:([^\r\n]*)", caps)
+            self._targetable = bool(m) and b"FREQ" in m.group(1).split()
+        if not self._targetable:
+            return None
+        ans = self._rigctld_ext("\\get_vfo_info VFOB")
+        m = re.search(rb"Freq:\s*(\d+)", ans)
+        if not m or int(m.group(1)) == 0:
+            return None
+        sp = re.search(rb"Split:\s*(\d)", ans)
+        return int(m.group(1)), (sp.group(1) == b"1" if sp else None)
 
     # ── HAMIOS 6: everything the radio can tell (Console › Radio info) ─────────
     def _yaesu_raw(self, cmd: str) -> str | None:
@@ -436,27 +500,36 @@ class CatInterface:
             self._log("ERR", f"antenna: {e}")
         return None
 
-    def _rigctld_ant(self) -> int | None:
-        """'+y 0' (extended answer, ends with RPRT): read the whole answer so nothing is left behind."""
-        import re
+    def _rigctld_ext(self, line: str) -> bytes:
+        """The extended answer ('+', ends with RPRT) to a rigctld line, read completely so nothing is
+        left behind; b'' without a connection."""
         with self._lock:
             sock = getattr(self._net, "_sock", None)
             if sock is None:
-                return None
+                return b""
             self._net._drain()
             buf = b""
             try:
-                sock.sendall(b"+y 0\n")
+                sock.sendall(b"+" + line.encode("ascii") + b"\n")
                 while b"RPRT" not in buf or not buf.endswith(b"\n"):
-                    chunk = sock.recv(512)
+                    chunk = sock.recv(4096)
                     if not chunk:
-                        return None
+                        self._net.is_open = False
+                        return b""
                     buf += chunk
             except TimeoutError:
                 self._net.drop()
                 raise
-        m = re.search(rb"AntCurr:\s*(?:ANT)?(\d+)", buf)
+        return buf
+
+    def _rigctld_ant(self) -> int | None:
+        import re
+        m = re.search(rb"AntCurr:\s*(?:ANT)?(\d+)", self._rigctld_ext("y 0"))
         return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+    def can_antenna(self) -> bool:
+        """Does HAMIOS know how to read and set the antenna port of this type of radio?"""
+        return self._kind() in ("yaesu8", "yaesu9", "rigctld", "hamlib")
 
     def set_antenna(self, port: int) -> tuple[bool, str]:
         if not self.connected:
@@ -948,7 +1021,3 @@ def get_instance() -> CatInterface | None:
 def set_instance(cat: CatInterface):
     global _instance
     _instance = cat
-
-
-def serial_available() -> bool:
-    return _serial_available

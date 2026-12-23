@@ -563,7 +563,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(dw._layer._selected, "JA1XYZ")
         self.assertEqual(dw._main_layer._selected, "JA1XYZ")
         self.assertTrue(dw._band_btns)                                   # bands heard, in the footer
-        dw.clear_btn.click()                                              # clear map: stations gone, list stays
+        dm.clear_btn.click()                                              # clear map: stations gone, list stays
         self.assertEqual(dw._layer.stations(), {})
         self.assertEqual(dw._main_layer.stations(), {})
         self.assertTrue(dw.model.rows)

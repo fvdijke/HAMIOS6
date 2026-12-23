@@ -78,19 +78,6 @@ class TestWSPRFeed(unittest.TestCase):
     def setUp(self):
         self.feed = WSPRFeed(qth_lat=52.0, qth_lon=5.0)
 
-    def test_distance_calculation(self):
-        dist = WSPRFeed.compute_distance(52.37, 4.89, 51.51, -0.13)   # AMS–LON
-        self.assertGreater(dist, 300)
-        self.assertLess(dist, 400)
-
-    def test_distance_same_point(self):
-        self.assertLess(WSPRFeed.compute_distance(52.0, 5.0, 52.0, 5.0), 1)
-
-    def test_update_interval_minimum(self):
-        """At most one request per WSPR cycle (2 min)."""
-        self.feed.set_update_interval(10)
-        self.assertEqual(self.feed._update_interval, 120)
-
     def test_no_mock_data_module(self):
         import modules.wspr_feed as wf
         self.assertFalse(hasattr(wf, "_mock_wspr_data"), "fake data must never be shown")

@@ -66,10 +66,12 @@ class BorderTests(unittest.TestCase):
         self.assertIn("borders", digi_map.LAYERS)
         self.assertLess(digi_map.LAYERS.index("coast"), digi_map.LAYERS.index("night"))   # map before sky
         self.assertLess(digi_map.LAYERS.index("night"), digi_map.LAYERS.index("paths"))   # sky before stations
-        attrs = [a for a, _ in map_page.LAYERS]
+        groups = {g: [a for a, _k in items] for g, items in map_page.LAYER_GROUPS}
+        attrs = [a for items in groups.values() for a in items]
         self.assertEqual(len(attrs), len(set(attrs)))
-        self.assertLess(attrs.index("show_clouds"), attrs.index("show_coast"))           # weather, map, sky, ionosphere
-        self.assertLess(attrs.index("show_borders"), attrs.index("show_night"))
-        self.assertLess(attrs.index("show_night"), attrs.index("show_aurora"))
+        for group, attr in (("weather", "show_clouds"), ("map", "show_coast"), ("map", "show_borders"),
+                            ("sky", "show_night"), ("iono", "show_aurora"), ("space", "show_msk")):
+            self.assertIn(attr, groups[group])
+            self.assertNotEqual(t(f"layers.cat.{group}"), f"layers.cat.{group}")
         self.assertNotEqual(t("ov.borders"), "ov.borders")
         self.assertNotEqual(t("digimap.layer.borders"), "digimap.layer.borders")

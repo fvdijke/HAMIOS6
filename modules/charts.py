@@ -361,6 +361,14 @@ def aurora_colour(p: float) -> tuple[int, int, int, int]:
     return int(r), int(g), int(b), int(a)
 
 
+def _scale_day(day: dict) -> dict:
+    """One day of noaa-scales.json: level per scale (R, S, G) or, in a forecast, the chance (R_prob, S_prob)."""
+    num = lambda v: None if v in (None, "") else int(v)          # noqa: E731
+    r, s, g = (day.get(k) or {} for k in "RSG")
+    return {"date": str(day.get("DateStamp") or ""), "R": num(r.get("Scale")), "S": num(s.get("Scale")),
+            "G": num(g.get("Scale")), "R_prob": num(r.get("MinorProb")), "S_prob": num(s.get("Prob"))}
+
+
 def parse_scales(data) -> dict:
     """noaa-scales.json → {noaa_R, noaa_S, noaa_G (nu, 0–5), noaa_G_tomorrow,
     noaa_R_minor_prob_tomorrow (%)}."""
@@ -371,6 +379,7 @@ def parse_scales(data) -> dict:
             out[f"noaa_{k}"] = int((now.get(k) or {}).get("Scale") or 0)
         out["noaa_G_tomorrow"] = int((tom.get("G") or {}).get("Scale") or 0)
         out["noaa_R_minor_prob_tomorrow"] = int((tom.get("R") or {}).get("MinorProb") or 0)
+        out["noaa_table"] = {d: _scale_day(data[d]) for d in ("-1", "0", "1", "2", "3") if data.get(d)}
     except (AttributeError, TypeError, ValueError):
         pass
     return out

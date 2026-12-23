@@ -34,7 +34,6 @@ RAINVIEWER_INDEX = "https://api.rainviewer.com/public/weather-maps.json"
 RADAR_ZOOM = 3                       # 8×8 tegels van 256 px = 2048 px wereld
 RADAR_COLOR = 2                      # RainViewer-kleurschema 'Universal Blue'
 OUT_W, OUT_H = 2048, 1024            # laag: 2048×1024 (lengte/breedte), opgerekt tot de kaart
-REFRESH_MIN = 10
 
 
 def _get(url: str, timeout: float = 30) -> bytes:
@@ -177,4 +176,3 @@ class WeatherItem(QGraphicsPixmapItem):
         if change == QGraphicsItem.GraphicsItemChange.ItemVisibleHasChanged and self._on_change:
             self._on_change()
         return super().itemChange(change, value)
-

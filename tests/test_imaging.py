@@ -399,7 +399,7 @@ class PictureUiTests(unittest.TestCase):
         from hud.listen_views import PictureView
         from modules.config import AppConfig
         core = mock.Mock()
-        core.cfg = AppConfig()
+        core.cfg, core.sstv = AppConfig(), {}
         v = PictureView(core)
         self.addCleanup(v.deleteLater)
         modes = {r["mode"] for r in v.model.rows}

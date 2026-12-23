@@ -7,7 +7,7 @@ Bz), tot concrete, gerangschikte aanbevelingen:
 
     band → mode → richting → tijdvenster   (+ onderbouwing: model / waargenomen)
 
-Pure logica zonder Qt-widgets; het paneel (PropAdvWidget) vertaalt de sleutels
+Pure logica zonder Qt-widgets; het scherm vertaalt de sleutels
 en parameters naar tekst. Alle tijden in UTC (datetime met tzinfo).
 """
 

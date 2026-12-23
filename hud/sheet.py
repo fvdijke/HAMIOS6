@@ -14,7 +14,7 @@ signalen en opslag), alleen de stijl en de plek veranderen:
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QEvent, QObject, QRect, QTimer, Signal
+from PySide6.QtCore import Qt, QEvent, QRect, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
@@ -32,8 +32,6 @@ SHEET_QSS = EMBED_QSS + (
     "QFrame[frameShape=\"4\"], QFrame[frameShape=\"5\"] { border: none;"
     " background: rgba(255,255,255,0.10); max-height: 1px; max-width: 16777215px; }"
 ) % {"accent": S.ACCENT, "ink": S.ACCENT_INK, "text": S.TEXT, "danger": S.DANGER, "danger_h": S.DANGER_HOVER}
-
-_PANEL_FILL = None                        # HUD-glas (S.GLASS_FILL), zoals de andere panelen; de dimlaag erachter houdt het leesbaar
 
 
 class _Dim(QWidget):

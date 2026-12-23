@@ -18,6 +18,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 
 from modules._appdir import APP_DIR
+from modules.ui_images import cached_png
 
 from . import style as S
 
@@ -27,6 +28,11 @@ _N = 48                                     # tekenformaat; Qt schaalt naar het 
 
 def _img(name: str, fill: str | None, border: str, mark: str = "", round_: bool = False,
          mark_color: str = S.ACCENT_INK) -> str:
+    return cached_png(_DIR, f"hud_{name}", (_N, fill, border, mark, round_, mark_color),
+                      lambda: _draw(fill, border, mark, round_, mark_color))
+
+
+def _draw(fill: str | None, border: str, mark: str, round_: bool, mark_color: str) -> QImage:
     img = QImage(_N, _N, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
     p = QPainter(img)
@@ -56,9 +62,7 @@ def _img(name: str, fill: str | None, border: str, mark: str = "", round_: bool 
         p.setBrush(QColor(mark_color))
         p.drawEllipse(QPointF(_N / 2, _N / 2), _N * 0.17, _N * 0.17)
     p.end()
-    path = os.path.join(_DIR, f"hud_{name}.png")
-    img.save(path, "PNG")
-    return path.replace("\\", "/")
+    return img
 
 
 def _make() -> dict[str, str]:

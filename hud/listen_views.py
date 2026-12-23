@@ -249,6 +249,13 @@ class _ListBase(QWidget):
         uid = fav.get("user")
         return next((r for r in self.own if r["_user"]["id"] == uid), None) if uid else None
 
+    def show_fav(self, fav: dict) -> dict | None:
+        r = self.find(fav)
+        if r is None:
+            return None
+        self.select_row(r)
+        return self.own_detail(r) if r.get("_user") else self.detail(r)
+
     def select_row(self, row: dict):
         for i, r in enumerate(self.model.rows):
             if r is row:
@@ -405,13 +412,6 @@ class SpyView(_ListBase):
             return None
         return (t("listen.active"), S.GREEN) if r["_active"] else (t("listen.inactive"), S.MUTED)
 
-    def show_fav(self, fav: dict) -> dict | None:
-        r = self.find(fav)
-        if r is None:
-            return None
-        self.select_row(r)
-        return self.own_detail(r) if r.get("_user") else self.detail(r)
-
 
 # ── Digital modes ───────────────────────────────────────────────────────────
 class DigitalView(_ListBase):
@@ -503,13 +503,6 @@ class DigitalView(_ListBase):
             return (t("listen.own"), S.ACCENT)
         return (t("listen.digital_mode"), S.CYAN) if r else None
 
-    def show_fav(self, fav: dict) -> dict | None:
-        r = self.find(fav)
-        if r is None:
-            return None
-        self.select_row(r)
-        return self.own_detail(r) if r.get("_user") else self.detail(r)
-
 
 # ── Picture modes: SSTV, WEFAX ──────────────────────────────────────────
 class PictureView(_ListBase):
@@ -522,19 +515,34 @@ class PictureView(_ListBase):
 
     def __init__(self, core, parent=None):
         super().__init__(core, parent)
-        from modules import image_freqs as IF
-        self.all = []
-        for khz, m, radio, station, reg, note in IF.FREQS:
-            self.all.append({"_khz": khz, "_dial": IF.dial_khz(khz, m), "mhz": f"{khz / 1000:.4f}", "mode": m,
-                             "_mode_color": MODE_COLORS.get(m, S.TEXT), "station": station, "radio": radio,
-                             "region": t(f"listen.pic.r.{reg}") if reg else "",
-                             "note": t(f"listen.pic.n.{note}") if note else "", "band": _band(khz)})
+        self._fill()
         self.search.setPlaceholderText(t("listen.pic_search"))
         self.mode = self.combo(t("listen.mode"), [(m, m) for m in ("SSTV", "WEFAX")])
         self.flt.addWidget(self.own_bar)
         self.flt.addStretch(1)
         self.flt.addWidget(label(t("listen.pic_src"), S.ui_font(12), S.MUTED))
         self.apply_filter()
+        if hasattr(core, "sstv_updated"):
+            core.sstv_updated.connect(self._on_sstv)
+
+    def _fill(self):
+        """The ISS stands at the frequency of the SSTV panel in Sats: the last announcement."""
+        from modules import image_freqs as IF, sstv_events as SE
+        self._iss = SE.iss_mhz(getattr(self._core, "sstv", None) or {})
+        self.all = []
+        for khz, m, radio, station, reg, note in IF.FREQS:
+            if station == IF.ISS_STATION:
+                khz = self._iss * 1000
+            self.all.append({"_khz": khz, "_dial": IF.dial_khz(khz, m), "mhz": f"{khz / 1000:.4f}", "mode": m,
+                             "_mode_color": MODE_COLORS.get(m, S.TEXT), "station": station, "radio": radio,
+                             "region": t(f"listen.pic.r.{reg}") if reg else "",
+                             "note": t(f"listen.pic.n.{note}") if note else "", "band": _band(khz)})
+
+    def _on_sstv(self):
+        from modules import sstv_events as SE
+        if SE.iss_mhz(self._core.sstv) != self._iss:
+            self._fill()
+            self.apply_filter()
 
     def headers(self) -> dict:
         return {"mhz": "MHz", "mode": t("listen.col.mode"), "station": t("listen.col.station"),
@@ -592,13 +600,6 @@ class PictureView(_ListBase):
         if r is not None and r.get("_user"):
             return (t("listen.own"), S.ACCENT)
         return (r["mode"], MODE_COLORS.get(r["mode"], S.CYAN)) if r else None
-
-    def show_fav(self, fav: dict) -> dict | None:
-        r = self.find(fav)
-        if r is None:
-            return None
-        self.select_row(r)
-        return self.own_detail(r) if r.get("_user") else self.detail(r)
 
 
 # ── Own list: all your own frequencies on one tab ────────────────────────────

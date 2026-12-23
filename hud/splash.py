@@ -25,7 +25,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap, QRadialGradie
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox
 
 from modules._appdir import APP_DIR
-from modules.version import VERSION, VERSION_LABEL
+from modules.version import VERSION_LABEL
 
 from .qtutil import on
 from . import style as S

@@ -45,7 +45,7 @@ SOURCES = {
     "relief":     ("https://upload.wikimedia.org/wikipedia/commons/1/15/"
                    "Srtm_ramp2.world.21600x10800.jpg", 6_180_421),
 }
-STYLE_SOURCES = {"classic": ["bluemarble"], "dark": ["bluemarble"], "light": ["bluemarble"],
+STYLE_SOURCES = {"classic": ["bluemarble"], "dark": ["bluemarble"],
                  "contrast": ["bluemarble"], "satellite": ["bluemarble"],
                  "night": ["night"], "relief": ["bluemarble", "relief"]}
 

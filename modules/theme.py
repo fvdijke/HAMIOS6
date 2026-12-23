@@ -12,62 +12,6 @@ from .fonts import UI as FONT_UI
 _engine.activate()
 
 
-_CHECKMARK_PATH = _os.path.join(_tmp.gettempdir(), "config/hamios_checkmark.png")
-
-
-class CheckBox:
-    """QCheckBox with text-based checkmarks (like splash screen)."""
-    @staticmethod
-    def format_text(label: str, checked: bool) -> str:
-        """Format checkbox text with checkmark symbol."""
-        symbol = "✓ " if checked else "○ "
-        return symbol + label
-
-
-def create_checkbox(text: str) -> object:
-    """Create a QCheckBox with text-based checkmark indicator.
-
-    Usage: checkbox = create_checkbox("My Option")
-    The checkbox will show "○ My Option" when unchecked and "✓ My Option" when checked.
-    """
-    from PySide6.QtWidgets import QCheckBox
-
-    class TextCheckBox(QCheckBox):
-        def __init__(self, label: str):
-            super().__init__(CheckBox.format_text(label, False))
-            self._label = label
-            self.toggled.connect(self._update_text)
-
-        def _update_text(self, checked: bool):
-            super().setText(CheckBox.format_text(self._label, checked))
-
-    return TextCheckBox(text)
-
-
-def make_checkmark_path() -> str:
-    """Generate amber checkmark indicator (14x14). Returns file path."""
-    from PySide6.QtGui import QPixmap, QPainter, QColor, QFont
-    from PySide6.QtCore import Qt
-
-    # Create 14x14 transparent pixmap
-    pix = QPixmap(14, 14)
-    pix.fill(Qt.transparent)
-
-    # Draw checkmark using text - simpler and more reliable
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.Antialiasing)
-
-    # Draw amber checkmark character
-    font = QFont("Arial", 11, QFont.Bold)
-    p.setFont(font)
-    p.setPen(QColor(ACCENT))  # Amber color
-    p.drawText(pix.rect(), Qt.AlignCenter, "✓")
-
-    p.end()
-    pix.save(_CHECKMARK_PATH, "PNG")
-    return _CHECKMARK_PATH.replace("\\", "/")
-
-
 # Kleuren (hex strings voor Qt stylesheets)
 BG_ROOT    = "#1A1C1F"
 BG_PANEL   = "#22252A"
@@ -99,14 +43,22 @@ def _make_check_images() -> dict:
     from PySide6.QtCore import QPointF, QRectF, Qt
     from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 
+    from .ui_images import cached_png
+
     S = 56
-    os_ok = True
     try:
         _os.makedirs(_CHECK_DIR, exist_ok=True)
     except OSError:
-        os_ok = False
+        pass
 
     def draw(name, border, mark=None, mark_color=ACCENT):
+        return cached_png(_CHECK_DIR, f"check_{name}", (S, border, mark, mark_color),
+                          lambda: box(border, mark, mark_color))
+
+    def chevron(name, colour):
+        return cached_png(_CHECK_DIR, f"chevron_{name}", (S, colour), lambda: arrow(colour))
+
+    def box(border, mark, mark_color):
         img = QImage(S, S, QImage.Format_ARGB32_Premultiplied)
         img.fill(Qt.transparent)
         p = QPainter(img)
@@ -128,12 +80,9 @@ def _make_check_images() -> dict:
                 path.lineTo(QPointF(S * .72, S * .50))
             p.drawPath(path)
         p.end()
-        path = _os.path.join(_CHECK_DIR, f"check_{name}.png")
-        if os_ok:
-            img.save(path, "PNG")
-        return path.replace("\\", "/")
+        return img
 
-    def chevron(name, colour):
+    def arrow(colour):
         img = QImage(S, S, QImage.Format_ARGB32_Premultiplied)
         img.fill(Qt.transparent)
         p = QPainter(img)
@@ -145,10 +94,7 @@ def _make_check_images() -> dict:
         path.lineTo(QPointF(S * .82, S * .36))
         p.drawPath(path)
         p.end()
-        path_s = _os.path.join(_CHECK_DIR, f"chevron_{name}.png")
-        if os_ok:
-            img.save(path_s, "PNG")
-        return path_s.replace("\\", "/")
+        return img
 
     return {
         "arrow":      chevron("down", "#C8C8D0"),
@@ -181,10 +127,6 @@ def check_indicator_qss(selector: str) -> str:
 {selector}::indicator:disabled {{ image: url("{i['off_dis']}"); }}
 {selector}::indicator:checked:disabled {{ image: url("{i['on_dis']}"); }}
 """
-
-
-# Afmetingen
-HDR_H      = 42     # header hoogte in pixels
 
 # Globaal Qt stylesheet
 QSS = f"""

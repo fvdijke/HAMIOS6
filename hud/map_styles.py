@@ -6,7 +6,6 @@ Alle stijlen gebruiken dezelfde lagen; alleen de onderste afbeelding wisselt.
   Ingebouwd (uit worldmap_eq.jpg, geen download):
     classic   — HAMIOS 5: donkerblauwe zee, blauw land (zelfde kleuren als v5)
     dark      — bijna zwarte zee, donkergrijs land
-    light     — lichte zee, zacht beige land (past bij het Day-thema)
     contrast  — zwarte zee, donker land met witte kustlijn (High readability)
     satellite — de NASA Blue Marble-foto zelf
 
@@ -14,7 +13,6 @@ Alle stijlen gebruiken dezelfde lagen; alleen de onderste afbeelding wisselt.
     night     — NASA Earth Observatory "The earth at night"
     relief    — NASA SRTM-reliëf (Reto Stöckli), land getint, zee uit de basiskaart
 
-"Volg thema" kiest: night→classic, day→light, contrast→contrast.
 De rekenfuncties zijn pure numpy, los te testen; de Qt-threads staan onderaan.
 """
 
@@ -30,8 +28,8 @@ from PySide6.QtGui import QImage
 from modules._appdir import APP_DIR
 from modules.version import USER_AGENT
 
-STYLES = ["classic", "dark", "light", "contrast", "satellite", "night", "relief", "vector"]
-BUILT_IN = {"classic", "dark", "light", "contrast", "satellite", "vector"}
+STYLES = ["classic", "dark", "contrast", "satellite", "night", "relief", "vector"]
+BUILT_IN = {"classic", "dark", "contrast", "satellite", "vector"}
 # 'vector' = alleen kustlijnen: effen achtergrond, alleen de omtrek van land en eilanden (hud/coast.py), geen vulling
 VECTOR_SEA = (16, 30, 46)
 DOWNLOADS = {
@@ -40,26 +38,23 @@ DOWNLOADS = {
     "relief": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/"
               "Srtm_ramp2.world.21600x10800.jpg/3840px-Srtm_ramp2.world.21600x10800.jpg",
 }
-THEME_STYLE = {"night": "classic", "day": "light", "contrast": "contrast"}
 
 # (zee, land) in RGB
 PALETTES = {
     "classic":  ((27, 58, 92), (45, 96, 128)),      # = v5 _MapColorizeThread
     "dark":     ((8, 10, 14), (38, 44, 52)),
-    "light":    ((214, 228, 238), (236, 226, 204)),
     "contrast": ((0, 0, 0), (40, 40, 40)),
 }
 
 # Hoe licht de kaart gemiddeld is: bepaalt de dekking van de glaspanelen
-GLASS_ALPHA = {"classic": 200, "dark": 180, "light": 225, "contrast": 205,
+GLASS_ALPHA = {"classic": 200, "dark": 180, "contrast": 205,
                "satellite": 195, "night": 180, "relief": 215, "vector": 190}
 
 MAPS_DIR = os.path.join(APP_DIR, "config", "maps")
 
 
-def resolve(style: str, follow_theme: bool, theme: str) -> str:
-    if follow_theme:
-        return THEME_STYLE.get(theme, "classic")
+def resolve(style: str) -> str:
+    """A style that exists (a removed one from an older version, like 'light', becomes classic)."""
     return style if style in STYLES else "classic"
 
 
@@ -180,9 +175,25 @@ def preview(style: str, w: int = 176, h: int = 88) -> QImage:
 class StyleRenderThread(QThread):
     done = Signal(str, QImage)
 
-    def __init__(self, style: str, base: QImage, out_w: int, out_h: int, parent=None):
+    def __init__(self, style: str, base: QImage, out_w: int, out_h: int, cache_file: str = "",
+                 cache_key: str = "", parent=None):
         super().__init__(parent)
         self._args = (style, base, out_w, out_h)
+        self._cache = (cache_file, cache_key)
+
+    def _save(self, img: QImage):
+        """In de kaartcache zetten: hier in de thread, zodat het scherm niet stilstaat."""
+        path, key = self._cache
+        if not path or img.isNull():
+            return
+        try:
+            os.makedirs(MAPS_DIR, exist_ok=True)
+            img.setText("hamios6", key)
+            tmp = f"{path}.{id(self):x}.tmp"            # kaart en decoderkaart kunnen tegelijk bezig zijn
+            if img.save(tmp, "PNG"):
+                os.replace(tmp, path)
+        except OSError:
+            pass
 
     def run(self):
         style = self._args[0]
@@ -191,6 +202,7 @@ class StyleRenderThread(QThread):
         except Exception as e:      # pragma: no cover - corrupte download e.d.
             print(f"kaartstijl {style} mislukt: {e}")
             img = QImage()
+        self._save(img)
         self.done.emit(style, img)
 
 

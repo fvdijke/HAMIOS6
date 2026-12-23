@@ -1,123 +1,10 @@
-"""HAMIOS v5 — Help venster
-
-Doorzoekbare help met categorieën die uitleggen wat het programma doet
-en hoe het werkt.
-"""
-
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QColor
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QSplitter,
-    QLabel, QLineEdit, QPushButton, QListWidget, QListWidgetItem,
-    QTextEdit, QFrame, QWidget
-)
-
-from .theme import ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT, TEXT_H1, TEXT_DIM, TEXT_BODY, BORDER
-from .geometry import save_geom, restore_geom
-from .i18n import tr, get_language, language_changed
-from .fonts import MONO as FONT_MONO, UI as FONT_UI
+"""HAMIOS — de helpteksten die HAMIOS 6 van versie 5 overneemt (NL en EN); hud/help6.py kiest eruit."""
 
 # ── Help-inhoud per taal ──────────────────────────────────────────────────────
 # Elk item: (categorie, titel, html_inhoud)
 
 _HELP = [
     # ── Aan de slag ───────────────────────────────────────────────────────────
-    ("🚀 Aan de slag", "Welkom", """
-<h3>Welkom bij HF Propagation &amp; Atmosphere Monitor</h3>
-<p>Een realtime HF-propagatie- en atmosfeermonitor voor radioamateurs: gemeten
-ionosfeer, propagatie-advies en -voorspelling, zonnedata, live DX-, WSPR- en PSKReporter-spots,
-waar uw eigen signaal gehoord wordt, satellieten met Doppler, bliksem en meer — alles op één scherm.</p>
-<h4>Eerste stappen</h4>
-<ol>
-<li>Stel uw <b>roepletters, QTH, mode, vermogen en antenne</b> in via <b>⚙ Instellingen → Station</b>
-  — het propagatiemodel rekent met uw station, en met uw roepletters ziet u in
-  <i>Mijn signaal</i> waar u gehoord wordt.</li>
-<li>Voer uw <b>Maidenhead-locator</b> in (bijv. JO21DN) of gebruik lat/lon.</li>
-<li>Kies een indeling via <b>🪟 Panelen</b> (Kaart centraal, Operating, Analyse of Standaard) en
-  richt hem naar wens in (zie <i>Panelen en indeling</i>).</li>
-<li>Zet kaartlagen aan via <b>🗺 Overlays</b> — bij een nieuwe installatie staan ze allemaal uit.</li>
-<li>Optioneel: verbind uw radio via <b>⚙ Instellingen → CAT</b> om met één klik af te stemmen.</li>
-</ol>
-<h4>Snel de weg vinden</h4>
-<ul>
-<li><b>Wanneer kan ik … werken?</b> — klik op de kaart: <i>Padvoorspelling</i> toont de komende 24 uur.</li>
-<li><b>Wat is er nu open?</b> — <i>Banden nu</i>, <i>Propagatie Advies</i> en <i>Propagatie-overzicht</i>.</li>
-<li><b>Waar word ik gehoord?</b> — <i>Mijn signaal</i>.</li>
-<li><b>Een gezocht land in de lucht?</b> — <i>Watchlist</i>.</li>
-</ul>
-<p>Gebruik het zoekveld hierboven om in alle helpteksten te zoeken.</p>
-"""),
-
-    ("🚀 Aan de slag", "Panelen en indeling", """
-<h3>Panelen en indeling</h3>
-<p>Alle panelen samen vormen een <b>getegelde indeling</b>: ze sluiten altijd op elkaar aan,
-zonder gaten of overlap, en schalen mee met het venster. U kunt de indeling volledig naar
-eigen smaak inrichten.</p>
-
-<h4>Grootte aanpassen</h4>
-<p>Sleep de dunne <b>scheidingslijn</b> tussen twee panelen: beide buren passen zich tegelijk aan.</p>
-
-<h4>Panelen verslepen, splitsen en samenvoegen</h4>
-<p>Pak een paneel aan de <b>titelbalk</b> — of, in een groep met tabbladen, aan zijn
-<b>tab</b> — en sleep het naar een ander paneel. Tijdens het slepen ziet u een kleine afbeelding
-van het paneel en een <b>gekleurd vlak</b> dat laat zien waar het terechtkomt:</p>
-<ul>
-<li><b>Rand</b> van een paneel (links, rechts, boven of onder) → het paneel wordt <b>ernaast
-  geplaatst</b>: de plek wordt <b>gesplitst</b> in twee helften.</li>
-<li><b>Midden</b> van een paneel → het paneel komt er <b>als tabblad</b> bij; zo ontstaat
-  een <b>tabgroep</b>.</li>
-<li><b>Ctrl ingedrukt + midden</b> → de twee panelen <b>wisselen van plek</b>.</li>
-<li>Een <b>tab uit een tabgroep</b> slepen naar de rand van diezelfde groep maakt hem
-  <b>los</b>: de groep wordt gesplitst in het losse paneel en de rest.</li>
-</ul>
-
-<h4>Tabgroepen</h4>
-<ul>
-<li>Klik op een tab om dat paneel te tonen.</li>
-<li>Is het krap, dan tonen de niet-actieve tabs <b>alleen hun icoon</b>; de volledige naam
-  staat in de tooltip.</li>
-<li>Blijft er in een groep maar één zichtbaar paneel over, dan ziet u gewoon een paneel met
-  titelbalk; de tabs komen terug zodra er weer een tweede bij komt.</li>
-</ul>
-
-<h4>Panelen sluiten en terughalen</h4>
-<ul>
-<li>Sluit een paneel met <b>✕</b> in de titelbalk (of op de actieve tab). De buren vullen de
-  vrijgekomen ruimte.</li>
-<li>Haal het terug via <b>🪟 Panelen</b> (vinkje aan): het komt op <b>dezelfde plek en in dezelfde
-  grootte</b> terug.</li>
-<li>Nieuwe panelen na een update verschijnen als tabblad naast een verwant paneel, zonder uw
-  indeling te verschuiven of het tabblad dat u open had te vervangen.</li>
-</ul>
-
-<h4>🪟 Panelen-menu</h4>
-<ul>
-<li>Vier kant-en-klare indelingen: <b>Kaart centraal</b> (dagelijks gebruik), <b>Operating</b>
-  (kaart zo groot mogelijk), <b>Analyse</b> (grafieken groot) en <b>Standaard</b> (de klassieke
-  HAMIOS-indeling). Op kleine schermen krijgt elke indeling een compacte variant met meer tabbladen.</li>
-<li><b>Indeling vergrendelen</b>: geen slepen meer en vaste scheidingslijnen — handig als alles
-  goed staat.</li>
-<li>Panelen tonen of verbergen met de vinkjes.</li>
-</ul>
-<p>Het menu (en het Overlays-menu) sluit vanzelf als u ergens anders klikt. Uw indeling wordt bij
-afsluiten bewaard; meerdere indelingen bewaart u als <i>Layout-profiel</i>.</p>
-"""),
-
-    ("🚀 Aan de slag", "Opstartscherm en updates", """
-<h3>Opstartscherm en updates</h3>
-<p>Bij het opstarten controleert HAMIOS maprechten, bestanden, afhankelijkheden en de online
-bronnen, en kijkt het op GitHub of er een <b>nieuwere versie</b> is.</p>
-<ul>
-<li>Is er een update, dan verschijnt <b>UPDATE BESCHIKBAAR</b> — op het opstartscherm én als
-  label in de header. Klik erop om de downloadpagina te openen; de muis erop toont het
-  nieuwe versienummer.</li>
-<li>Tijdens het gebruik wordt elke 12 uur opnieuw gekeken.</li>
-<li><b>Instellingen → Over</b> toont uw versie en of er een nieuwere is.</li>
-<li>Zonder internet blijft alles stil: er volgt geen foutmelding.</li>
-</ul>
-<p>Het opstartscherm kunt u uitzetten in <b>Instellingen → Over</b>.</p>
-"""),
-
     # ── Kaart ─────────────────────────────────────────────────────────────────
     ("🌍 Kaart", "Wereldkaart en overlays", """
 <h3>Wereldkaart en overlays</h3>
@@ -196,7 +83,7 @@ Elke rij heeft <b>vijf kolommen</b>:</p>
   Negatief = verhoogde kans op storm.</li>
 <li><b>Vsw</b> — <i>Zonnewindsnelheid</i> — snelheid van de zonnewind (km/s).</li>
 <li><b>Nsw</b> — <i>Zonnewinddichtheid</i> — deeltjesdichtheid van de zonnewind (p/cm³).</li>
-<li><b>Xray</b> — <i>X-straling klasse</i> — actuele klasse (A/B/C/M/X). M en X = zonnevlam.</li>
+<li><b>Xray</b> — <i>röntgenklasse</i> — actuele klasse (A/B/C/M/X). M en X = zonnevlam.</li>
 </ul>
 <p>Bronnen: NOAA SWPC, bijgewerkt elke <i>N</i> minuten (instelbaar in header).</p>
 """),
@@ -379,7 +266,7 @@ DXCC-database (cty.dat).</p>
 <li><b>MHz</b> — exacte frequentie</li>
 <li><b>DX</b> — DX-roepletters</li>
 <li><b>Spotter</b> — wie de spot maakte</li>
-<li><b>Comment</b> — eventuele opmerking</li>
+<li><b>Opmerking</b> — wat de spotter erbij schreef</li>
 </ul>
 <h4>Filteren</h4>
 <ul>
@@ -642,7 +529,7 @@ real-time gegevens, satelliettracks, weerinformatie en meer.</p>
 <li><b>Satellites</b> — SatNOGS DB en AMSAT (TLE-data voor amateurs, ISS, cubesats)</li>
 <li><b>WSPR</b> — wspr.live (alle WSPRnet-spots, lage-vermogen bakens)</li>
 <li><b>DX Spotting</b> — DXWatch (cluster spots), PSK Reporter (digitale modes)</li>
-<li><b>Lightning</b> — Blitzortung (real-time bliksemdetectie)</li>
+<li><b>Lightning</b> — Blitzortung (realtime bliksemdetectie)</li>
 <li><b>Schedules</b> — EIBI Space (kortegolf uitzendschema's)</li>
 <li><b>Map Data</b> — Wikimedia (NASA Blue Marble kaarten)</li>
 </ul>
@@ -652,7 +539,7 @@ real-time gegevens, satelliettracks, weerinformatie en meer.</p>
 <li>Open <b>⚙ Instellingen → Resources</b>.</li>
 <li>Per resource ziet u:
   <ul>
-  <li>Huidge URL (bewerkbaar)</li>
+  <li>Huidige URL (bewerkbaar)</li>
   <li><b>Test</b>-knop — controleer connectiviteit en HTTP-status</li>
   <li><b>⚙</b>-knop — onderzoek alternatieve endpoints</li>
   </ul>
@@ -664,7 +551,7 @@ real-time gegevens, satelliettracks, weerinformatie en meer.</p>
 <p>Klik de <b>Test</b>-knop om directe connectiviteit te controleren.
 Status toont HTTP-code en timeout-informatie.</p>
 
-<h4>Onderzoek alternative endpoints</h4>
+<h4>Onderzoek alternatieve endpoints</h4>
 <p>Klik <b>⚙</b> om richtlijnen te krijgen voor het vinden van alternatieve
 endpoints (bijv. spiegelservers, backup-API's).</p>
 
@@ -681,65 +568,7 @@ endpoints (bijv. spiegelservers, backup-API's).</p>
 """),
 
     # ── Meldingen ─────────────────────────────────────────────────────────────
-    ("🔔 Meldingen", "Meldingen-paneel", """
-<h3>Meldingen-paneel</h3>
-<p>Verzamelt alle waarschuwingen op één plek:</p>
-<ul>
-<li><b>K-storm</b> — bij K-index ≥ drempel (instelbaar)</li>
-<li><b>X-zonnevlam</b> — bij M- of X-klasse zonnevlam</li>
-<li><b>QRN-niveau</b> — bij stijging van het lokale QRN-niveau</li>
-<li><b>Onweer nabij</b> — bij bliksem binnen de ingestelde straal</li>
-<li><b>Satelliet boven QTH</b> — als een geselecteerde satelliet in uw footprint zit</li>
-<li><b>Satellietovergang</b> — vijf minuten vóór een overkomst (drempel instelbaar)</li>
-<li><b>Watchlist</b> — een gezocht station of land is gespot (ook als Windows-melding)</li>
-<li><b>Gebeurtenissen</b> uit het advies — straling, schokgolf, zuidwaartse Bz, sporadic-E</li>
-<li><b>Propagatie-advies</b> — bij wijzigingen in de bandanalyse</li>
-</ul>
-<h4>FIFO-limiet</h4>
-<p>Stel in Instellingen → Meldingen het maximale aantal te bewaren meldingen in.
-Oudste meldingen worden automatisch verwijderd (standaard 50).</p>
-<h4>Wis alles</h4>
-<p>Klik op <b>Wis alles</b> om alle actieve meldingen te verwijderen.</p>
-"""),
-
     # ── Instellingen ──────────────────────────────────────────────────────────
-    ("⚙ Instellingen", "Instellingen overzicht", """
-<h3>Instellingen</h3>
-<p>Alle configuratie via <b>⚙ Instellingen</b> in de header. Wijzigingen worden
-<b>direct toegepast</b> — u ziet het resultaat zonder opnieuw op te starten (behalve een nieuw thema).</p>
-<h4>Tabbladen</h4>
-<ul>
-<li><b>📡 Station</b> — roepletters, QTH/locator, mode, vermogen, antenne, dag/nacht</li>
-<li><b>🗺 Kaart</b> — rasterstap, lettergroottes van de kaartlagen, grootte zon- en maanicoon</li>
-<li><b>⚡ Bliksem</b> — aan/uit, fade-duur, nabijheidsmelding, geluid, prestaties</li>
-<li><b>🔔 Meldingen</b> — K-drempel, X-flare, band-drempel, satellietovergangen, FIFO-limiet</li>
-<li><b>📟 CAT</b> — radiotype (ook rigctld/flrig), poort of adres, presets, data-modus, rotor, terminal</li>
-<li><b>🌐 Resources</b> — online resources URL's, test en onderzoek endpoints</li>
-<li><b>📐 Layout</b> — thema (Nacht, Dag, Goed leesbaar, eigen thema via de thema-designer; actief na
-  herstart), standaard layout opslaan/herstellen, profielen</li>
-<li><b>📦 Over</b> — versie en update-status, afhankelijkheden, bestandsstatus, opstartscherm aan/uit</li>
-</ul>
-<p>Panelen tonen/verbergen en de indeling kiezen doet u via <b>🪟 Panelen</b> in de header.</p>
-<h4>Instellingen worden bewaard in</h4>
-<p><code>config/hamios_config.json</code> in de programmamap — inclusief vensterposities,
-CAT- en rotorinstellingen, watchlist en blikseminstellingen.</p>
-"""),
-
-    ("⚙ Instellingen", "Layout-profielen", """
-<h3>Layout-profielen</h3>
-<p>Sla meerdere paneelindelingen op als profiel (bijv. "Contest", "DX-jagen", "Portable").</p>
-<ol>
-<li>Schik de panelen naar wens.</li>
-<li>Ga naar <b>Instellingen → Layout → Profielen</b>.</li>
-<li>Voer een naam in en klik <b>Opslaan als profiel</b>.</li>
-<li>Later: klik <b>Laden</b> naast het gewenste profiel.</li>
-</ol>
-
-<h4>Standaard layout</h4>
-<p>Klik <b>Opslaan als standaard</b> om de huidige indeling als startindeling in te stellen.
-<b>Reset naar standaard</b> herstelt die indeling.</p>
-"""),
-
     # ── Technisch ─────────────────────────────────────────────────────────────
     ("🔧 Technisch", "Vereisten en bestanden", """
 <h3>Technische vereisten</h3>
@@ -793,94 +622,6 @@ PSKReporter en wspr.live gestuurd.</p>
 # ── English help content ──────────────────────────────────────────────────────
 
 _HELP_EN = [
-    ("🚀 Getting started", "Welcome", """
-<h3>Welcome to HF Propagation &amp; Atmosphere Monitor</h3>
-<p>A real-time HF propagation and atmosphere monitor for radio amateurs: measured ionosphere,
-propagation advice and forecasts, solar data, live DX, WSPR and PSKReporter spots, where your own
-signal is heard, satellites with Doppler, lightning and more — all on one screen.</p>
-<h4>First steps</h4>
-<ol>
-<li>Set your <b>callsign, QTH, mode, power and antenna</b> in <b>⚙ Settings → Station</b>
-  — the propagation model uses your station, and with your callsign <i>My signal</i> shows where
-  you are heard.</li>
-<li>Enter your <b>Maidenhead locator</b> (e.g. JO21DN) or use lat/lon.</li>
-<li>Pick a layout via <b>🪟 Panels</b> (Map centre, Operating, Analysis or Default) and arrange it
-  to your liking (see <i>Panels and layout</i>).</li>
-<li>Turn map layers on via <b>🗺 Overlays</b> — on a new installation they are all off.</li>
-<li>Optional: connect your radio in <b>⚙ Settings → CAT</b> to tune with one click.</li>
-</ol>
-<h4>Finding your way</h4>
-<ul>
-<li><b>When can I work …?</b> — click the map: <i>Path forecast</i> shows the next 24 hours.</li>
-<li><b>What is open now?</b> — <i>Bands now</i>, <i>Propagation Advice</i> and <i>Propagation overview</i>.</li>
-<li><b>Where am I heard?</b> — <i>My signal</i>.</li>
-<li><b>A wanted country on the air?</b> — <i>Watchlist</i>.</li>
-</ul>
-<p>Use the search field above to search all help topics.</p>
-"""),
-    ("🚀 Getting started", "Panels and layout", """
-<h3>Panels and layout</h3>
-<p>All panels together form a <b>tiled layout</b>: they always fit together, without gaps or
-overlap, and scale with the window. You can arrange the layout entirely to your own taste.</p>
-
-<h4>Resizing</h4>
-<p>Drag the thin <b>divider</b> between two panels: both neighbours adjust at the same time.</p>
-
-<h4>Moving, splitting and merging panels</h4>
-<p>Grab a panel by its <b>title bar</b> — or, in a tab group, by its <b>tab</b> — and drag it onto
-another panel. While dragging you see a small image of the panel and a <b>coloured area</b> showing
-where it will go:</p>
-<ul>
-<li><b>Edge</b> of a panel (left, right, top or bottom) → the panel is placed <b>next to it</b>:
-  that spot is <b>split</b> into two halves.</li>
-<li><b>Centre</b> of a panel → the panel is added <b>as a tab</b>, forming a <b>tab group</b>.</li>
-<li><b>Ctrl held + centre</b> → the two panels <b>swap places</b>.</li>
-<li>Dragging a <b>tab out of a tab group</b> to the edge of that same group <b>detaches</b> it:
-  the group is split into the loose panel and the rest.</li>
-</ul>
-
-<h4>Tab groups</h4>
-<ul>
-<li>Click a tab to show that panel.</li>
-<li>When space is tight, inactive tabs show <b>only their icon</b>; the full name is in the tooltip.</li>
-<li>If only one visible panel remains in a group, you simply see a panel with a title bar; the tabs
-  return as soon as a second one is shown again.</li>
-</ul>
-
-<h4>Closing and restoring panels</h4>
-<ul>
-<li>Close a panel with <b>✕</b> in its title bar (or on the active tab). Its neighbours fill the
-  space.</li>
-<li>Bring it back via <b>🪟 Panels</b> (tick it): it returns to <b>the same place and size</b>.</li>
-<li>New panels after an update appear as a tab next to a related panel, without shifting your layout
-  or replacing the tab you had open.</li>
-</ul>
-
-<h4>🪟 Panels menu</h4>
-<ul>
-<li>Four ready-made layouts: <b>Map centre</b> (everyday use), <b>Operating</b> (map as large as
-  possible), <b>Analysis</b> (charts large) and <b>Default</b> (the classic HAMIOS layout). On small
-  screens each layout gets a compact variant with more tabs.</li>
-<li><b>Lock layout</b>: no more dragging and fixed dividers — handy once everything is in place.</li>
-<li>Show or hide panels with the check boxes.</li>
-</ul>
-<p>The menu (and the Overlays menu) closes when you click elsewhere. Your layout is saved on exit;
-keep several layouts as <i>Layout profiles</i>.</p>
-"""),
-
-    ("🚀 Getting started", "Start screen and updates", """
-<h3>Start screen and updates</h3>
-<p>At start-up HAMIOS checks folder access, files, dependencies and the online sources, and looks on
-GitHub for a <b>newer version</b>.</p>
-<ul>
-<li>When there is an update, <b>UPDATE AVAILABLE</b> appears — on the start screen and as a badge
-  in the header. Click it to open the download page; hovering shows the new version number.</li>
-<li>While running, HAMIOS checks again every 12 hours.</li>
-<li><b>Settings → About</b> shows your version and whether a newer one exists.</li>
-<li>Without internet everything stays silent: no error message.</li>
-</ul>
-<p>The start screen can be turned off in <b>Settings → About</b>.</p>
-"""),
     ("🌍 Map", "World map and overlays", """
 <h3>World map and overlays</h3>
 <p>Switch map layers on and off via the <b>🗺 Overlays</b> button in the header.</p>
@@ -1388,58 +1129,6 @@ satellite tracking, weather information and more.</p>
 <li><b>Maintenance</b> — quickly update API endpoints that change</li>
 </ul>
 """),
-    ("🔔 Alerts", "Alerts panel", """
-<h3>Alerts panel</h3>
-<p>Collects all warnings in one place:</p>
-<ul>
-<li><b>K storm</b> — when the K-index ≥ threshold (configurable)</li>
-<li><b>X flare</b> — on an M- or X-class flare</li>
-<li><b>QRN level</b> — when the local QRN level rises</li>
-<li><b>Thunderstorm nearby</b> — lightning within the configured radius</li>
-<li><b>Satellite over QTH</b> — a selected satellite has your QTH in its footprint</li>
-<li><b>Satellite pass</b> — five minutes before a pass (threshold configurable)</li>
-<li><b>Watchlist</b> — a wanted station or country was spotted (also as a Windows notification)</li>
-<li><b>Events</b> from the advice — radiation, shock, southward Bz, Sporadic-E</li>
-<li><b>Propagation advice</b> — when the band analysis changes</li>
-</ul>
-<h4>FIFO limit</h4>
-<p>Set the maximum number of stored alerts in Settings → Alerts. The oldest are removed
-automatically (default 50).</p>
-<h4>Clear all</h4>
-<p>Click <b>Clear all</b> to remove all active alerts.</p>
-"""),
-    ("⚙ Settings", "Settings overview", """
-<h3>Settings</h3>
-<p>All configuration via <b>⚙ Settings</b> in the header. Changes are <b>applied immediately</b> —
-you see the result without restarting (except a new theme).</p>
-<h4>Tabs</h4>
-<ul>
-<li><b>📡 Station</b> — callsign, QTH/locator, mode, power, antenna, day/night</li>
-<li><b>🗺 Map</b> — grid step, font sizes of the map layers, size of the sun and moon icons</li>
-<li><b>⚡ Lightning</b> — on/off, fade time, proximity alert, sound, performance</li>
-<li><b>🔔 Alerts</b> — K threshold, X flare, band threshold, satellite passes, FIFO limit</li>
-<li><b>📟 CAT</b> — radio type (also rigctld/flrig), port or address, presets, data mode, rotator,
-  terminal</li>
-<li><b>🌐 Resources</b> — online resource URLs, test and research endpoints</li>
-<li><b>📐 Layout</b> — theme (Night, Day, High readability, your own via the theme designer; applied
-  after a restart), save/restore default layout, profiles</li>
-<li><b>📦 About</b> — version and update status, dependencies, file status, start screen on/off</li>
-</ul>
-<p>Showing/hiding panels and choosing a layout is done via <b>🪟 Panels</b> in the header.</p>
-<h4>Settings are stored in</h4>
-<p><code>config/hamios_config.json</code> in the program folder — including window positions, CAT and
-rotator settings, watchlist and lightning settings.</p>
-"""),
-    ("⚙ Settings", "Layout profiles", """
-<h3>Layout profiles</h3>
-<p>Save multiple panel layouts as profiles (e.g. "Contest", "DX hunting", "Portable").</p>
-<ol>
-<li>Arrange panels as desired.</li>
-<li>Go to <b>Settings → Layout → Profiles</b>.</li>
-<li>Enter a name and click <b>Save as profile</b>.</li>
-<li>Later: click <b>Load</b> next to the desired profile.</li>
-</ol>
-"""),
     ("🔧 Technical", "Requirements and files", """
 <h3>Technical requirements</h3>
 <ul>
@@ -1488,192 +1177,3 @@ for <i>My signal</i> is your callsign sent as a search term to PSKReporter and w
 ]
 
 # ── Index bouwen ──────────────────────────────────────────────────────────────
-
-def _build_index(items):
-    import re
-    idx = []
-    for cat, title, html in items:
-        plain = re.sub(r'<[^>]+>', ' ', html)
-        idx.append((cat, title, html, (cat + " " + title + " " + plain).lower()))
-    return idx
-
-_INDEX_NL = _build_index(_HELP)
-_INDEX_EN = _build_index(_HELP_EN)
-
-def _get_index():
-    return _INDEX_NL if get_language() == "nl" else _INDEX_EN
-
-# Legacy alias
-_INDEX = _INDEX_NL
-
-
-_QSS = f"""
-QDialog   {{ background: {BG_PANEL}; }}
-QListWidget {{
-    background: {BG_SURFACE}; color: {TEXT_BODY};
-    border: 1px solid {BORDER}; font-size: 8pt;
-    outline: none;
-}}
-QListWidget::item {{ padding: 5px 8px; border-bottom: 1px solid {BG_ROOT}; }}
-QListWidget::item:selected {{ background: {ACCENT}; color: {BG_PANEL}; }}
-QListWidget::item:hover {{ background: #32373F; }}
-QTextEdit {{
-    background: {BG_SURFACE}; color: {TEXT_BODY};
-    border: 1px solid {BORDER}; font-size: 9pt;
-    padding: 8px;
-}}
-QLineEdit {{
-    background: {BG_ROOT}; color: {TEXT_H1};
-    border: 1px solid {BORDER}; padding: 6px 10px;
-    border-radius: 3px; font-size: 9pt;
-}}
-QLineEdit:focus {{ border-color: {ACCENT}; }}
-QLabel {{ color: {TEXT_DIM}; background: transparent; }}
-QPushButton {{
-    background: {BG_SURFACE}; color: {TEXT_H1};
-    border: 1px solid {BORDER}; padding: 4px 14px; border-radius: 3px;
-}}
-QPushButton:hover {{ background: #32373F; border-color: {ACCENT}; }}
-"""
-
-
-class HelpDialog(QDialog):
-    """Help dialog — searchable by category, bilingual."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("help.title"))
-        self.setMinimumSize(820, 560)
-        self.resize(920, 640)
-        self.setStyleSheet(_QSS)
-        self._build_ui()
-        self._populate(None)
-        restore_geom(self, "HelpDialog")
-        language_changed.connect(self._on_language_changed)
-
-    def _on_language_changed(self, _lang: str):
-        self.setWindowTitle(tr("help.title"))
-        self._title_lbl.setText(tr("help.header"))
-        self._search.setPlaceholderText(tr("help.search"))
-        self._close_btn.setText(tr("help.close"))
-        self._populate(None)
-
-    def _build_ui(self):
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
-
-        # ── Header ───────────────────────────────────────────────────────────
-        hdr = QFrame()
-        hdr.setFixedHeight(52)
-        hdr.setStyleSheet(f"background: #1A1D22; border-bottom: 2px solid {ACCENT};")
-        hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(16, 0, 16, 0)
-
-        self._title_lbl = QLabel(tr("help.header"))
-        self._title_lbl.setFont(QFont(FONT_UI, 14, QFont.Bold))
-        self._title_lbl.setStyleSheet(f"color: {ACCENT}; background: transparent;")
-        hdr_lay.addWidget(self._title_lbl)
-        hdr_lay.addStretch()
-
-        self._search = QLineEdit()
-        self._search.setPlaceholderText(tr("help.search"))
-        self._search.setFixedWidth(260)
-        self._search.setStyleSheet(
-            f"background: #2A2D32; color: {TEXT_H1}; border: 1px solid {BORDER};"
-            f" padding: 6px 10px; border-radius: 3px; font-size: 9pt;")
-        self._search.textChanged.connect(self._on_search)
-        hdr_lay.addWidget(self._search)
-        v.addWidget(hdr)
-
-        # ── Inhoud ────────────────────────────────────────────────────────────
-        body = QWidget()
-        body.setStyleSheet(f"background: {BG_PANEL};")
-        body_lay = QVBoxLayout(body)
-        body_lay.setContentsMargins(12, 12, 12, 12)
-        body_lay.setSpacing(8)
-        v.addWidget(body, 1)
-
-        splitter = QSplitter(Qt.Horizontal)
-
-        # Linker lijst
-        self._list = QListWidget()
-        self._list.setMinimumWidth(220)
-        self._list.setMaximumWidth(300)
-        self._list.currentRowChanged.connect(self._on_select)
-        splitter.addWidget(self._list)
-
-        # Rechter tekst
-        self._text = QTextEdit()
-        self._text.setReadOnly(True)
-        self._text.document().setDefaultStyleSheet(f"""
-            body  {{ color: {TEXT_BODY}; font-family: '{FONT_UI}', sans-serif;
-                     font-size: 9pt; margin: 4px; }}
-            h3    {{ color: {ACCENT}; margin-bottom: 4px; }}
-            h4    {{ color: {TEXT_H1}; margin-top: 8px; margin-bottom: 2px; }}
-            ul, ol {{ margin-left: 16px; }}
-            li    {{ margin-bottom: 2px; }}
-            code  {{ background: {BG_ROOT}; padding: 1px 4px; border-radius: 2px;
-                     font-family: '{FONT_MONO}'; }}
-            b     {{ color: {TEXT_H1}; }}
-            p     {{ margin-top: 4px; margin-bottom: 4px; }}
-        """)
-        splitter.addWidget(self._text)
-        splitter.setSizes([240, 660])
-        body_lay.addWidget(splitter, 1)
-
-        bot = QHBoxLayout()
-        bot.addStretch()
-        self._close_btn = QPushButton(tr("help.close"))
-        self._close_btn.setObjectName("close")
-        self._close_btn.clicked.connect(self.accept)
-        bot.addWidget(self._close_btn)
-        body_lay.addLayout(bot)
-
-    def _populate(self, query: str | None):
-        """Fill list based on search query (None = all)."""
-        self._list.clear()
-        self._entries = []
-        idx = _get_index()
-
-        if query:
-            q = query.lower().strip()
-            matches = [(cat, title, html) for cat, title, html, plain in idx
-                       if q in plain]
-        else:
-            matches = [(cat, title, html) for cat, title, html, _ in idx]
-
-        last_cat = None
-        for cat, title, html in matches:
-            if cat != last_cat:
-                # Categorie-header
-                cat_item = QListWidgetItem(cat)
-                cat_item.setFlags(Qt.NoItemFlags)
-                cat_item.setFont(QFont(FONT_UI, 8, QFont.Bold))
-                cat_item.setForeground(QColor(ACCENT))
-                cat_item.setBackground(QColor(BG_PANEL))
-                self._list.addItem(cat_item)
-                last_cat = cat
-            item = QListWidgetItem("   " + title)
-            item.setData(Qt.UserRole, html)
-            item.setFont(QFont(FONT_UI, 8))
-            self._list.addItem(item)
-            self._entries.append(item)
-
-        if self._entries:
-            # Selecteer eerste echte item
-            self._list.setCurrentItem(self._entries[0])
-
-    def _on_search(self, text: str):
-        self._populate(text if text.strip() else None)
-
-    def _on_select(self, row: int):
-        item = self._list.item(row)
-        if item:
-            html = item.data(Qt.UserRole)
-            if html:
-                self._text.setHtml(html)
-
-    def done(self, result):
-        save_geom(self, "HelpDialog")
-        super().done(result)

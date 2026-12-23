@@ -10,8 +10,7 @@ venster meer) met as_widget().
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QObject, QEvent
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QDialog, QAbstractScrollArea,
-                               QPushButton)
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QDialog, QPushButton
 
 from . import style as S
 from .checks import CHECK_QSS

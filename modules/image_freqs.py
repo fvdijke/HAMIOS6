@@ -8,7 +8,10 @@ No APT: the last NOAA APT satellites were switched off in 2025."""
 
 from __future__ import annotations
 
+from .sstv_events import ISS_MHZ
+
 WEFAX_OFFSET_KHZ = 1.9
+ISS_STATION = "ISS (ARISS)"          # its frequency follows the announcements (sstv_events.iss_mhz)
 
 # (khz, mode, radio mode, station, region, note)
 FREQS = [
@@ -23,7 +26,7 @@ FREQS = [
     (21340.0, "SSTV", "USB", "SSTV 15 m", "worldwide", ""),
     (28680.0, "SSTV", "USB", "SSTV 10 m", "worldwide", ""),
     (144887.5, "SSTV", "FM", "PI3DFT", "Netherlands", "SSTV repeater, simplex"),
-    (145800.0, "SSTV", "FM", "ISS (ARISS)", "satellite", "only during SSTV events"),
+    (ISS_MHZ * 1000, "SSTV", "FM", ISS_STATION, "satellite", "only during SSTV events"),
     # WEFAX — weather charts (carrier frequencies)
     (2618.5, "WEFAX", "USB", "Northwood GYA", "United Kingdom", "night"),
     (3855.0, "WEFAX", "USB", "Pinneberg DDH3", "Germany", "DWD, night"),

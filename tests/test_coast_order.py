@@ -19,7 +19,7 @@ class CoastOrderTests(unittest.TestCase):
     def test_lines_above_night_in_every_style(self):
         from hud.coast import CoastLayer
         c = CoastLayer()
-        for style in ("vector", "classic", "satellite", "relief", "dark", "light", "contrast"):
+        for style in ("vector", "classic", "satellite", "relief", "dark", "contrast"):
             c.set_style(style)
             self.assertGreater(c.lines.zValue(), BAKED_Z, style)    # lijnen boven nacht
             self.assertLess(c.lines.zValue(), 1, style)             # onder alle andere lagen (≥ 1)

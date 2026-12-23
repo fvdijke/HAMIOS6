@@ -12,7 +12,7 @@ samen, tot je het zelf een formaat geeft.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal, QTimer
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout
 
 from modules.summary_panel import PropTipsWidget, _PulseDot

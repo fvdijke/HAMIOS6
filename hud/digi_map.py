@@ -21,8 +21,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QHBoxLayout,
-                               QLabel, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QGridLayout,
+                               QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
 
 from modules import mapview as _mv
 from modules.config import save_config
@@ -36,9 +36,9 @@ from .listen_common import pill
 from .strings import t
 
 # in a logical order: the map itself, then sky, then the stations
-LAYERS = ("coast", "borders", "grid", "maidenhead", "night", "grayline", "paths", "labels")
+LAYERS = ("coast", "borders", "countries", "grid", "maidenhead", "night", "grayline", "paths", "labels")
 DEFAULTS = {"paths": True, "labels": True, "night": True, "grayline": True, "coast": False, "borders": True,
-            "grid": False, "maidenhead": False}
+            "grid": False, "maidenhead": False, "countries": False}
 NIGHT_REFRESH_MS = 60_000
 MAIN_FIT = 1920 / 4096          # scale of the main map on a full-HD screen: dots and labels as big as there
 CALL_PT = 15                    # callsign labels of the heard stations (main map: 9)
@@ -102,7 +102,8 @@ class DigiMapView(QGraphicsView):
         self.grayline = _ImageItem(2)
         self.grid = _mv.GraticuleItem()
         self.maidenhead = _mv.MaidenheadItem()
-        for it in (self.night, self.grayline, self.grid, self.maidenhead):
+        self.countries = _mv.DXCCOverlayItem(declutter=True)       # callsign prefix + country name (as on the main map)
+        for it in (self.night, self.grayline, self.grid, self.maidenhead, self.countries):
             self._scene.addItem(it)
         from .coast import CoastLayer
         self.coast = CoastLayer()                    # vector coastlines and islands (own copy)
@@ -129,7 +130,7 @@ class DigiMapView(QGraphicsView):
         self._legend_timer.setInterval(2000)
         self._legend_timer.timeout.connect(self.update_legend)
         self._items = {"night": self.night, "grayline": self.grayline,
-                       "grid": self.grid, "maidenhead": self.maidenhead}
+                       "grid": self.grid, "maidenhead": self.maidenhead, "countries": self.countries}
 
         self._press: QPointF | None = None
         self._moved = False
@@ -302,6 +303,7 @@ class DigiMapView(QGraphicsView):
         fs = int(round(max(6, min(90, px / (1.333 * s)))))
         self.grid.set_font_size(fs)
         self.maidenhead.set_font_size(fs)
+        self.countries.set_font_size(fs)
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -411,6 +413,7 @@ class DigiMapPanel(GlassPanel):
     station_clicked = Signal(str)
     band_toggled = Signal(str, bool)
     keep_changed = Signal(int)                    # minutes; 0 = for good
+    clear_requested = Signal()                    # stations and paths off the map
 
     def __init__(self, core, stations: DigiStationsLayer, parent=None):
         super().__init__(parent, fill=QColor(9, 13, 19), stroke=QColor(255, 255, 255, 56))
@@ -423,12 +426,21 @@ class DigiMapPanel(GlassPanel):
         head.addWidget(label(t("digimap.title"), S.display_font(16), S.TEXT))
         from .glass import beta_badge
         head.addWidget(beta_badge(), 0, Qt.AlignmentFlag.AlignVCenter)
-        head.addSpacing(8)
         head.addStretch(1)
+        self.clear_btn = QPushButton(t("digi.clear_map"))
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setToolTip(t("digi.clear_map_tip"))
+        self.clear_btn.setStyleSheet(f"QPushButton {{ color: {S.TEXT_2}; background: transparent; border: 1px solid"
+                                     " rgba(255,255,255,0.14); border-radius: 8px; padding: 4px 10px; font-size: 12px; }"
+                                     f"QPushButton:hover {{ color: {S.TEXT}; border-color: {S.CYAN}; }}")
+        self.clear_btn.clicked.connect(self.clear_requested)
+        head.addWidget(self.clear_btn)
         v.addLayout(head)
-        head = QHBoxLayout()                          # the layer pills on a row of their own: room for their names
-        head.setSpacing(6)
-        head.addWidget(label(t("digimap.layers"), S.ui_font(12), S.MUTED))
+        # the layer pills on two rows of their own: room for their names
+        pills = QGridLayout()
+        pills.setSpacing(6)
+        pills.addWidget(label(t("digimap.layers"), S.ui_font(12), S.MUTED), 0, 0)
+        per_row = (len(LAYERS) + 1) // 2
         self.view = DigiMapView(stations, self)
         self._view_save = QTimer(self)                # zoom / move: saved once the user stops
         self._view_save.setSingleShot(True)
@@ -440,18 +452,18 @@ class DigiMapPanel(GlassPanel):
         self.view.band_toggled.connect(self.band_toggled)
         self.pills = {}
         state = layer_state(self.cfg)
-        for key in LAYERS:
+        for i, key in enumerate(LAYERS):
             b = pill(t(f"digimap.layer.{key}"))
             b.setFixedHeight(28)
             b.setFont(S.ui_font(11, QFont.Weight.DemiBold))
             b.setToolTip(t(f"digimap.layer.{key}_tip"))
             b.setChecked(state[key])
             b.toggled.connect(lambda on, k=key: self._layer_toggled(k, on))
-            head.addWidget(b)
+            pills.addWidget(b, i // per_row, 1 + i % per_row)
             self.pills[key] = b
             self.view.set_layer(key, state[key])
-        head.addStretch(1)
-        v.addLayout(head)
+        pills.setColumnStretch(per_row + 1, 1)
+        v.addLayout(pills)
         v.addWidget(self.view, 1)
         foot = QHBoxLayout()
         foot.setSpacing(6)
@@ -467,7 +479,7 @@ class DigiMapPanel(GlassPanel):
         for st in MS.STYLES:
             if MS.is_available(st):                  # night/relief only once downloaded on the main map
                 self.style_box.addItem(t(f"map.{st}"), st)
-        want = getattr(self.cfg, "digi_map_style", "") or ""
+        want = self._own_style()
         self.style_box.setCurrentIndex(max(0, self.style_box.findData(want)))
         self.style_box.currentIndexChanged.connect(lambda n: self._style_chosen(self.style_box.itemData(n)))
         foot.addWidget(self.style_box)
@@ -512,7 +524,9 @@ class DigiMapPanel(GlassPanel):
         self.hide()
 
     def _own_style(self) -> str:
-        return getattr(self.cfg, "digi_map_style", "") or ""
+        own = getattr(self.cfg, "digi_map_style", "") or ""
+        from . import map_styles as MS
+        return MS.resolve(own) if own else ""
 
     def sync_base(self):
         """The base picture: the chosen style, or the main map's (without its overlays)."""
@@ -543,28 +557,17 @@ class DigiMapPanel(GlassPanel):
             self.view.set_base(QPixmap.fromImage(cached))
             self.view.set_style_name(style)
             return
-        t = MS.StyleRenderThread(style, QImage(src), _mv.MAP_W, _mv.MAP_H)
-        t.done.connect(lambda s, img, k=key: self._on_style_rendered(s, img, k))
+        t = MS.StyleRenderThread(style, QImage(src), _mv.MAP_W, _mv.MAP_H, MC._cache_file(style), key)
+        t.done.connect(self._on_style_rendered)
         t.finished.connect(lambda: setattr(self, "_style_thread", None))
         t.finished.connect(t.deleteLater)
         _mv._layers.keep_thread_alive(t)
         self._style_thread = t
         t.start()
 
-    def _on_style_rendered(self, style: str, img: QImage, key: str):
-        import os
-        from . import map_canvas as MC
-        from . import map_styles as MS
+    def _on_style_rendered(self, style: str, img: QImage):
         if img.isNull() or style != self._own_style():
             return                                   # meanwhile another style was chosen
-        try:
-            os.makedirs(MS.MAPS_DIR, exist_ok=True)
-            img.setText("hamios6", key)
-            tmp = MC._cache_file(style) + ".tmp"
-            if img.save(tmp, "PNG"):
-                os.replace(tmp, MC._cache_file(style))
-        except OSError:
-            pass
         self.view.set_base(QPixmap.fromImage(img))
         self.view.set_style_name(style)
 

@@ -9,7 +9,6 @@ in hud/sources.py en worden door Core toegepast.
 from __future__ import annotations
 
 import datetime as _dt
-import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont

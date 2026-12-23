@@ -1,7 +1,6 @@
 """Pariteit: het HUD-instellingenscherm heeft elk veld van het v5-venster."""
 
 import os
-import re
 import sys
 import unittest
 
@@ -15,20 +14,27 @@ from hud.strings import _T
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _v5_fields() -> set:
-    """Velden die het v5-venster bewaart (de argumenten van _collect_cfg)."""
-    with open(os.path.join(ROOT, "modules", "settings_dialog.py"), encoding="utf-8") as fh:
-        src = fh.read()
-    body = src[src.index("def _collect_cfg"):]
-    body = body[:body.index("\n    def ", 10)]
-    return set(re.findall(r"^\s{12}(\w+)\s*=", body, re.M))
+# De velden die het instellingenvenster van versie 5 bewaarde (dat venster zelf bestaat niet meer).
+_V5_FIELDS = set("""
+    alert_max antenna band_alert band_alert_en band_day_auto callsign callsign_overlay_font_size
+    cat_baud cat_civ_addr cat_data_mode cat_databits cat_dtr cat_enabled cat_parity cat_port
+    cat_radio_type cat_rts cat_rtscts cat_stopbits custom_theme dx_font_size dx_map_font_size
+    grat_step k_alert k_alert_en language lightning_alert_duration lightning_alert_pitch
+    lightning_alert_sound_enabled lightning_anim_scale lightning_beep lightning_beep_duration
+    lightning_beep_pitch lightning_beep_r lightning_fade lightning_font_size lightning_radius
+    lightning_rate lightning_warn_radius maidenhead_font_size mode moon_icon_px
+    overlay_font_size power qth_lat qth_locator qth_lon rotor_addr rotor_baud rotor_type
+    sat_font_size sat_pass_alert sat_pass_min_el sat_path_width sat_zone_ping show_aurora
+    show_dx_spots show_grayline show_lightning show_locator show_moon show_night show_splash
+    show_sun snap_grid sun_icon_px theme wspr_font_size xflare_alert_en
+""".split())
 
 
 class SettingsSchemaTests(unittest.TestCase):
 
     def test_every_v5_field_has_a_place(self):
-        v5 = _v5_fields()
-        self.assertGreater(len(v5), 60)                       # sanity: de parser vond ze
+        v5 = _V5_FIELDS
+        self.assertGreater(len(v5), 60)                       # sanity
         missing = v5 - SS.covered_attrs() - SS.HANDLED_ELSEWHERE
         self.assertEqual(missing, set(), f"ontbreekt in het HUD-scherm: {sorted(missing)}")
 

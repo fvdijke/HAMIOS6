@@ -13,7 +13,7 @@ import os
 
 import time
 
-from PySide6.QtCore import QRectF, QTimer, Signal, Qt
+from PySide6.QtCore import QRectF, Signal, Qt
 from PySide6.QtGui import QImage, QPixmap, QColor, QRegion
 
 from modules import mapview as _mv
@@ -241,7 +241,11 @@ class StyledMapView(_mv.MapView):
             vp.update(vr)
 
     def _paint_rings(self, painter):
-        """Boven de kaart (of de beeldbuffer): bliksemringen en satellieticonen."""
+        """Boven de kaart (of de beeldbuffer): meteoorpulsen, bliksemringen en satellieticonen."""
+        ml = getattr(self, "_msk_layer", None)
+        if ml is not None and ml.isVisible():
+            painter.setTransform(self.viewportTransform())
+            ml.paint_pulses(painter)
         lay = getattr(self, "_lightning", None)
         if lay is not None and lay.isVisible() and lay._rings.isVisible():
             painter.setTransform(self.viewportTransform())
@@ -420,25 +424,17 @@ class StyledMapView(_mv.MapView):
             self._set_base(QPixmap.fromImage(base.scaled(
                 _mv.MAP_W, _mv.MAP_H, Qt.AspectRatioMode.IgnoreAspectRatio,
                 Qt.TransformationMode.SmoothTransformation)))
-        t = MS.StyleRenderThread(style, base, _mv.MAP_W, _mv.MAP_H)
-        t.done.connect(lambda s, img, k=key: self._on_style_rendered(s, img, k))
+        t = MS.StyleRenderThread(style, base, _mv.MAP_W, _mv.MAP_H, _cache_file(style), key)
+        t.done.connect(self._on_style_rendered)
         t.finished.connect(t.deleteLater)
         t.finished.connect(lambda th=t: self._threads.discard(th))
         self._threads.add(t)
         _mv._layers.keep_thread_alive(t)
         t.start()
 
-    def _on_style_rendered(self, style: str, img: QImage, key: str):
+    def _on_style_rendered(self, style: str, img: QImage):
         if img.isNull() or style != self._style:
             return                                   # inmiddels andere stijl gekozen
-        try:
-            os.makedirs(MS.MAPS_DIR, exist_ok=True)
-            img.setText("hamios6", key)
-            tmp = _cache_file(style) + ".tmp"
-            if img.save(tmp, "PNG"):
-                os.replace(tmp, _cache_file(style))
-        except OSError:
-            pass
         self._set_base(QPixmap.fromImage(img))
         self.style_changed.emit(style)
 

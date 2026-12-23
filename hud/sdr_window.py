@@ -35,7 +35,7 @@ from modules.sdr.engine import SdrEngine
 
 from . import style as S
 from .glass import GlassPanel, beta_badge, caps_label, label
-from .listen_common import FIELD_QSS, MODE_COLORS
+from .listen_common import FIELD_QSS
 from .strings import t
 
 STEPS = [10, 100, 500, 1000, 2500, 5000, 9000, 10000, 12500, 25000, 100000]

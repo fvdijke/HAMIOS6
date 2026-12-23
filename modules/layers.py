@@ -148,8 +148,6 @@ def _xy(lat: float, lon: float) -> QPointF:
 
 # ── TLE hulpfuncties ──────────────────────────────────────────────────────────
 
-parse_tle_text = _tle_src.parse_tle_text
-
 
 def load_tle_cache() -> dict:
     try:
@@ -1455,8 +1453,6 @@ def _footprint_geom(sat_lat: float, sat_lon: float, rho_deg: float):
     return result
 
 
-
-
 def _path_polylines(pts: list) -> list:
     """(lat, lon)-punten met None-breuken → lijst van QPolygonF-segmenten."""
     from PySide6.QtGui import QPolygonF
@@ -1660,7 +1656,6 @@ _DXCC: dict[str, tuple[float, float]] = {
     "5V":  (  8.7,   1.2), "6Y":  ( 18.2, -77.3),
     "T5":  (  2.0,  45.3), "6V":  ( 14.7, -17.4),
 }
-
 
 
 def _call_to_latlon(call: str) -> tuple[float, float] | None:

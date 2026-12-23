@@ -32,7 +32,6 @@ class BandColorTests(unittest.TestCase):
     def test_all_parts_use_the_same_palette(self):
         from modules.layers import _band_color
         from modules.panels5 import _BAND_COLORS_HF, BandHistChart, _band_color_name
-        from modules.advice_panel import _BAND_CLR
         from modules.digi.map_layer import band_color as digi_color
         from hud.meteor_layers import BAND_COLORS as METEOR
         for band, lo, hi in BC.BAND_RANGES:
@@ -42,7 +41,7 @@ class BandColorTests(unittest.TestCase):
             self.assertEqual(_band_color_name(mid), want, band)
             self.assertEqual(digi_color(band), want, band)                    # decoder
             self.assertEqual(METEOR[band].name(), want, band)                 # meteor scatter
-        for d in (_BAND_COLORS_HF, BandHistChart.COLORS, _BAND_CLR):          # band charts, history, advice
+        for d in (_BAND_COLORS_HF, BandHistChart.COLORS):          # band charts, history
             for band, c in d.items():
                 self.assertEqual(c, BC.band_color(band), band)
 

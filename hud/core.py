@@ -124,6 +124,8 @@ class Core(QObject):
         self.cfg = cfg
         _qtime.configure_from(cfg)                # tijden op het scherm: QTH-tijd of UTC
         self.cat = cat
+        if hasattr(cat, "extra_changed"):
+            cat.extra_changed.connect(self._on_cat_extra)
         self.solar: dict = {}
         self.advice = None
         self.alerts = AlertCenter(cfg, self)
@@ -163,6 +165,7 @@ class Core(QObject):
         self.map.scene().addItem(self.launch_layer)
         from .meteor_layers import MskLayer, FireballLayer
         self.msk_layer = MskLayer(self)                  # live meteor scatter (6.2)
+        self.map._msk_layer = self.msk_layer             # de kaart tekent de pulsringen (ring_update)
         self.fireball_layer = FireballLayer(self)        # vuurbollen, NASA CNEOS (6.2)
         for lay, attr in ((self.msk_layer, "show_msk"), (self.fireball_layer, "show_fireballs")):
             lay.setVisible(bool(getattr(cfg, attr, True)))
@@ -617,6 +620,19 @@ class Core(QObject):
             self._sstv_passes[k] = (sig, SE.passes(ev, tle, self.cfg.qth_lat, self.cfg.qth_lon))
         return self._sstv_passes[k][1]
 
+    def sstv_over_qth(self, ev: dict) -> bool | None:
+        """Does this transmission pass over the QTH? None: no orbit data yet (see sstv_events.over_qth)."""
+        from modules import sstv_events as SE
+        sat = self.map._sat_layer
+        with sat._lock:
+            tle = SE.find_tle(sat._tle, ev["norad"])
+        st = SE.state(ev, _dt_now())
+        sig = (int(time.time() // 600) if st == "now" else st, tle, self.cfg.qth_lat, self.cfg.qth_lon, ev["end"])
+        k = SE.key(ev) + "|qth"
+        if self._sstv_passes.get(k, (None,))[0] != sig:
+            self._sstv_passes[k] = (sig, SE.over_qth(ev, tle, self.cfg.qth_lat, self.cfg.qth_lon))
+        return self._sstv_passes[k][1]
+
     def _check_sstv(self):
         """Meldingen: een dag vooraf, bij het begin en 10 minuten voor elke overkomst."""
         from . import sources as SRC
@@ -625,7 +641,8 @@ class Core(QObject):
         from .strings import t
         if not getattr(self.cfg, "sstv_alerts", True) or SRC.minutes(self.cfg, "sstv") <= 0:
             return
-        evs = [e for e in SE.events(self.sstv) if SE.state(e, _dt_now()) != "past"]
+        evs = [e for e in SE.events(self.sstv)
+               if SE.state(e, _dt_now()) != "past" and self.sstv_over_qth(e) is not False]
         if not evs:
             return
         sent = self.sstv.setdefault("sent", [])
@@ -638,7 +655,8 @@ class Core(QObject):
                 txt = t("sstv.alert_pass", sat=ev["sat"], n=mins, el=f"{x.max_el:.0f}",
                         dir=f"{compass(x.az_aos)} → {compass(x.az_los)}", what=what)
             else:
-                txt = t("sstv.alert_" + kind, sat=ev["sat"], at=f"{QT.local(x):%a %d %b %H:%M}", what=what)
+                txt = t("sstv.alert_" + kind, sat=ev["sat"], at=f"{QT.local(x):%a %d %b %H:%M} {QT.zone_label(x)}",
+                        what=what)
             self.alerts.add("🖼", txt, "#4FC3F7", t("sstv.source"))
         if new and getattr(self.cfg, "sat_zone_ping", True):
             from modules.sound import play_sat_enter
@@ -664,14 +682,10 @@ class Core(QObject):
 
     # ── kaartstijl ───────────────────────────────────────────────────────────
     def current_map_style(self) -> str:
-        c = self.cfg
-        return MS.resolve(getattr(c, "map_style", "classic"),
-                          getattr(c, "map_follow_theme", False), getattr(c, "theme", "night"))
+        return MS.resolve(getattr(self.cfg, "map_style", "classic"))
 
-    def set_map_style(self, style: str, follow_theme: bool | None = None):
+    def set_map_style(self, style: str):
         self.cfg.map_style = style
-        if follow_theme is not None:
-            self.cfg.map_follow_theme = follow_theme
         save_config(self.cfg)
         self.map.set_style(self.current_map_style())
 
@@ -751,7 +765,6 @@ class Core(QObject):
         c = self.cfg
         d = {a: bool(getattr(c, a, False)) for a in self.LAYER_ATTRS}
         d["map_style"] = getattr(c, "map_style", "classic")          # stijl ook per scherm
-        d["map_follow_theme"] = bool(getattr(c, "map_follow_theme", False))
         return d
 
     def use_layer_profile(self, name: str):
@@ -774,9 +787,8 @@ class Core(QObject):
             if bool(getattr(c, a, False)) != want:
                 self.set_layer(a, want)
         style = target.get("map_style", getattr(c, "map_style", "classic"))
-        follow = bool(target.get("map_follow_theme", getattr(c, "map_follow_theme", False)))
-        if style != getattr(c, "map_style", "classic") or follow != bool(getattr(c, "map_follow_theme", False)):
-            c.map_style, c.map_follow_theme = style, follow
+        if style != getattr(c, "map_style", "classic"):
+            c.map_style = style
             self.map.set_style(self.current_map_style())
         profs[name] = self._profile_snapshot()
         c.layer_profiles = profs
@@ -907,6 +919,13 @@ class Core(QObject):
             self.antenna = int(port)
             self.antenna_changed.emit(self.antenna)
         return ok, msg
+
+    def _on_cat_extra(self, d: dict):
+        """Port read with every poll: follows the switch on the radio itself (never switches)."""
+        port = d.get("antenna") or 0
+        if port and port != self.antenna:
+            self.antenna = port
+            self.antenna_changed.emit(port)
 
     def antenna_text(self, hz: int) -> str:
         """Warning text when the radio's known port does not match the band of hz; '' when fine."""

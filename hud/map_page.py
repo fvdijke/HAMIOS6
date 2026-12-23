@@ -17,10 +17,9 @@ import threading
 from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, QRect, QTimer, Signal, QPoint
-from PySide6.QtGui import QFont, QRegion, QColor, QPainter, QPen, QPainterPath
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                               QPushButton, QStackedWidget, QCheckBox, QComboBox, QSpinBox,
-                               QButtonGroup, QRadioButton, QFrame, QSizePolicy)
+from PySide6.QtGui import QFont, QRegion, QColor, QPainter, QPen
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
+                               QStackedWidget, QCheckBox, QComboBox, QSpinBox, QButtonGroup, QRadioButton, QFrame)
 
 from modules import advisor as _adv
 from modules import qtime as QT
@@ -225,7 +224,7 @@ class RecRow(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(34)
         self.setStyleSheet("QFrame#rec { background: rgba(255,255,255,0.04); border-radius: 8px; }"
-                           f"QFrame#rec:hover {{ background: rgba(255,154,31,0.10); }}")
+                           "QFrame#rec:hover { background: rgba(255,154,31,0.10); }")
         h = QHBoxLayout(self)
         h.setContentsMargins(10, 0, 6, 0)
         h.setSpacing(10)
@@ -653,19 +652,22 @@ class SidePanel(GlassPanel):
 # ══════════════════════════════════════════════════════════════════════════════
 #  Lagen-menu
 # ══════════════════════════════════════════════════════════════════════════════
-# in a logical order: weather, the map itself, sky (sun, moon, night), ionosphere, then what is on it
-LAYERS = [
-    ("show_clouds", "6:ov.clouds"), ("show_precip", "6:ov.precip"),
-    ("show_coast", "6:ov.coast"), ("show_borders", "6:ov.borders"),
-    ("show_locator", "ov.locator"), ("show_callsign_overlay", "ov.callsign"),
-    ("show_sun", "ov.sun"), ("show_moon", "ov.moon"),
-    ("show_night", "ov.night"), ("show_grayline", "ov.grayline"),
-    ("show_aurora", "ov.aurora"), ("show_drap", "ov.drap"), ("show_msk", "6:ov.msk"),
-    ("lightning_overlay_visible", "ov.lightning"),
-    ("show_lightning_alert_zone", "6:ov.lightning_alert"), ("show_lightning_warn_zone", "6:ov.lightning_warn"),
-    ("show_dx_spots", "ov.dx_spots"), ("show_psk", "ov.psk"), ("show_path", "6:ov.path"),
-    ("sat_visible", "ov.satellites"), ("show_fireballs", "6:ov.fireballs"),
+# per category (layers.cat.<key>), in the order shown; the propagation map (with its band) is in "iono"
+LAYER_GROUPS = [
+    ("map", [("show_coast", "6:ov.coast"), ("show_borders", "6:ov.borders"),
+             ("show_locator", "ov.locator"), ("show_callsign_overlay", "ov.callsign")]),
+    ("sky", [("show_night", "ov.night"), ("show_grayline", "ov.grayline"),
+             ("show_sun", "ov.sun"), ("show_moon", "ov.moon")]),
+    ("weather", [("show_clouds", "6:ov.clouds"), ("show_precip", "6:ov.precip"),
+                 ("lightning_overlay_visible", "ov.lightning"),
+                 ("show_lightning_alert_zone", "6:ov.lightning_alert"),
+                 ("show_lightning_warn_zone", "6:ov.lightning_warn")]),
+    ("radio", [("show_dx_spots", "ov.dx_spots"), ("show_psk", "ov.psk"),
+               ("show_path", "6:ov.path")]),
+    ("iono", [("show_aurora", "ov.aurora"), ("show_drap", "ov.drap")]),
+    ("space", [("sat_visible", "ov.satellites"), ("show_msk", "6:ov.msk"), ("show_fireballs", "6:ov.fireballs")]),
 ]
+LAYER_COLS = 3
 
 from .checks import CHECK_QSS
 
@@ -707,10 +709,7 @@ class LayersPopup(GlassPanel):
             rb.setFont(S.ui_font(13))
             rb.setProperty("style_key", st)
             self.style_group.addButton(rb)
-            sg.addWidget(rb, i // 2, i % 2)
-        self.follow = QCheckBox(t("layers.follow"))
-        self.follow.setFont(S.ui_font(13))
-        sg.addWidget(self.follow, (len(MS.STYLES) + 1) // 2, 0, 1, 2)
+            sg.addWidget(rb, i // 4, i % 4)
         v.addLayout(sg)
         self.dl = label("", S.ui_font(12), S.MUTED)
         self.dl.hide()
@@ -718,18 +717,23 @@ class LayersPopup(GlassPanel):
         v.addSpacing(6)
         v.addWidget(caps_label(t("layers.title")))
         lg = QGridLayout()
-        lg.setHorizontalSpacing(14)
-        lg.setVerticalSpacing(2)
+        lg.setHorizontalSpacing(22)
+        lg.setVerticalSpacing(10)
         self.checks: dict[str, QCheckBox] = {}
-        for i, (attr, key) in enumerate(LAYERS):
-            cb = QCheckBox(t(key[2:]) if key.startswith("6:") else tr(key))
-            cb.setFont(S.ui_font(13))
-            if attr in ("show_clouds", "show_precip", "show_coast", "show_borders", "show_path", "show_msk", "show_fireballs",
-                        "show_lightning_alert_zone", "show_lightning_warn_zone"):
-                cb.setToolTip(t(key[2:] + "_tip"))
-            cb.toggled.connect(lambda on, a=attr: self._core.set_layer(a, on))
-            lg.addWidget(cb, i // 2, i % 2)
-            self.checks[attr] = cb
+        cats: dict[str, QVBoxLayout] = {}
+        for i, (cat, items) in enumerate(LAYER_GROUPS):
+            box = cats[cat] = QVBoxLayout()
+            box.setSpacing(2)
+            box.addWidget(label(t(f"layers.cat.{cat}"), S.ui_font(12, QFont.Weight.DemiBold), S.ACCENT))
+            for attr, key in items:
+                cb = QCheckBox(t(key[2:]) if key.startswith("6:") else tr(key))
+                cb.setFont(S.ui_font(13))
+                if key.startswith("6:"):
+                    cb.setToolTip(t(key[2:] + "_tip"))
+                cb.toggled.connect(lambda on, a=attr: self._core.set_layer(a, on))
+                box.addWidget(cb)
+                self.checks[attr] = cb
+            lg.addLayout(box, i // LAYER_COLS, i % LAYER_COLS, Qt.AlignmentFlag.AlignTop)
         v.addLayout(lg)
         row = QHBoxLayout()
         self.prop = QCheckBox(tr("ov.propmap"))
@@ -746,7 +750,7 @@ class LayersPopup(GlassPanel):
         row.addWidget(self.prop)
         row.addWidget(self.band)
         row.addStretch(1)
-        v.addLayout(row)
+        cats["iono"].addLayout(row)
         self.orbit_all = self.back = self.fwd = None
         if orbits:                                      # Sats: lengte van de satellietbaan
             v.addSpacing(6)
@@ -801,7 +805,7 @@ class LayersPopup(GlassPanel):
                 cb = QCheckBox(text)
                 cb.setFont(S.ui_font(13))
                 cb.toggled.connect(lambda on, f=setter: f(on))
-                pg.addWidget(cb, i // 2, i % 2)
+                pg.addWidget(cb, i // LAYER_COLS, i % LAYER_COLS)
                 self.panel_checks[key] = cb
             v.addLayout(pg)
         self.reset_pos = None
@@ -820,7 +824,6 @@ class LayersPopup(GlassPanel):
             v.addLayout(rrow)
 
         self.style_group.buttonClicked.connect(self._style_clicked)
-        self.follow.toggled.connect(self._follow_toggled)
         core.map.download_progress.connect(self._dl_progress)
         on(self, core.map.download_failed, lambda s: self._dl_msg(t("layers.dl_failed", name=t(f"map.{s}"))))
         on(self, core.map_style_changed, lambda _s: (self.dl.hide(), self._coast_state()))
@@ -828,12 +831,9 @@ class LayersPopup(GlassPanel):
 
     def sync(self):
         c = self._core.cfg
+        style = MS.resolve(getattr(c, "map_style", "classic"))
         for b in self.style_group.buttons():
-            b.setChecked(b.property("style_key") == getattr(c, "map_style", "classic"))
-            b.setEnabled(not getattr(c, "map_follow_theme", False))
-        self.follow.blockSignals(True)
-        self.follow.setChecked(getattr(c, "map_follow_theme", False))
-        self.follow.blockSignals(False)
+            b.setChecked(b.property("style_key") == style)
         for attr, cb in self.checks.items():
             cb.blockSignals(True)
             cb.setChecked(bool(getattr(c, attr, False)))
@@ -887,10 +887,6 @@ class LayersPopup(GlassPanel):
         if st in MS.DOWNLOADS and not MS.is_available(st):
             self._dl_msg(t("layers.downloading", name=t(f"map.{st}")))
         self._core.set_map_style(st)
-
-    def _follow_toggled(self, on: bool):
-        self._core.set_map_style(self._core.cfg.map_style, follow_theme=on)
-        self.sync()
 
     def _dl_progress(self, style: str, got: int, total: int):
         pct = f" {100 * got // total}%" if total else f" {got // 1024} kB"
@@ -952,6 +948,7 @@ class MapPage(QWidget):
         make_movable(self.side, "map.side", core.cfg, lambda: self.btn_side.setChecked(False), relayout)
         for key, card in (("space", self.space), ("lightning", self.lightning), ("nextpass", self.nextpass)):
             make_movable(card, f"map.{key}", core.cfg, lambda k=key: self._show_card(k, False), relayout)
+        make_movable(self.layers, "map.layers", core.cfg, lambda: self.btn_layers.setChecked(False), relayout)
 
         # Path: klik op een band = die band op de propagatiekaart
         grid = getattr(self.side, "_path_grid", None)
@@ -1067,6 +1064,7 @@ class MapPage(QWidget):
         if host is not None and host is not self:
             pos = self.mapTo(host, pos)
         self.layers.setGeometry(pos.x(), pos.y(), lw, lh)
+        apply_pos(self.layers)
         self.layers.raise_()
         self._update_mask()
 

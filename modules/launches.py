@@ -25,7 +25,6 @@ UPCOMING_URL = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=25&mo
 PREVIOUS_URL = "https://ll.thespacedevs.com/2.3.0/launches/previous/?limit=15&mode=normal"
 THROTTLE_URL = "https://ll.thespacedevs.com/2.3.0/api-throttle/"   # telt niet mee voor de limiet
 CACHE_FILE = os.path.join(APP_DIR, "config", "hamios_launches.json")
-SITE = "thespacedevs.com"
 
 MIN_INTERVAL_S = 10 * 60          # nooit vaker (gratis: 15 verzoeken per uur)
 BACKOFF_S = 60 * 60               # na een weigering zonder opgegeven wachttijd

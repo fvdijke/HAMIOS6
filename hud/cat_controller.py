@@ -36,7 +36,9 @@ class CatController(QObject):
     mode_changed  = Signal(str)        # laatst gezette werkmode (CAT leest de mode niet terug)
     state_changed = Signal(str)        # zie module-docstring
     meters_changed = Signal(dict)      # S-meter/TX/SWR/ALC/vermogen (alleen Yaesu)
+    extra_changed = Signal(dict)       # VFO B, split and the antenna port, at every poll (CatInterface.read_extra)
     _meters_thread = Signal(object)
+    _extra_thread = Signal(int, object)      # with the number of the connection
     _from_thread  = Signal(object)     # brug poll-thread → GUI-thread
     _connect_done = Signal(int, bool, str)   # int: nummer van de verbinding (zie _gen)
     _poll_value   = Signal(int, object)      # poll-thread, met het nummer van de verbinding
@@ -54,6 +56,8 @@ class CatController(QObject):
         self._from_thread.connect(self._on_poll)
         self.meters: dict = {}
         self._meters_thread.connect(self._on_meters)
+        self.extra: dict = {}
+        self._extra_thread.connect(self._on_extra)
         self._connect_done.connect(self._on_connected)
         self._poll_value.connect(self._on_poll_value)
         self._gen = 0                  # nummer van de huidige verbinding: late meldingen van een oude vervallen
@@ -98,6 +102,7 @@ class CatController(QObject):
         cat._cfg = self._cfg
         cat._freq_callback = lambda v: self._poll_value.emit(gen, v)
         cat._meter_callback = self._meters_thread.emit
+        cat._extra_callback = lambda d: self._extra_thread.emit(gen, d)
 
         def work():
             if gen != self._gen:            # intussen alweer gestopt
@@ -120,6 +125,8 @@ class CatController(QObject):
         self._gen += 1
         self._cat._freq_callback = None            # late meldingen van de oude verbinding negeren
         self._cat._meter_callback = None
+        self._cat._extra_callback = None
+        self.extra = {}
         cat = self._cat
 
         def work():
@@ -234,6 +241,15 @@ class CatController(QObject):
         if isinstance(m, dict):
             self.meters = m
             self.meters_changed.emit(m)
+
+    def _on_extra(self, gen: int, d):
+        if gen == self._gen and isinstance(d, dict):
+            self.extra = d
+            self.extra_changed.emit(d)
+
+    @property
+    def can_antenna(self) -> bool:
+        return self._cat.can_antenna()
 
     def _update_freq(self, hz: int):
         if hz != self._freq:

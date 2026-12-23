@@ -17,16 +17,15 @@ import datetime as _dt
 
 from PySide6.QtCore import Qt, QTimer, Signal, QRectF, QThread
 from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                               QPushButton, QLineEdit, QFrame, QSizePolicy, QStackedWidget, QToolTip)
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QLineEdit,
+                               QFrame, QStackedWidget, QToolTip)
 
 from modules.config import save_config
-from modules.i18n import tr
 
 from .qtutil import on, when_visible
 from . import console_model as CM
 from . import style as S
-from .bands import BANDS as HAM_BANDS, band_of, format_freq
+from .bands import BANDS as HAM_BANDS, format_freq
 from .dock import PanelButton
 from .glass import GlassPanel, caps_label, label
 from .strings import t
@@ -193,8 +192,12 @@ class RigPanel(GlassPanel):
         self.sub = label("", S.mono_font(12), S.MUTED)
         chips.addWidget(self.sub)
         chips.addStretch(1)
+        self.vfo_b = label("", S.mono_font(13), S.TEXT_2)          # the other VFO, small
+        self.vfo_b.setTextFormat(Qt.TextFormat.RichText)
+        self.vfo_b.setToolTip(t("con.vfo_b_tip"))
         left.addWidget(self.status)
         left.addWidget(self.freq)
+        left.addWidget(self.vfo_b)
         left.addLayout(chips)
         h.addLayout(left)
 
@@ -259,7 +262,22 @@ class RigPanel(GlassPanel):
         self.rxtx.setFont(S.mono_font(14, QFont.Weight.Bold))
         self.rxtx.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.rxtx.setFixedSize(64, 40)
-        h.addWidget(self.rxtx, 0, Qt.AlignmentFlag.AlignVCenter)
+        rx_col = QVBoxLayout()
+        rx_col.setSpacing(6)
+        rx_col.addStretch(1)
+        rx_col.addWidget(self.rxtx)
+        rx_col.addSpacing(4)
+        # antenna port: shows the radio's own choice, a click switches it
+        self.ant_btns: dict = {}
+        from modules.antenna_map import PORTS
+        for port in PORTS:
+            b = _btn(f"ANT {port}", 64, h=26, checkable=True)
+            b.clicked.connect(lambda _=False, p=port: self._set_ant(p))
+            rx_col.addWidget(b)
+            self.ant_btns[port] = b
+        self._ant_qss = b.styleSheet()
+        rx_col.addStretch(1)
+        h.addLayout(rx_col)
 
         # ── banden ───────────────────────────────────────────────────────────
         grid = QGridLayout()
@@ -276,6 +294,8 @@ class RigPanel(GlassPanel):
         self._cat.state_changed.connect(lambda _s: self.refresh())
         self._cat.mode_changed.connect(lambda _m: self.refresh())
         self._cat.meters_changed.connect(self.set_meters)
+        self._cat.extra_changed.connect(lambda _d: self.refresh_extra())
+        core.antenna_changed.connect(lambda _p: self.refresh_extra())
         core.propagation_updated.connect(self.refresh_open)
         self._msg_timer = QTimer(self)
         self._msg_timer.setSingleShot(True)
@@ -353,8 +373,57 @@ class RigPanel(GlassPanel):
             if b.styleSheet() != qss:
                 b.setStyleSheet(qss)
         self._style_bands()
+        self.refresh_extra()
         if not online:
             self.set_meters({})
+
+    def refresh_extra(self):
+        """VFO B and the antenna port (read with every poll)."""
+        cat = self._cat
+        online = cat.state == "online"
+        d = cat.extra if online else {}
+        hz = d.get("vfo_b")
+        head = f"<b style='color:{S.CYAN}'>VFO B</b>&nbsp;&nbsp;"
+        if hz:
+            from .bands import band_of
+            main, rest = format_freq(hz)
+            txt = f"{head}<b style='color:{S.TEXT}'>{main}</b>{rest} MHz"
+            if band_of(hz):
+                txt += f" · {band_of(hz)}"
+            if d.get("split"):
+                txt += f" · <span style='color:{S.RED}'>{t('con.split')}</span>"
+        else:
+            txt = f"{head}—"
+        self.vfo_b.setText(txt)
+        self.vfo_b.setVisible(online)
+        have = self._core.antenna if online else 0
+        can = online and cat.can_antenna
+        warn = self._core.antenna_text(cat.freq) if have else ""
+        for port, b in self.ant_btns.items():
+            b.setEnabled(can)
+            b.setChecked(port == have)
+            qss = self._ant_qss
+            if warn and port == have:                    # this band or frequency belongs on the other one
+                qss += (f"QPushButton:checked {{ color: {S.AMBER}; border-color: {S.AMBER};"
+                        " background: rgba(255,208,138,0.12); }")
+            if b.styleSheet() != qss:
+                b.setStyleSheet(qss)
+            b.setToolTip(warn if warn and port == have else t("ant.btn_tip") if can or not online
+                         else t("con.antenna_na"))
+
+    def _set_ant(self, port: int):
+        """Switch the radio and keep the port for this frequency (as the ANT buttons in Listen)."""
+        ok, msg = self._core.set_antenna(port)
+        if ok:
+            from modules import antenna_map as AM
+            from modules.config import save_config
+            if self._cat.freq:
+                AM.remember(self._core.cfg, self._cat.freq, port)
+                save_config(self._core.cfg)
+            self._say(t("ant.saved", port=port), True)
+        else:
+            self._say(t("ant.set_failed") + (f": {msg}" if msg else ""), False)
+        self.refresh_extra()
 
     def set_meters(self, m: dict):
         s = m.get("s")
@@ -588,13 +657,31 @@ class _BeamRender(QThread):
     """Equirectangulair beeld → azimutaal-equidistant rond de QTH (v5-projectie)."""
     done = Signal(object, float, float)
 
-    def __init__(self, img, lat, lon):
+    def __init__(self, make_img, lat, lon):
         super().__init__()
-        self._img, self._lat, self._lon = img, lat, lon
+        self._make, self._lat, self._lon = make_img, lat, lon
 
     def run(self):
         from modules.azimuthal import render
-        self.done.emit(render(self._img, self._lat, self._lon, 720), self._lat, self._lon)
+        img = self._make()                     # laden en schalen (~0,1 s) ook hier, niet in het venster
+        self.done.emit(None if img is None or img.isNull() else render(img, self._lat, self._lon, 720),
+                       self._lat, self._lon)
+
+
+def _beam_source(path: str, overlays: list):
+    """Basiskaart op 2048 × 1024 met de gekozen lagen erop; None als het beeld niet te lezen is."""
+    from PySide6.QtGui import QImage
+    base = QImage(path)
+    if base.isNull():
+        return None
+    base = base.scaled(2048, 1024, Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
+    if overlays:
+        p = QPainter(base)
+        for o in overlays:
+            p.drawImage(QRectF(0, 0, base.width(), base.height()), o)
+        p.end()
+    return base
 
 
 class ConsoleLayers(GlassPanel):
@@ -694,14 +781,14 @@ class BeamSectorView(QWidget):
         self.dots = [(w.lat, w.lon, int(w.pct)) for w in items]
         self.update()
 
-    def set_source(self, lat: float, lon: float, img, key):
-        """Achtergrondkaart (azimutaal-equidistant rond de QTH) uit een
-        equirectangulair beeld (kaart + gekozen lagen) in een thread maken."""
+    def set_source(self, lat: float, lon: float, make_img, key):
+        """Achtergrondkaart (azimutaal-equidistant rond de QTH) uit een equirectangulair beeld
+        (kaart + gekozen lagen) in een thread maken; make_img() geeft dat beeld, in die thread."""
         self.lat0, self.lon0 = round(float(lat), 2), round(float(lon), 2)
-        if key == getattr(self, "_src_key", None) or img is None or img.isNull():
+        if key == getattr(self, "_src_key", None):
             return
         self._src_key = key
-        th = _BeamRender(img, float(lat), float(lon))
+        th = _BeamRender(make_img, float(lat), float(lon))
         th.done.connect(self._on_map)
         _BEAM_THREADS.add(th)
         th.finished.connect(lambda t=th: (_BEAM_THREADS.discard(t), t.deleteLater()))
@@ -709,6 +796,9 @@ class BeamSectorView(QWidget):
 
     def _on_map(self, img, _lat, _lon):
         try:
+            if img is None:                    # beeld niet te lezen: volgende keer opnieuw
+                self._src_key = None
+                return
             self.map_img = img
             self.update()
         except RuntimeError:                   # widget al opgeruimd
@@ -1083,6 +1173,9 @@ class ConsolePage(QWidget):
         self.layers_popup.changed.connect(lambda: QTimer.singleShot(200, self, self._update_beam_map))
         self.btn_layers = PanelButton("layers", t("dock.layers"))
         self.btn_layers.toggled.connect(self._toggle_layers)
+        from .movable import make_movable
+        make_movable(self.layers_popup, "con.layers", core.cfg, lambda: self.btn_layers.setChecked(False),
+                     self._place_layers)
         # nieuwe propagatiekaart / D-RAP binnen → beam-kaart bijwerken
         on(self, core.data_mgr.drap_ready, lambda _d: QTimer.singleShot(1500, self, self._update_beam_map))
         self._beam_timer2 = QTimer(self)
@@ -1133,7 +1226,6 @@ class ConsolePage(QWidget):
 
     def _update_beam_map(self):
         """Basiskaart (HUD-stijl) + gekozen lagen → bron voor de beam-kaart."""
-        from PySide6.QtGui import QImage
         c = self._core.cfg
         path = self._beam_map_path()
         if not path:
@@ -1147,17 +1239,8 @@ class ConsolePage(QWidget):
         key = (path, round(c.qth_lat, 2), round(c.qth_lon, 2), tuple(o.cacheKey() for o in overlays))
         if key == getattr(self.sector, "_src_key", None):
             return
-        base = QImage(path)
-        if base.isNull():
-            return
-        base = base.scaled(2048, 1024, Qt.AspectRatioMode.IgnoreAspectRatio,
-                           Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
-        if overlays:
-            p = QPainter(base)
-            for o in overlays:
-                p.drawImage(QRectF(0, 0, base.width(), base.height()), o)
-            p.end()
-        self.sector.set_source(c.qth_lat, c.qth_lon, base, key)
+        layers = [o.copy() for o in overlays]            # eigen kopie voor de thread
+        self.sector.set_source(c.qth_lat, c.qth_lon, lambda: _beam_source(path, layers), key)
 
     def _toggle_layers(self, on: bool):
         self.layers_popup.setVisible(on)
@@ -1170,6 +1253,8 @@ class ConsolePage(QWidget):
         lp.adjustSize()
         lw, lh = max(300, lp.sizeHint().width()), lp.sizeHint().height()
         lp.setGeometry((self.width() - lw) // 2, self.height() - lh, lw, lh)
+        from .movable import apply_pos
+        apply_pos(lp)
 
     def _beam_map_path(self) -> str:
         """Kaart in de HUD-kaartstijl (gecachet), anders de gewone wereldkaart."""

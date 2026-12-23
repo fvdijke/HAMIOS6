@@ -4,15 +4,10 @@ Kolommen: Satelliet | Positie | Pad | Footprint
 Categorie-filter, uren-knoppen, Clear all, TLE vernieuwen.
 """
 
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QTreeWidget, QTreeWidgetItem, QHeaderView,
-    QProgressBar, QFrame, QButtonGroup, QRadioButton,
-    QCheckBox, QSpinBox, QMenu
-)
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTreeWidget,
+                               QTreeWidgetItem, QHeaderView, QProgressBar, QFrame, QCheckBox, QSpinBox, QMenu)
 
 from .theme import (check_indicator_qss,
     ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT, TEXT_H1, TEXT_DIM,
@@ -87,7 +82,6 @@ def _fmt_wait(secs: float) -> str:
     return format_tle_age(secs)
 
 
-_COL_NAME = 0
 _COL_POS  = 1
 _COL_PATH = 2
 _COL_FP   = 3
@@ -105,7 +99,6 @@ def _swatch(hex_color: str, size: int = 14) -> QIcon:
     p.drawEllipse(1, 1, size - 2, size - 2)
     p.end()
     return QIcon(pm)
-
 
 
 class SatelliteDialog(QDialog):

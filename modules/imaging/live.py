@@ -15,7 +15,6 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from . import sstv, wefax
-from .common import WORK_RATE
 
 KINDS = ("SSTV", "WEFAX")
 

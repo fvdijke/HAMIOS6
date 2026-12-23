@@ -10,10 +10,6 @@ from __future__ import annotations
 import os
 import sys
 
-IS_WIN = sys.platform == "win32"
-IS_MAC = sys.platform == "darwin"
-IS_LINUX = sys.platform.startswith("linux")
-
 
 def shortcut_hint(key: str, platform: str | None = None) -> str:
     """Tekst voor een Ctrl-sneltoets: 'Ctrl K', op macOS '⌘K' (Qt maakt van Ctrl daar ⌘)."""
@@ -39,7 +35,6 @@ def antenna_designer_path(base: str, platform: str | None = None) -> str | None:
     if plat == "win32":
         return path                      # Windows: zoals altijd (foutmelding als hij ontbreekt)
     return path if os.path.isfile(path) else None
-
 
 
 def fix_mac_check_layout(app, platform: str | None = None) -> bool:

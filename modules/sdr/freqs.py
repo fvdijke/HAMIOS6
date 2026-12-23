@@ -20,7 +20,7 @@ EXAMPLES = [
     {"name": "FT8 20 m", "hz": 14_074_000, "mode": "USB", "bw": 3000, "group": "HF", "note": ""},
     {"name": "DWD WEFAX", "hz": 7_878_100, "mode": "USB", "bw": 3000, "group": "Utility", "note": "DDK3"},
     {"name": "Aviation emergency", "hz": 121_500_000, "mode": "AM", "bw": 8000, "group": "Utility", "note": ""},
-    {"name": "ISS", "hz": 145_800_000, "mode": "FM", "bw": 12500, "group": "VHF/UHF", "note": ""},
+    {"name": "ISS", "hz": 145_800_000, "mode": "FM", "bw": 12500, "group": "VHF/UHF", "note": "voice"},
     {"name": "FM broadcast", "hz": 100_700_000, "mode": "WFM", "bw": 180000, "group": "Broadcast", "note": ""},
 ]
 

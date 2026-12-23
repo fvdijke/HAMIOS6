@@ -10,16 +10,14 @@ CAT-terminal, bronnen, thema-designer, profielen) — alleen de vorm is nieuw.
 
 from __future__ import annotations
 
-import os
 import threading
 from dataclasses import asdict
 
 from PySide6.QtCore import Qt, QTimer, Signal, QSize
-from PySide6.QtGui import QColor, QFont, QIcon, QPixmap
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-                               QPushButton, QSpinBox, QDoubleSpinBox, QComboBox, QCheckBox,
-                               QRadioButton, QButtonGroup, QScrollArea, QFrame, QToolButton,
-                               QMessageBox, QSizePolicy, QSlider)
+from PySide6.QtGui import QFont, QIcon, QPixmap
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton,
+                               QSpinBox, QDoubleSpinBox, QComboBox, QCheckBox, QRadioButton, QButtonGroup,
+                               QScrollArea, QFrame, QToolButton, QMessageBox, QSlider)
 
 from modules.config import AppConfig, save_config
 from modules.i18n import tr
@@ -27,7 +25,7 @@ from modules.i18n import tr
 from . import map_styles as MS
 from . import settings_schema as SS
 from . import style as S
-from .glass import GlassPanel, IconButton, caps_label, icon, label
+from .glass import GlassPanel, caps_label, label
 from .strings import t
 
 
@@ -217,7 +215,7 @@ class SettingsScreen(GlassPanel):
         snap = getattr(self, "_open_cfg", None)
         if not save and snap is not None:
             changed = False
-            mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style", "map_follow_theme",
+            mine = SS.covered_attrs() | {"theme", "custom_theme", "map_style",
                                          "source_intervals", "refresh_interval", "cat_band_antenna"}
             for k, v in snap.items():
                 if k in mine and getattr(cfg, k, None) != v:      # alleen wat dit scherm instelt
@@ -454,10 +452,6 @@ class SettingsScreen(GlassPanel):
             from modules.settings_dialog import latlon_to_locator
             cfg.qth_locator = latlon_to_locator(cfg.qth_lat, cfg.qth_lon)
             self._refresh_editor("qth_locator")
-        if f.attr == "map_follow_theme":
-            self._core.set_map_style(cfg.map_style, follow_theme=bool(value))
-        if f.attr == "theme" and getattr(cfg, "map_follow_theme", False):
-            self._core.set_map_style(cfg.map_style)
         if f.attr == "panel_transparency" and hasattr(self._window, "apply_glass"):
             self._window.apply_glass()                  # meteen zien tijdens het schuiven
         self._sync_enabled()
@@ -582,11 +576,9 @@ class SettingsScreen(GlassPanel):
         self._sync_styles()
 
     def _sync_styles(self):
-        cfg = self._core.cfg
-        follow = bool(getattr(cfg, "map_follow_theme", False))
+        cur = self._core.current_map_style()
         for st, b in getattr(self, "_style_btns", {}).items():
-            b.setChecked(st == cfg.map_style)
-            b.setEnabled(not follow)
+            b.setChecked(st == cur)
 
     def _extra_lightning_status(self, lay):
         on = bool(getattr(self._core.cfg, "show_lightning", False))

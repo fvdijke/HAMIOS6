@@ -9,9 +9,9 @@ dure live-blur.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath, QFont
-from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QSizePolicy
+from PySide6.QtWidgets import QWidget, QLabel, QPushButton
 
 from . import style as S
 

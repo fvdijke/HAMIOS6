@@ -238,8 +238,8 @@ class HudMeteorTests(unittest.TestCase):
             self.assertFalse(item.isVisible())
             self.core.set_layer(attr, True)
             self.assertTrue(item.isVisible())
-        from hud.map_page import LAYERS
-        self.assertIn("show_msk", [a for a, _k in LAYERS])
+        from hud.map_page import LAYER_GROUPS
+        self.assertIn("show_msk", [a for _g, items in LAYER_GROUPS for a, _k in items])
 
     def test_dateline_midpoint(self):
         from hud.meteor_layers import MskLayer

@@ -708,7 +708,7 @@ _DXCC_CANONICAL: list[tuple[str, str, float, float]] = [
     ("HK",   "Colombia",       4.0, -74.0),
     ("FY",   "Fr.Guiana",      4.0, -53.0),
     # Europe
-    ("G",    "UK",            52.0,  -2.0),
+    ("G",    "England",            52.0, -1.5),
     ("GI",   "N.Ireland",     54.5,  -6.5),
     ("EI",   "Ireland",       53.0,  -8.0),
     ("F",    "France",        46.0,   2.0),
@@ -732,20 +732,20 @@ _DXCC_CANONICAL: list[tuple[str, str, float, float]] = [
     ("OH",   "Finland",       64.0,  26.0),
     ("TF",   "Iceland",       65.0, -19.0),
     ("OY",   "Faeroes",       62.0,  -7.0),
-    ("OX",   "Greenland",     72.0, -25.0),
+    ("OX",   "Greenland",     72.0, -40.0),
     ("SP",   "Poland",        52.0,  21.0),
     ("OK",   "Czechia",       50.0,  15.0),
     ("OM",   "Slovakia",      48.7,  19.0),
     ("HA",   "Hungary",       47.0,  19.0),
     ("YO",   "Romania",       46.0,  25.0),
     ("LZ",   "Bulgaria",      43.0,  25.0),
-    ("SV",   "Greece",        38.0,  23.0),
+    ("SV",   "Greece",        39.3, 22.0),
     ("5B",   "Cyprus",        35.0,  33.0),
     ("9H",   "Malta",         35.9,  14.5),
     ("YU",   "Serbia",        44.0,  21.0),
     ("9A",   "Croatia",       45.0,  16.0),
     ("S5",   "Slovenia",      46.0,  15.0),
-    ("T9",   "Bosnia",        44.0,  17.5),
+    ("E7",   "Bosnia",        44.2, 17.5),
     ("4O",   "Montenegro",    42.8,  19.5),
     ("Z3",   "N.Macedonia",   41.6,  21.7),
     ("LY",   "Lithuania",     56.0,  24.0),
@@ -778,26 +778,26 @@ _DXCC_CANONICAL: list[tuple[str, str, float, float]] = [
     ("HZ",   "Saudi Arabia",  25.0,  45.0),
     ("JY",   "Jordan",        31.0,  36.0),
     ("EP",   "Iran",          32.0,  53.0),
-    ("YA",   "Afghanistan",   34.5,  69.2),
+    ("YA",   "Afghanistan",   33.8, 66.0),
     ("AP",   "Pakistan",      30.0,  70.0),
     # Asia
     ("JA",   "Japan",         36.0, 138.0),
-    ("HL",   "S.Korea",       37.0, 127.0),
+    ("HL",   "S.Korea",       36.3, 127.8),
     ("BY",   "China",         35.0, 104.0),
     ("VR",   "Hong Kong",     22.3, 114.2),
     ("BV",   "Taiwan",        23.5, 121.0),
     ("XU",   "Cambodia",      12.5, 105.0),
-    ("XV",   "Vietnam",       16.0, 106.0),
-    ("XW",   "Laos",          18.0, 103.0),
-    ("HS",   "Thailand",      13.0, 101.0),
+    ("XV",   "Vietnam",       14.5, 108.0),
+    ("XW",   "Laos",          19.5, 102.5),
+    ("HS",   "Thailand",      15.5, 101.0),
     ("DU",   "Philippines",   13.0, 122.0),
     ("YB",   "Indonesia",     -5.0, 120.0),
     ("9V",   "Singapore",      1.3, 103.8),
-    ("VU",   "India",         20.0,  77.0),
+    ("VU",   "India",         22.0, 78.0),
     ("9N",   "Nepal",         28.0,  84.0),
     ("S2",   "Bangladesh",    24.0,  90.0),
     ("4S",   "Sri Lanka",      7.9,  80.7),
-    ("9M2",  "Malaysia",       4.0, 110.0),
+    ("9M2",  "W.Malaysia",       4.2, 102.2),
     ("JT",   "Mongolia",      47.0, 105.0),
     # Oceania
     ("VK",   "Australia",    -25.0, 135.0),
@@ -814,38 +814,238 @@ _DXCC_CANONICAL: list[tuple[str, str, float, float]] = [
     ("ZS",   "S.Africa",     -30.0,  25.0),
     ("V5",   "Namibia",      -22.0,  17.0),
     ("A2",   "Botswana",     -22.0,  24.0),
-    ("Z2",   "Zimbabwe",     -20.0,  30.0),
-    ("9J",   "Zambia",       -15.0,  30.0),
+    ("Z2",   "Zimbabwe",     -19.0, 29.5),
+    ("9J",   "Zambia",       -14.5, 27.0),
     ("7P",   "Lesotho",      -29.5,  28.2),
     ("5H",   "Tanzania",      -6.0,  35.0),
     ("5Z",   "Kenya",          1.0,  38.0),
     ("5X",   "Uganda",         1.3,  32.0),
     ("ET",   "Ethiopia",       9.0,  38.7),
-    ("6O",   "Somalia",       10.0,  49.0),
+    ("6O",   "Somalia",       5.5, 46.0),
     ("SU",   "Egypt",         26.0,  30.0),
     ("CN",   "Morocco",       32.0,  -6.0),
     ("7X",   "Algeria",       28.0,   2.0),
-    ("TS",   "Tunisia",       34.0,   9.0),
+    ("3V",   "Tunisia",       34.0, 9.0),
     ("5A",   "Libya",         27.0,  17.0),
     ("ST",   "Sudan",         15.6,  32.5),
-    ("EL",   "Liberia",        6.3, -10.8),
+    ("EL",   "Liberia",        6.5, -9.5),
     ("TU",   "Ivory Coast",    7.5,  -5.5),
     ("TY",   "Benin",          9.3,   2.3),
     ("TZ",   "Mali",          17.3,  -4.0),
-    ("TJ",   "Cameroon",       4.0,  12.4),
+    ("TJ",   "Cameroon",       5.5, 12.4),
     ("TR",   "Gabon",         -1.0,  11.8),
-    ("TN",   "Congo",         -4.3,  15.3),
+    ("TN",   "Congo",         -1.0, 15.2),
     ("D2",   "Angola",        -12.0,  18.0),
     ("C9",   "Mozambique",   -18.0,  35.0),
     ("5R",   "Madagascar",   -20.0,  47.0),
-    ("9L",   "Sierra Leone",   8.5, -13.3),
+    ("9L",   "Sierra Leone",   8.5, -11.9),
     ("9G",   "Ghana",          7.9,  -1.1),
-    ("6W",   "Senegal",       14.7, -17.4),
+    ("6W",   "Senegal",       14.7, -14.7),
     ("D4",   "Cape Verde",    16.0, -24.0),
     ("7Q",   "Malawi",        -13.0,  34.0),
     ("C5",   "Gambia",        13.5, -15.5),
-    ("3C",   "Eq.Guinea",      1.7,   9.0),
+    ("3C",   "Eq.Guinea",      1.6, 10.3),
+    # Mainland countries that were missing
+    ("5N",   "Nigeria",               9.90,    7.60),
+    ("9Q",   "D.R. Congo",           -3.10,   23.00),
+    ("5U",   "Niger",                17.60,    9.40),
+    ("TT",   "Chad",                 15.80,   18.20),
+    ("5T",   "Mauritania",           20.00,  -10.50),
+    ("TL",   "C.African Rep.",        6.80,   20.30),
+    ("Z8",   "South Sudan",           7.50,   30.00),
+    ("XT",   "Burkina Faso",         12.30,   -2.00),
+    ("3X",   "Guinea",               11.00,  -11.00),
+    ("E3",   "Eritrea",              15.80,   38.20),
+    ("S0",   "W.Sahara",             24.50,  -13.50),
+    ("5V",   "Togo",                  8.40,    1.00),
+    ("J5",   "Guinea-Bissau",        12.00,  -15.00),
+    ("J2",   "Djibouti",             11.70,   42.50),
+    ("9X",   "Rwanda",               -2.00,   29.90),
+    ("9U",   "Burundi",              -3.40,   29.90),
+    ("3DA",  "Eswatini",            -26.60,   31.40),
+    ("YI",   "Iraq",                 33.00,   43.80),
+    ("7O",   "Yemen",                15.70,   48.10),
+    ("9K",   "Kuwait",               29.40,   47.60),
+    ("E4",   "Palestine",            32.00,   35.20),
+    ("XZ",   "Myanmar",              20.50,   96.40),
+    ("P5",   "N.Korea",              40.00,  126.80),
+    ("A5",   "Bhutan",               27.40,   90.40),
+    ("9M6",  "E.Malaysia",            2.70,  113.30),
+    ("V8",   "Brunei",                4.50,  114.60),
+    ("XX9",  "Macao",                22.10,  113.50),
+    ("4W",   "Timor-Leste",          -8.80,  126.00),
+    ("P2",   "Papua N.Guinea",       -6.50,  144.00),
+    ("GM",   "Scotland",             56.80,   -4.20),
+    ("GW",   "Wales",                52.30,   -3.70),
+    ("ZA",   "Albania",              41.00,   20.00),
+    ("Z6",   "Kosovo",               42.60,   20.90),
+    ("ER",   "Moldova",              47.00,   28.80),
+    ("UA2",  "Kaliningrad",          54.70,   20.90),
+    ("HB0",  "Liechtenstein",        47.13,    9.57),
+    ("3A",   "Monaco",               43.73,    7.40),
+    ("T7",   "San Marino",           43.95,   12.45),
+    ("HV",   "Vatican",              41.90,   12.47),
+    ("ZB",   "Gibraltar",            36.15,   -5.37),
+    ("EA9",  "Ceuta & Melilla",      35.60,   -4.20),
+    ("YS",   "El Salvador",          13.70,  -88.90),
+    ("8R",   "Guyana",                5.50,  -59.00),
+    ("PZ",   "Suriname",              4.00,  -56.00),
+    ("CE9",  "Antarctica",          -80.00,    0.00),
+    # Islands and special places, the larger or busier ones first: where there is no room, the last ones give way
+    ("3B8",  "Mauritius",           -20.35,   57.50),
+    ("FR",   "Reunion",             -21.12,   55.48),
+    ("S7",   "Seychelles",           -4.67,   55.47),
+    ("D6",   "Comoros",             -11.63,   43.30),
+    ("FH",   "Mayotte",             -12.88,   45.15),
+    ("S9",   "Sao Tome",              0.22,    6.57),
+    ("CT3",  "Madeira",              32.75,  -16.95),
+    ("CU",   "Azores",               38.70,  -27.23),
+    ("SV9",  "Crete",                35.23,   24.78),
+    ("SV5",  "Dodecanese",           36.17,   27.93),
+    ("GD",   "Isle of Man",          54.20,   -4.53),
+    ("GJ",   "Jersey",               49.22,   -2.18),
+    ("GU",   "Guernsey",             49.45,   -2.58),
+    ("OH0",  "Aland Is.",            60.13,   20.37),
+    ("JW",   "Svalbard",             78.00,   16.00),
+    ("JX",   "Jan Mayen",            71.05,   -8.28),
+    ("R1FJ", "Franz Josef Land",     80.68,   49.92),
+    ("KP4",  "Puerto Rico",          18.18,  -66.55),
+    ("6Y",   "Jamaica",              18.20,  -77.40),
+    ("C6",   "Bahamas",              24.25,  -76.00),
+    ("9Y",   "Trinidad & Tobago",    10.38,  -61.28),
+    ("8P",   "Barbados",             13.18,  -59.53),
+    ("VP9",  "Bermuda",              32.32,  -64.73),
+    ("ZF",   "Cayman Is.",           19.32,  -81.22),
+    ("FG",   "Guadeloupe",           16.13,  -61.67),
+    ("FM",   "Martinique",           14.70,  -61.03),
+    ("PJ2",  "Curacao",              12.17,  -69.00),
+    ("P4",   "Aruba",                12.53,  -69.98),
+    ("PJ4",  "Bonaire",              12.20,  -68.25),
+    ("KP2",  "US Virgin Is.",        17.73,  -64.80),
+    ("VP2V", "Br.Virgin Is.",        18.33,  -64.75),
+    ("V2",   "Antigua & Barbuda",    17.07,  -61.80),
+    ("V4",   "St.Kitts & Nevis",     17.37,  -62.78),
+    ("J3",   "Grenada",              12.13,  -61.68),
+    ("J6",   "St.Lucia",             13.87,  -61.00),
+    ("J7",   "Dominica",             15.43,  -61.35),
+    ("J8",   "St.Vincent",           13.23,  -61.20),
+    ("VP5",  "Turks & Caicos",       21.77,  -71.75),
+    ("PJ7",  "Sint Maarten",         18.03,  -63.07),
+    ("FS",   "St.Martin",            18.08,  -63.03),
+    ("FJ",   "St.Barthelemy",        17.90,  -62.83),
+    ("PJ5",  "Saba & Statia",        17.57,  -63.10),
+    ("VP2E", "Anguilla",             18.23,  -63.00),
+    ("VP2M", "Montserrat",           16.75,  -62.18),
+    ("FP",   "St.Pierre & Miq.",     46.77,  -56.20),
+    ("KG4",  "Guantanamo",           20.00,  -75.00),
+    ("HC8",  "Galapagos",            -0.78,  -91.03),
+    ("CE0Y", "Easter Island",       -27.10, -109.37),
+    ("CE0Z", "Juan Fernandez",      -33.60,  -78.85),
+    ("CE0X", "San Felix",           -26.28,  -80.07),
+    ("VP8",  "Falkland Is.",        -51.63,  -58.72),
+    ("VP8",  "South Georgia",       -54.48,  -37.08),
+    ("VP8",  "S.Shetland",          -62.08,  -58.67),
+    ("VP8",  "S.Orkney",            -60.60,  -45.55),
+    ("VP8",  "S.Sandwich",          -58.43,  -26.33),
+    ("PY0F", "F.de Noronha",         -3.85,  -32.43),
+    ("PY0S", "St.Peter & Paul",       0.90,  -29.35),
+    ("PY0T", "Trindade",            -20.50,  -29.32),
+    ("HK0",  "San Andres",           12.55,  -81.72),
+    ("HK0",  "Malpelo",               3.98,  -81.58),
+    ("TI9",  "Cocos Island",          5.52,  -87.05),
+    ("XF4",  "Revillagigedo",        18.77, -110.97),
+    ("FO",   "Clipperton",           10.28, -109.22),
+    ("CY0",  "Sable Island",         43.93,  -59.90),
+    ("CY9",  "St.Paul Is.",          47.20,  -60.15),
+    ("KP1",  "Navassa",              18.40,  -75.00),
+    ("KP5",  "Desecheo",             18.38,  -67.48),
+    ("YV0",  "Aves Island",          15.67,  -63.60),
+    ("8Q",   "Maldives",              4.15,   73.45),
+    ("VU4",  "Andaman & Nicobar",    12.37,   92.78),
+    ("VU7",  "Lakshadweep",          11.23,   72.78),
+    ("VQ9",  "Chagos",               -7.32,   72.42),
+    ("JD",   "Ogasawara",            27.05,  142.20),
+    ("JD",   "Minami Torishima",     24.28,  153.97),
+    ("BV9P", "Pratas",               20.70,  116.70),
+    ("BS7",  "Scarborough Reef",     15.08,  117.72),
+    ("1S",   "Spratly Is.",           9.88,  114.23),
+    ("3D2",  "Fiji",                -17.78,  177.92),
+    ("3D2",  "Rotuma",              -12.48,  177.08),
+    ("3D2",  "Conway Reef",         -22.00,  175.00),
+    ("5W",   "Samoa",               -13.93, -171.70),
+    ("KH8",  "Am.Samoa",            -14.32, -170.78),
+    ("KH8",  "Swains Island",       -11.05, -171.25),
+    ("T8",   "Palau",                 7.45,  134.53),
+    ("V6",   "Micronesia",            6.88,  158.20),
+    ("KH0",  "Mariana Is.",          15.18,  145.72),
+    ("C2",   "Nauru",                -0.52,  166.92),
+    ("T30",  "W.Kiribati",            1.42,  173.00),
+    ("T31",  "C.Kiribati",           -2.83, -171.72),
+    ("T32",  "E.Kiribati",            1.80, -157.35),
+    ("T33",  "Banaba",               -0.88,  169.53),
+    ("E5",   "South Cook Is.",      -21.90, -157.93),
+    ("E5",   "North Cook Is.",      -10.02, -161.08),
+    ("E6",   "Niue",                -19.03, -169.85),
+    ("FW",   "Wallis & Futuna",     -13.30, -176.20),
+    ("ZK3",  "Tokelau",              -9.40, -171.20),
+    ("FO",   "Marquesas",            -8.92, -140.07),
+    ("FO",   "Austral Is.",         -23.37, -149.48),
+    ("FK",   "Chesterfield",        -19.87,  158.32),
+    ("H40",  "Temotu",              -10.72,  165.80),
+    ("VP6",  "Pitcairn",            -25.07, -130.10),
+    ("VP6",  "Ducie",               -24.70, -124.80),
+    ("KH1",  "Baker & Howland",       0.00, -176.00),
+    ("KH3",  "Johnston",             16.72, -169.53),
+    ("KH4",  "Midway",               28.20, -177.37),
+    ("KH5",  "Palmyra & Jarvis",      5.87, -162.07),
+    ("KH7K", "Kure",                 28.40, -178.30),
+    ("KH9",  "Wake Island",          19.28,  166.63),
+    ("VK9N", "Norfolk Is.",         -29.03,  167.93),
+    ("VK9L", "Lord Howe",           -31.55,  159.08),
+    ("VK9X", "Christmas Is.",       -10.48,  105.63),
+    ("VK9C", "Cocos (Keeling)",     -12.15,   96.82),
+    ("VK9M", "Mellish Reef",        -17.40,  155.85),
+    ("VK9W", "Willis Island",       -16.22,  150.02),
+    ("VK0M", "Macquarie",           -54.60,  158.88),
+    ("VK0H", "Heard Island",        -53.08,   73.50),
+    ("ZL7",  "Chatham",             -43.85, -176.48),
+    ("ZL8",  "Kermadec",            -29.25, -177.92),
+    ("ZL9",  "NZ Subantarctic",     -51.62,  167.62),
+    ("ZD7",  "St.Helena",           -15.97,   -5.72),
+    ("ZD8",  "Ascension",            -7.93,  -14.37),
+    ("ZD9",  "Tristan da Cunha",    -37.13,  -12.30),
+    ("3B9",  "Rodrigues",           -19.70,   63.42),
+    ("3B6",  "Agalega",             -10.45,   56.67),
+    ("3C0",  "Annobon",              -1.43,    5.62),
+    ("FT",   "Glorioso",            -11.55,   47.28),
+    ("FT",   "Juan de Nova",        -17.05,   42.72),
+    ("FT",   "Tromelin",            -15.88,   54.50),
+    ("FT",   "Crozet",              -46.42,   51.75),
+    ("FT",   "Kerguelen",           -49.00,   69.27),
+    ("FT",   "Amsterdam & St.Paul",  -37.85,   77.53),
+    ("ZS8",  "Pr.Edward & Marion",  -46.88,   37.72),
+    ("3Y",   "Bouvet",              -54.42,    3.38),
+    ("3Y",   "Peter I",             -68.77,  -90.58),
+    ("SY",   "Mount Athos",          40.20,   24.20),
+    ("OJ0",  "Market Reef",          60.30,   19.13),
+    ("ZC4",  "UK Bases Cyprus",      34.60,   32.97),
+    ("1A",   "Order of Malta",       41.90,   12.48),
+    ("4U1I", "ITU Geneva",           46.22,    6.13),
+    ("4U1U", "UN New York",          40.75,  -73.97),
 ]
+
+
+def _country_prefixes(prefix: str) -> list[str]:
+    """All prefixes of the country with this main prefix: from the built-in table, else from cty.dat.
+    A prefix several places share (FT, VP8, 3D2 …) says nothing about the others: only itself."""
+    if sum(e[0] == prefix for e in _DXCC_CANONICAL) > 1:
+        return [prefix]
+    at = _layers._DXCC.get(prefix)
+    found = {p for p, xy in _layers._DXCC.items() if xy == at} if at else set()
+    if len(found) < 2:
+        from .cty import prefixes_of
+        found.update(prefixes_of(prefix))
+    return sorted(found | {prefix})
 
 
 class DXCCOverlayItem(QGraphicsItem):
@@ -856,8 +1056,12 @@ class DXCCOverlayItem(QGraphicsItem):
     _SHADOW    = QColor(0, 0, 0, 160)
     _DOT       = QColor(200, 168, 75, 160)
 
-    def __init__(self):
+    def __init__(self, declutter: bool = False):
+        """declutter: labels never overlap; where they are close together only the prefix is shown, or
+        just a small dot until you zoom in."""
         super().__init__()
+        self._declutter = declutter
+        self._fits = (None, {})              # (font size, zoom) → {index: 2 = prefix and name, 1 = prefix}
         self.setZValue(7.5)
         self._font_size = 7
         self.setVisible(False)
@@ -886,6 +1090,40 @@ class DXCCOverlayItem(QGraphicsItem):
 
     def boundingRect(self) -> QRectF:
         return QRectF(0, 0, MAP_W, MAP_H)
+
+    def _fitting(self, k: float, f_prefix: QFont, f_country: QFont) -> dict:
+        """Which labels fit beside each other at this zoom, for the whole map (so nothing changes while
+        moving it). First as many prefixes as possible, then the names there is room for."""
+        key = (self._font_size, round(k, 4))
+        if self._fits[0] == key:
+            return self._fits[1]
+        from PySide6.QtGui import QFontMetricsF
+        fp, fc = QFontMetricsF(f_prefix), QFontMetricsF(f_country)
+        cells: dict = {}                     # 64 × 64 px → rectangles, so only the neighbours are compared
+        out: dict = {}
+
+        def place(i, x0, y0, x1, y1) -> bool:
+            sq = [(a, b) for a in range(int(x0 // 64), int(x1 // 64) + 1) for b in range(int(y0 // 64), int(y1 // 64) + 1)]
+            for c in sq:
+                for j, (a0, b0, a1, b1) in cells.get(c, ()):
+                    if j != i and x0 < a1 and a0 < x1 and y0 < b1 and b0 < y1:
+                        return False
+            for c in sq:
+                cells.setdefault(c, []).append((i, (x0, y0, x1, y1)))
+            return True
+
+        pos = [latlon_to_scene(e[2], e[3]) for e in _DXCC_CANONICAL]
+        for i, (prefix, _c, _la, _lo) in enumerate(_DXCC_CANONICAL):
+            x, y = pos[i].x() / k, pos[i].y() / k
+            if place(i, x - 3, y + 1 - fp.ascent(), x + 7 + fp.horizontalAdvance(prefix), y + 1 + fp.descent()):
+                out[i] = 1
+        for i in list(out):
+            x, y = pos[i].x() / k, pos[i].y() / k
+            if place(i, x + 5, y + 1 + fp.descent(), x + 7 + fc.horizontalAdvance(_DXCC_CANONICAL[i][1]),
+                     y + 1 + fc.height() + fc.descent()):
+                out[i] = 2
+        self._fits = (key, out)
+        return out
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.Antialiasing)
@@ -923,16 +1161,21 @@ class DXCCOverlayItem(QGraphicsItem):
         ft = _layers.FitText(painter, k)
         ft.scene()
 
-        for prefix, country, lat, lon in _DXCC_CANONICAL:
+        fits = self._fitting(k, f_prefix, f_country) if self._declutter else None
+        for i, (prefix, country, lat, lon) in enumerate(_DXCC_CANONICAL):
             pt = latlon_to_scene(lat, lon)
             if vis is not None and not vis.contains(pt):
                 continue
+            shown = fits is None or i in fits
 
-            # dot
+            # dot (smaller where there is no room for the letters yet)
             painter.setPen(Qt.NoPen)
             painter.setBrush(dot_brush)
-            painter.drawEllipse(pt, 2.5 * k, 2.5 * k)
+            r = (2.5 if shown else 1.2) * k
+            painter.drawEllipse(pt, r, r)
             painter.setBrush(Qt.NoBrush)
+            if not shown:
+                continue
 
             # prefix label with shadow
             ft.text()
@@ -944,6 +1187,10 @@ class DXCCOverlayItem(QGraphicsItem):
             painter.drawStaticText(QPointF(ox + 1, oy + 1 - asc_p), st)
             painter.setPen(self._AMBER)
             painter.drawStaticText(QPointF(ox, oy - asc_p), st)
+
+            if fits is not None and fits[i] < 2:         # no room for the name
+                ft.scene()
+                continue
 
             # country name with shadow
             painter.setFont(f_country)
@@ -1216,7 +1463,7 @@ class MapView(QGraphicsView):
         self._psk.setVisible(False)   # standaard uit; toggelbaar via overlay-menu
         self._scene.addItem(self._psk)
 
-        self._callsign_overlay = DXCCOverlayItem()
+        self._callsign_overlay = DXCCOverlayItem(declutter=True)
         self._scene.addItem(self._callsign_overlay)
 
         # ── Rendering-cache ───────────────────────────────────────────────────
@@ -1793,14 +2040,7 @@ class MapView(QGraphicsView):
 
         prefix, country, lat, lon = entry
 
-        # Verzamel alle prefixen uit _DXCC die dezelfde coördinaten hebben
-        all_pfx = sorted(
-            p for p, (la, lo) in _layers._DXCC.items()
-            if la == lat and lo == lon
-        )
-        # Fallback: als coördinaten net niet overeenkomen, toon alleen de canonical
-        if not all_pfx:
-            all_pfx = [prefix]
+        all_pfx = _country_prefixes(prefix)
 
         popup = QFrame(self.viewport())
         popup.setAttribute(Qt.WA_TransparentForMouseEvents, True)
@@ -1877,19 +2117,43 @@ class MapView(QGraphicsView):
         py = min(viewport_pos.y() + 14, vp.height() - popup.height() - 4)
         popup.move(max(4, px), max(4, py))
 
+    def _drop_spot_popup(self):
+        """Het vorige info-kaartje weg (het C++-object kan al verwijderd zijn)."""
+        popup, self._spot_popup = self._spot_popup, None
+        if popup is not None:
+            try:
+                popup.hide()
+                popup.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _place_spot_popup(self, popup, viewport_pos, ms: int = 4000):
+        """Kaartje nabij het klikpunt, binnen de viewport; sluit vanzelf na ms."""
+        from PySide6.QtCore import QTimer
+        popup.adjustSize()
+        vp = self.viewport()
+        px = min(viewport_pos.x() + 12, vp.width()  - popup.width()  - 4)
+        py = min(viewport_pos.y() + 12, vp.height() - popup.height() - 4)
+        popup.move(max(4, px), max(4, py))
+        popup.show()
+        popup.raise_()
+        self._spot_popup = popup
+
+        def close():
+            if self._spot_popup is popup:
+                self._spot_popup = None
+            try:
+                popup.hide()
+                popup.deleteLater()
+            except RuntimeError:
+                pass
+        QTimer.singleShot(ms, self, close)
+
     def _show_dx_spot_tooltip(self, spot: dict, viewport_pos):
         """Toon een floating info-kaart nabij het klikpunt (auto-sluit na 4s)."""
         from PySide6.QtWidgets import QLabel, QVBoxLayout, QFrame
-        from PySide6.QtCore import QTimer
 
-        # Verwijder eventueel vorig info-venster
-        if self._spot_popup is not None:
-            try:
-                self._spot_popup.hide()
-                self._spot_popup.deleteLater()
-            except RuntimeError:
-                pass   # C++ object al verwijderd
-            self._spot_popup = None
+        self._drop_spot_popup()
 
         call    = spot.get("call", "?")
         freq    = spot.get("freq_khz", 0.0)
@@ -1927,44 +2191,12 @@ class MapView(QGraphicsView):
             from . import qtime as QT
             vlay.addWidget(QLabel(f"{QT.zone_label()}:  {QT.from_utc_hhmm(time_s)}"))
 
-        popup.adjustSize()
-
-        # Positie: nabij klikpunt, maar binnen het viewport
-        vp = self.viewport()
-        px = min(viewport_pos.x() + 12, vp.width()  - popup.width()  - 4)
-        py = min(viewport_pos.y() + 12, vp.height() - popup.height() - 4)
-        popup.move(max(4, px), max(4, py))
-        popup.show()
-        popup.raise_()
-
-        self._spot_popup = popup
-
-        # Auto-sluit na 4 seconden en wis referentie
-        def _close_popup():
-            if self._spot_popup is popup:
-                self._spot_popup = None
-            try:
-                popup.hide()
-                popup.deleteLater()
-            except RuntimeError:
-                pass
-
-        t = QTimer(self)
-        t.setSingleShot(True)
-        t.timeout.connect(_close_popup)
-        t.start(4000)
+        self._place_spot_popup(popup, viewport_pos)
 
     def _show_rows_popup(self, rows: list, viewport_pos, ms: int = 6000):
         """Zwevend kaartje met een paar regels (rich text), zoals bij PSKReporter."""
         from PySide6.QtWidgets import QLabel, QVBoxLayout, QFrame
-        from PySide6.QtCore import QTimer
-        if self._spot_popup is not None:
-            try:
-                self._spot_popup.hide()
-                self._spot_popup.deleteLater()
-            except RuntimeError:
-                pass
-            self._spot_popup = None
+        self._drop_spot_popup()
         popup = QFrame(self.viewport())
         popup.setObjectName("dxpopup")
         popup.setStyleSheet(
@@ -1977,37 +2209,13 @@ class MapView(QGraphicsView):
             lb = QLabel(row)
             lb.setTextFormat(Qt.RichText)
             vlay.addWidget(lb)
-        popup.adjustSize()
-        vp = self.viewport()
-        px = min(viewport_pos.x() + 12, vp.width() - popup.width() - 4)
-        py = min(viewport_pos.y() + 12, vp.height() - popup.height() - 4)
-        popup.move(max(4, px), max(4, py))
-        popup.show()
-        popup.raise_()
-        self._spot_popup = popup
-
-        def _close():
-            if self._spot_popup is popup:
-                self._spot_popup = None
-            try:
-                popup.hide()
-                popup.deleteLater()
-            except RuntimeError:
-                pass
-        QTimer.singleShot(ms, self, _close)
+        self._place_spot_popup(popup, viewport_pos, ms)
 
     def _show_psk_tooltip(self, report: dict, viewport_pos):
         """Toon een floating info-kaart voor een PSKReporter rapport."""
         from PySide6.QtWidgets import QLabel, QVBoxLayout, QFrame
-        from PySide6.QtCore import QTimer
 
-        if self._spot_popup is not None:
-            try:
-                self._spot_popup.hide()
-                self._spot_popup.deleteLater()
-            except RuntimeError:
-                pass
-            self._spot_popup = None
+        self._drop_spot_popup()
 
         tx   = report.get("tx", "?")
         rx   = report.get("rx", "?")
@@ -2040,28 +2248,7 @@ class MapView(QGraphicsView):
             f"<span style='color:#FFF176;'>{mhz}</span>"
             f"  {band}  <b>{mode}</b>  SNR {snr_s}"))
 
-        popup.adjustSize()
-        vp = self.viewport()
-        px = min(viewport_pos.x() + 12, vp.width()  - popup.width()  - 4)
-        py = min(viewport_pos.y() + 12, vp.height() - popup.height() - 4)
-        popup.move(max(4, px), max(4, py))
-        popup.show()
-        popup.raise_()
-        self._spot_popup = popup
-
-        def _close():
-            if self._spot_popup is popup:
-                self._spot_popup = None
-            try:
-                popup.hide()
-                popup.deleteLater()
-            except RuntimeError:
-                pass
-
-        t = QTimer(self)
-        t.setSingleShot(True)
-        t.timeout.connect(_close)
-        t.start(4000)
+        self._place_spot_popup(popup, viewport_pos)
 
     def _reset_view(self):
         self._fit_map()

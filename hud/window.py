@@ -291,6 +291,17 @@ class HudWindow(QMainWindow):
         self._layout()
         self.digi_window.setFocus()
 
+    def open_decoder(self, hz: int, mode: str, rx_mode: str = ""):
+        """The decoder in this mode for a frequency picked elsewhere (Sats › SSTV from space). When the
+        decoder listens to the SDR, that is tuned too (rx_mode); the radio is left alone."""
+        from . import listen_source as LS
+        if self.sdr_window is not None and LS.active() == LS.SDR and LS.engine() is not None:
+            self.sdr_window.tune_external(int(hz), rx_mode or mode)
+        self._digi_pick = (int(hz), mode)
+        self.open_digi()
+        from .movable import bring_to_front
+        bring_to_front(self.digi_window)
+
     def open_sdr(self):
         """SDR window (button in Listen): own receiver, floating above every view."""
         if self.core is None:
@@ -332,6 +343,7 @@ class HudWindow(QMainWindow):
             self.digi_map.station_clicked.connect(self.digi_window.pick_call)
             self.digi_map.band_toggled.connect(self.digi_window.set_band_shown)
             self.digi_map.keep_changed.connect(self.digi_window.set_keep_minutes)
+            self.digi_map.clear_requested.connect(self.digi_window.clear_map)
             self.digi_window.bands_changed.connect(self.digi_map.view.update_legend)
         from .movable import bring_to_front
         if self.digi_map.isHidden():

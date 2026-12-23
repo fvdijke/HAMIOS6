@@ -94,8 +94,7 @@ class AppConfig:
     custom_theme:      dict  = field(default_factory=dict)   # palet uit de thema-designer
 
     # ── HAMIOS 6 ──────────────────────────────────────────────────────────────
-    map_style:          str   = "classic"   # classic/dark/light/contrast/satellite/night/relief
-    map_follow_theme:   bool  = False       # kaartstijl volgt het thema
+    map_style:          str   = "classic"   # classic/dark/contrast/satellite/night/relief/vector
     hud_view:           str   = "map"       # laatst gekozen scherm
     news_seen:          list  = field(default_factory=list)   # al getoonde nieuwsberichten (id's)
     start_view:         str   = "map"       # scherm bij het opstarten (Instellingen → Layout)

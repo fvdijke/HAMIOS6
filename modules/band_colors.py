@@ -68,3 +68,15 @@ def color_combo(cb):
 
     cb.currentTextChanged.connect(paint)
     paint(cb.currentText())
+
+
+def open_color(pct: float):
+    """Kleur van een vakje in een 24-uursrooster (kans dat de band open is)."""
+    from PySide6.QtGui import QColor
+    if pct >= 60:
+        return QColor("#2E7D32")
+    if pct >= 30:
+        return QColor("#F9A825")
+    if pct >= 1:
+        return QColor("#B71C1C")
+    return QColor("#1A1C1F")

@@ -17,7 +17,7 @@ sound card that runs a little fast or slow, the 'slant') and reads the pixels fr
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 

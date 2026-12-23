@@ -17,6 +17,7 @@ from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolTip,
                                QVBoxLayout, QWidget)
 
+from .band_colors import open_color
 from .i18n import tr
 from .theme import ACCENT, BG_PANEL, TEXT_DIM
 from .theme import surface_bg as _surface_bg
@@ -25,17 +26,6 @@ from .fonts import UI as FONT_UI
 BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"]
 HOURS = 24
 OPEN_PCT = 50
-
-
-def _cell_colour(pct: int) -> QColor:
-    # Zelfde kleuren als 'Bandopeningen 24u'
-    if pct >= 60:
-        return QColor("#2E7D32")
-    if pct >= 30:
-        return QColor("#F9A825")
-    if pct >= 1:
-        return QColor("#B71C1C")
-    return QColor("#1A1C1F")
 
 
 def forecast(qth, target, snr_db: float = 0.0, start: _dt.datetime | None = None,
@@ -136,7 +126,7 @@ class _Grid(QWidget):
             p.setPen(QColor(_BAND_COLORS_HF.get(b, TEXT_DIM)))
             p.drawText(QRect(0, y, self.PL - 3, ch), Qt.AlignRight | Qt.AlignVCenter, b)
             for h, pct in enumerate(self._grid.get(b, [])):
-                p.fillRect(self.PL + h * cw, y, cw - 1, ch - 1, _cell_colour(pct))
+                p.fillRect(self.PL + h * cw, y, cw - 1, ch - 1, open_color(pct))
         p.setPen(QColor(ACCENT))
         p.drawRect(self.PL, self.PT, cw - 1, len(BANDS) * ch - 1)
 

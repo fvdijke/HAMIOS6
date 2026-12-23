@@ -23,7 +23,7 @@ from modules import mapview as _mv
 from modules.version import USER_AGENT
 
 from . import map_styles as MS
-from .coast import to_scene
+from .coast import load_cache as _load_lines, to_scene
 
 URL = "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_boundary_lines_land.zip"
 CACHE_VER = 1
@@ -33,7 +33,6 @@ Z = 0.765                       # above the coast lines (0.76), under spots and 
 STYLE_COLORS = {
     "classic":  QColor(235, 240, 245, 150),
     "dark":     QColor(180, 190, 205, 150),
-    "light":    QColor(120, 100, 80, 190),
     "contrast": QColor(255, 255, 255, 200),
     "satellite": QColor(255, 255, 255, 160),
     "night":    QColor(200, 210, 230, 140),
@@ -92,14 +91,7 @@ def build_cache(raw: bytes, path: str):
 
 
 def load_cache(path: str) -> list[np.ndarray] | None:
-    try:
-        d = np.load(path)
-        if int(d["ver"][0]) != CACHE_VER:
-            return None
-        xy, off = d["xy"], d["offsets"]
-        return [xy[off[i]:off[i + 1]] for i in range(len(off) - 1)]
-    except Exception:
-        return None
+    return _load_lines(path, CACHE_VER)
 
 
 class Lines:

@@ -1,30 +1,22 @@
 """
 HAMIOS v5 — Sprint 5 panel-widgets
 
-BandRelWidget    — HF band-betrouwbaarheid (SFI/K-gebaseerd)
 BandCondWidget   — Dag/nacht bandcondities (HamQSL XML)
 StormFcWidget    — 3-daagse stormprognose (NOAA)
 BandSchedWidget  — Bandopenings-schema (24u rooster)
 BandHistChart    — Band SFI historiek (QPainter)
 SolarHistChart   — Solar historiek SFI + Kp (QPainter)
-LightningPanel   — Bliksemstatus + fade-instelling
 AlertsWidget     — NOAA ruimteweer-meldingen
 DXSpotsTable     — Live DX spots tabel
-(PropAdvWidget   — zie advice_panel.py)
 """
 
 import datetime as _dt
 
 from PySide6.QtCore import Qt, QTimer, QPointF, Signal
-from PySide6.QtGui import (
-    QPainter, QColor, QPen, QBrush, QFont, QPainterPath
-)
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QFrame, QScrollArea, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QCheckBox, QComboBox,
-    QPushButton, QStackedWidget
-)
+from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QScrollArea,
+                               QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QCheckBox,
+                               QPushButton, QStackedWidget)
 from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 
@@ -50,7 +42,6 @@ from .i18n import tr, language_changed
 from .propagation import ENGINE as _PROP, representative_time as _prop_rep_time
 
 
-
 # ── Propagatie-model ──────────────────────────────────────────────────────────
 
 # ── Bandtabellen (v4-equivalent) ──────────────────────────────────────────────
@@ -62,7 +53,7 @@ _BANDS_HF = [
     ("10m",  28.000), ("6m",  50.000),
 ]
 
-from .band_colors import BAND_COLORS as _BAND_COLORS_HF   # one palette for the whole app
+from .band_colors import BAND_COLORS as _BAND_COLORS_HF, open_color   # one palette for the whole app
 
 _BAND_FT8_FREQ = {
     "160m": "1.840", "80m": "3.573", "60m": "5.357",
@@ -216,303 +207,15 @@ def _prop_now(cfg, t=None, day: bool | None = None):
     return _PROP.conditions(lat, lon, t, _station_snr(cfg))
 
 
-def _band_pct_list(c) -> list:
-    """Conditions → [(band, MHz, pct)] voor de grafieken."""
-    return [(n, f, c.band_pct.get(n, 0)) for n, f in _BANDS_HF]
-
-
-def _prop_source_tip(c) -> str:
-    """Tooltip: waar komen MUF/LUF vandaan (gemeten ionosonde of model)."""
-    if c.measured is not None and c.cal_weight > 0.05:
-        return tr("prop.src.measured", name=c.measured.name,
-                  age=int(c.measured.age_s() // 60), w=int(round(c.cal_weight * 100)))
-    return tr("prop.src.model")
-
-
-
 # ── BandRelWidget ─────────────────────────────────────────────────────────────
 
-class _BandChart(QWidget):
-    """Bandbalken voor 'Banden nu': kans nu (balk + %), beoordeling overdag en
-    's nachts, trend komend uur, frequentie/mode/FT8. Op een smal paneel vallen
-    de minst belangrijke kolommen weg (eerst FT8, dan MHz, dan mode)."""
-
-    BAR_H   = 22
-    BAR_PAD = 4
-    HDR_H   = 16
-    LBL_W   = 46
-    MIN_BAR = 90
-    # (sleutel, breedte) — volgorde op het scherm
-    _COLS = [("pct", 36), ("day", 48), ("night", 48), ("trend", 16),
-             ("freq", 52), ("mode", 72), ("ft8", 50)]
-    _DROP = ("ft8", "freq", "mode", "trend")        # wegvallen bij krapte
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._band_pct: list = []
-        self._extra: dict = {}           # band → (dag %, nacht %, trend −1/0/1)
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setMouseTracking(True)
-        self._band_click_cb = None   # callback(band_name)
-        n = len(_BANDS_HF)
-        self.setMinimumHeight(self.HDR_H + n * (self.BAR_H + self.BAR_PAD) + self.BAR_PAD)
-
-    def set_band_click_callback(self, cb):
-        self._band_click_cb = cb
-
-    def _row_at(self, y: float) -> int:
-        return int((y - self.HDR_H) / (self.BAR_H + self.BAR_PAD))
-
-    def mousePressEvent(self, event):
-        if not self._band_pct or not self._band_click_cb:
-            return
-        row = self._row_at(event.position().y())
-        if 0 <= row < len(self._band_pct):
-            self._band_click_cb(self._band_pct[row][0])
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        from PySide6.QtWidgets import QToolTip
-        row = self._row_at(event.position().y())
-        if not (0 <= row < len(self._band_pct)):
-            QToolTip.hideText()
-            return
-        name, freq, pct = self._band_pct[row]
-        d, n, t = self._extra.get(name, (None, None, 0))
-        info = _BAND_INFO.get(name, ("", ""))
-        lines = [f"<b>{name}</b> — {info[0]}", info[1], "",
-                 tr("bandnow.tip.now", pct=pct)]
-        if d is not None:
-            lines.append(tr("bandnow.tip.daynight", day=_pct_to_cond(d)[0], dp=d,
-                            night=_pct_to_cond(n)[0], np=n))
-        lines.append(tr({1: "bandnow.tip.up", -1: "bandnow.tip.down"}.get(t, "bandnow.tip.flat")))
-        lines += ["", f"<i>{tr('bandnow.tip.click')}</i>"]
-        QToolTip.showText(event.globalPosition().toPoint(), "<br>".join(lines), self)
-
-    def set_data(self, band_pct: list, extra: dict | None = None):
-        self._band_pct = band_pct
-        if extra is not None:
-            self._extra = extra
-        self.update()
-
-    def _layout(self, W: int) -> tuple[list, int]:
-        """Zichtbare kolommen en balkbreedte voor paneelbreedte W."""
-        cols = list(self._COLS)
-        for key in self._DROP:
-            if W - self.LBL_W - 12 - sum(w for _, w in cols) >= self.MIN_BAR:
-                break
-            cols = [c for c in cols if c[0] != key]
-        bar_max = max(40, W - self.LBL_W - 12 - sum(w for _, w in cols))
-        return cols, bar_max
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, False)
-        W, H = self.width(), self.height()
-        p.fillRect(0, 0, W, H, _surface_bg(BG_PANEL))
-
-        if not self._band_pct:
-            return
-
-        cols, bar_max = self._layout(W)
-        bar_x = self.LBL_W + 4
-        xs, x = {}, bar_x + bar_max
-        for key, w in cols:
-            xs[key] = (x, w)
-            x += w
-
-        f7b = QFont(FONT_UI, 7); f7b.setBold(True)
-        f7  = QFont(FONT_UI, 7)
-        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
-
-        # Kolomhoofden
-        heads = {"pct": "%", "day": tr("band.day"), "night": tr("band.night"),
-                 "trend": "", "freq": "MHz", "mode": tr("bandnow.col.mode"), "ft8": "FT8"}
-        p.setFont(f7b)
-        p.setPen(QColor(ACCENT))
-        for key, (cx, cw) in xs.items():
-            p.drawText(cx, 0, cw, self.HDR_H, Qt.AlignCenter, heads[key])
-
-        for i, (name, freq, pct) in enumerate(self._band_pct):
-            y   = self.HDR_H + self.BAR_PAD + i * (self.BAR_H + self.BAR_PAD)
-            clr = QColor(_BAND_COLORS_HF.get(name, TEXT_DIM))
-
-            # Bandnaam
-            p.setFont(f8b)
-            p.setPen(clr)
-            p.drawText(0, y, self.LBL_W - 2, self.BAR_H,
-                       Qt.AlignRight | Qt.AlignVCenter, name)
-
-            # Balk achtergrond
-            p.setPen(QPen(QColor(BORDER), 1))
-            p.setBrush(QBrush(QColor(BG_SURFACE)))
-            p.drawRect(bar_x, y + 1, bar_max, self.BAR_H - 2)
-
-            if pct == 0:
-                p.setFont(f7)
-                p.setPen(QColor(TEXT_DIM))
-                p.drawText(bar_x, y + 1, bar_max, self.BAR_H - 2,
-                           Qt.AlignCenter, tr("band.closed"))
-            else:
-                fill_w = max(2, int((bar_max - 2) * pct / 100))
-                r, g, b = clr.red(), clr.green(), clr.blue()
-                slices = min(self.BAR_H - 4, 6)
-                for sl in range(slices):
-                    fac = 1.0 - (sl / slices) * 0.50
-                    sc  = QColor(min(255, int(r*fac)), min(255, int(g*fac)), min(255, int(b*fac)))
-                    sy1 = y + 2 + sl * (self.BAR_H - 4) // slices
-                    sy2 = y + 2 + (sl + 1) * (self.BAR_H - 4) // slices
-                    p.setPen(Qt.NoPen)
-                    p.setBrush(QBrush(sc))
-                    p.drawRect(bar_x + 1, sy1, fill_w, sy2 - sy1)
-                hl = QColor(min(255, int(r*1.5)), min(255, int(g*1.5)), min(255, int(b*1.5)))
-                p.setPen(QPen(hl, 1))
-                p.drawLine(bar_x + 2, y + 2, bar_x + fill_w, y + 2)
-
-            d, n, t = self._extra.get(name, (None, None, 0))
-            for key, (cx, cw) in xs.items():
-                if key == "pct":
-                    p.setFont(f7b); p.setPen(QColor(TEXT_H1 if pct else TEXT_DIM))
-                    p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, f"{pct}%")
-                elif key in ("day", "night"):
-                    v = d if key == "day" else n
-                    if v is not None:
-                        txt, c = _pct_to_cond(v)
-                        p.setFont(f7b); p.setPen(QColor(c))
-                        p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, txt)
-                elif key == "trend" and t:
-                    p.setFont(f7b)
-                    p.setPen(QColor("#4CAF50" if t > 0 else "#EF5350"))
-                    p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, "▲" if t > 0 else "▼")
-                elif key == "freq":
-                    p.setFont(f7); p.setPen(QColor(TEXT_DIM))
-                    p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, f"{freq:.3f}")
-                elif key == "mode":
-                    p.setFont(f7); p.setPen(QColor(TEXT_DIM))
-                    p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, _BAND_MODES_TBL.get(name, ""))
-                elif key == "ft8":
-                    p.setFont(f7); p.setPen(QColor(TEXT_DIM))
-                    p.drawText(cx, y, cw, self.BAR_H, Qt.AlignCenter, _BAND_FT8_FREQ.get(name, "—"))
-
-
-class BandRelWidget(QWidget):
-    """HF Band Betrouwbaarheid — v4 stijl met controls, MUF/LUF en gradient-balken."""
-
-    settings_changed = Signal()   # emitteert bij mode/power/dag-wijziging
-
-    def __init__(self, cfg=None, parent=None):
-        super().__init__(parent)
-        self._cfg = cfg
-        self._sfi = 100.0
-        self._ssn = 50.0
-        self._k   = 2.0
-        self._day = True
-
-        v = QVBoxLayout(self)
-        v.setContentsMargins(6, 4, 6, 4)
-        v.setSpacing(3)
-
-        # ── Info-rij (MUF / LUF / SNR) ────────────────────────────────────
-        info = QHBoxLayout()
-        info.setSpacing(16)
-        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
-        self._muf_lbl = QLabel("MUF: —"); self._muf_lbl.setFont(f8b)
-        self._muf_lbl.setStyleSheet(f"color: {TEXT_H1};")
-        self._luf_lbl = QLabel("LUF: —"); self._luf_lbl.setFont(f8b)
-        self._luf_lbl.setStyleSheet(f"color: {TEXT_H1};")
-        self._snr_lbl = QLabel("0 dB");   self._snr_lbl.setFont(f8b)
-        self._snr_lbl.setStyleSheet(f"color: {ACCENT};")
-        info.addWidget(self._muf_lbl)
-        info.addWidget(self._luf_lbl)
-        info.addWidget(self._snr_lbl)
-        info.addStretch()
-        v.addLayout(info)
-
-        # ── Balk-grafiek ─────────────────────────────────────────────────
-        self._chart = _BandChart()
-        self._chart.set_band_click_callback(self._on_band_click)
-        v.addWidget(self._chart, 1)
-
-        self._cat_bar = _CatBar()
-        v.addWidget(self._cat_bar)
-
-        if cfg:
-            self._recalc()
-
-    def _on_band_click(self, band: str):
-        _show_band_freq_menu(band, self, self._send_band)
-
-    def _send_band(self, hz: int, mode: str):
-        ok, msg = _cat_send(hz, mode)
-        self._cat_bar.show_msg(
-            f"📟  {hz/1e6:.4f} MHz  {mode}" if ok else f"📟  {msg}", ok)
-
-    def set_cfg(self, cfg):
-        self._cfg = cfg
-        self._recalc()
-
-    def set_data(self, solar: dict):
-        try:
-            self._sfi = float(str(solar.get("sfi", 100)).replace("—", "100") or "100")
-            self._ssn = float(str(solar.get("ssn",  50)).replace("—",  "50") or "50")
-            self._k   = float(str(solar.get("k_index", 2)).replace("—", "2")  or "2")
-        except (ValueError, TypeError):
-            pass
-        self._recalc()
-
-    def _recalc(self):
-        day_auto = getattr(self._cfg, "band_day_auto", True) if self._cfg else True
-        # Automatisch: nu. Handmatig dag/nacht: representatief moment daarvan.
-        c = _prop_now(self._cfg) if day_auto else _prop_now(self._cfg, day=self._day)
-        if day_auto:
-            self._day = c.is_day
-        snr = _station_snr(self._cfg)
-        # Samengevoegd uit het oude paneel 'Bandcondities': beoordeling overdag
-        # en 's nachts, plus de trend voor het komende uur
-        pd = _prop_now(self._cfg, day=True).band_pct
-        pn = _prop_now(self._cfg, day=False).band_pct
-        lat, lon = _qth(self._cfg)
-        nxt = _PROP.conditions(lat, lon, c.time + _dt.timedelta(hours=1), snr).band_pct
-        extra = {}
-        for b, _f in _BANDS_HF:
-            dlt = nxt.get(b, 0) - c.band_pct.get(b, 0)
-            extra[b] = (pd.get(b, 0), pn.get(b, 0), 1 if dlt >= 10 else (-1 if dlt <= -10 else 0))
-        self._chart.set_data(_band_pct_list(c), extra)
-        self._muf_lbl.setText(f"MUF: {c.muf} MHz")
-        self._luf_lbl.setText(f"LUF: {c.luf} MHz")
-        tip = _prop_source_tip(c)
-        self._muf_lbl.setToolTip(tip)
-        self._luf_lbl.setToolTip(tip)
-        dn = tr("band.day") if self._day else tr("band.night")
-        self._snr_lbl.setText(f"{snr:+d} dB  ·  {dn}")
-
-
 # ── BandCondWidget ────────────────────────────────────────────────────────────
-
-def _band_info():
-    return {
-        "160m": ("1.8–2.0 MHz", tr("bandt.160m")),
-        "80m":  ("3.5–4.0 MHz", tr("bandt.80m")),
-        "60m":  ("5 MHz",       tr("bandt.60m")),
-        "40m":  ("7 MHz",       tr("bandt.40m")),
-        "30m":  ("10 MHz",      tr("bandt.30m")),
-        "20m":  ("14 MHz",      tr("bandt.20m")),
-        "17m":  ("18 MHz",      tr("bandt.17m")),
-        "15m":  ("21 MHz",      tr("bandt.15m")),
-        "12m":  ("24 MHz",      tr("bandt.12m")),
-        "10m":  ("28–30 MHz",   tr("bandt.10m")),
-        "6m":   ("50 MHz",      tr("bandt.6m")),
-}
-
 
 def _pct_to_cond(pct: int) -> tuple[str, str]:
     if pct >= 60: return tr("band.good"),    "#4CAF50"
     if pct >= 30: return tr("band.fair"),    "#FFC107"
     if pct >= 1:  return tr("band.poor"),    "#F44336"
     return               tr("band.closed"),  TEXT_DIM
-
-_BAND_INFO = _band_info()
 
 
 # ── StormFcWidget ─────────────────────────────────────────────────────────────
@@ -727,13 +430,7 @@ class BandSchedWidget(QWidget):
     @staticmethod
     def cell_color(pct: float) -> QColor:
         """Kleur van een vakje (HAMIOS 6 overschrijft dit met de HUD-kleuren)."""
-        if pct >= 60:
-            return QColor("#2E7D32")
-        if pct >= 30:
-            return QColor("#F9A825")
-        if pct >= 1:
-            return QColor("#B71C1C")
-        return QColor("#1A1C1F")
+        return open_color(pct)
 
     def __init__(self, cfg=None, parent=None):
         super().__init__(parent)
@@ -1281,162 +978,6 @@ class BandHistChart(_RangeSelectorMixin, QWidget):
 
 # ── LightningPanel ────────────────────────────────────────────────────────────
 
-class LightningPanel(QWidget):
-    """Bliksemstatus, teller en fade-instelling."""
-
-    settings_changed = Signal()
-    qrn_alert        = Signal(str, str, str)   # (icon, text, color)
-
-    def __init__(self, lightning_layer, cfg=None, parent=None):
-        super().__init__(parent)
-        self._layer     = lightning_layer
-        self._cfg       = cfg
-        self._qrn_level = 0
-        self._build_ui()
-        lightning_layer.status_signal.connect(self._on_status)
-        language_changed.connect(self._retranslate)
-        if cfg:
-            self._layer.set_fade_seconds(cfg.lightning_fade)
-
-        self._refresh = QTimer(self)
-        self._refresh.timeout.connect(self._update_count)
-        self._refresh.start(2000)
-
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(6)
-
-        f8 = QFont(FONT_UI, 8)
-        f9b = QFont(FONT_UI, 9); f9b.setBold(True)
-
-        # Status
-        row = QHBoxLayout()
-        self._status_hdr = QLabel(tr("lightn.status") + ":", font=f8,
-                                   styleSheet=f"color:{TEXT_DIM};")
-        row.addWidget(self._status_hdr)
-        self._status_lbl = QLabel(tr("lightn.connecting"))
-        self._status_lbl.setFont(f9b)
-        self._status_lbl.setStyleSheet(f"color:{TEXT_DIM};")
-        row.addWidget(self._status_lbl)
-        row.addStretch()
-        layout.addLayout(row)
-
-        # Teller
-        row2 = QHBoxLayout()
-        self._count_hdr = QLabel(tr("lightn.discharges") + ":", font=f8,
-                                  styleSheet=f"color:{TEXT_DIM};")
-        row2.addWidget(self._count_hdr)
-        self._count_lbl = QLabel("0")
-        self._count_lbl.setFont(f9b)
-        self._count_lbl.setStyleSheet(f"color:{TEXT_H1};")
-        row2.addWidget(self._count_lbl)
-        self._count_period_lbl = QLabel("")
-        self._count_period_lbl.setFont(f8)
-        self._count_period_lbl.setStyleSheet(f"color:{TEXT_DIM};")
-        row2.addWidget(self._count_period_lbl)
-        row2.addStretch()
-        layout.addLayout(row2)
-
-        # QRN-advies
-        self._qrn_lbl = QLabel("")
-        self._qrn_lbl.setFont(f8)
-        self._qrn_lbl.setWordWrap(True)
-        self._qrn_lbl.setStyleSheet(f"color:{TEXT_DIM};")
-        layout.addWidget(self._qrn_lbl)
-
-        # Dichtstbijzijnde inslag
-        self._near_lbl = QLabel("")
-        self._near_lbl.setFont(f8)
-        self._near_lbl.setStyleSheet(f"color:{TEXT_DIM};")
-        layout.addWidget(self._near_lbl)
-
-        layout.addStretch()
-
-    def _retranslate(self, _=None):
-        self._status_hdr.setText(tr("lightn.status") + ":")
-        self._count_hdr.setText(tr("lightn.discharges") + ":")
-
-    def _on_status(self, status: str):
-        msgs = {
-            "live":     (tr("lightn.connected"),     "#4CAF50"),
-            "disc":     (tr("lightn.disconnected"),  "#EF5350"),
-            "no_lib":   (tr("lightn.no_lib"),        "#FFA726"),
-            "disabled": (tr("lightn.disabled"),      TEXT_DIM),
-        }
-        txt, clr = msgs.get(status, ("…", TEXT_DIM))
-        self._status_lbl.setText(txt)
-        self._status_lbl.setStyleSheet(
-            f"color:{clr}; font-weight:bold; font-size:9pt;")
-        if status == "disabled":
-            self._count_lbl.setText("—")
-            self._count_period_lbl.setText("")
-
-    # QRN wordt berekend over inslagen binnen deze straal van het QTH
-    _QRN_RADIUS_KM = 2000
-
-    def _update_count(self):
-        # Filter naar inslagen nabij QTH (QRN is lokaal fenomeen); afstanden
-        # komen uit de cache van de bliksemlaag (per inslag één keer berekend)
-        strikes = self._layer.strikes_km()
-        if self._cfg:
-            n = sum(1 for *_, km in strikes if km is not None and km <= self._QRN_RADIUS_KM)
-        else:
-            n = len(strikes)
-        self._count_lbl.setText(str(n))
-        # Toon de periode (fade-duur) naast het getal
-        secs = int(self._layer.fade_seconds)
-        if secs < 60:
-            period = f"/{secs}s"
-        elif secs < 3600:
-            period = f"/{secs//60}m"
-        else:
-            period = f"/{secs//3600}{tr('lightn.per_hour')}"
-        self._count_period_lbl.setText(period)
-
-        # QRN-niveau + advies
-        if n == 0:
-            lvl, qrn, qrn_clr = 0, tr("lightn.qrn.none"),                         TEXT_DIM
-        elif n < 10:
-            lvl, qrn, qrn_clr = 1, tr("qrn.low"),    "#4CAF50"
-        elif n < 50:
-            lvl, qrn, qrn_clr = 2, tr("qrn.medium"), "#FFA726"
-        elif n < 200:
-            lvl, qrn, qrn_clr = 3, tr("qrn.high"),   "#FF7043"
-        else:
-            lvl, qrn, qrn_clr = 4, tr("qrn.severe"),  "#EF5350"
-        radius_lbl = tr("lightn.qrn_count", n=n, km=self._QRN_RADIUS_KM) if n > 0 else ""
-        self._qrn_lbl.setText(f"QRN: {qrn}{radius_lbl}")
-        self._qrn_lbl.setStyleSheet(f"color:{qrn_clr}; font-size:8pt;")
-
-        # Stuur naar meldingen-paneel als niveau stijgt
-        if lvl > self._qrn_level and lvl >= 2:
-            self.qrn_alert.emit("⚡", f"QRN: {qrn}", qrn_clr)
-        self._qrn_level = lvl
-
-        # Dichtstbijzijnde inslag (volledige set; afstanden uit de cache)
-        kms = [km for *_, km in strikes if km is not None]
-        if self._cfg and kms:
-            try:
-                min_km = min(kms)
-                if min_km is not None:
-                    self._near_lbl.setText(f"{tr('lightn.nearest')}: {min_km:.0f} {tr('lightn.km')}")
-                    clr = "#EF5350" if min_km < 100 else "#FFA726" if min_km < 300 else TEXT_DIM
-                    self._near_lbl.setStyleSheet(f"color:{clr}; font-size:8pt;")
-                else:
-                    self._near_lbl.setText("")
-            except Exception:
-                pass
-        else:
-            self._near_lbl.setText("")
-
-    def set_cfg(self, cfg):
-        self._cfg = cfg
-        self._layer.set_fade_seconds(cfg.lightning_fade)
-        rate = int(getattr(cfg, "lightning_rate", 500))
-        self._refresh.setInterval(max(100, rate))
-
-
 # ── AlertsWidget ──────────────────────────────────────────────────────────────
 
 class AlertsWidget(QWidget):
@@ -1479,7 +1020,7 @@ class AlertsWidget(QWidget):
         # Scrollbare lijst
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self._scroll.setStyleSheet(f"QScrollArea {{ border: none; }}")
+        self._scroll.setStyleSheet("QScrollArea { border: none; }")
         v.addWidget(self._scroll, 1)
 
     def set_cfg(self, cfg):

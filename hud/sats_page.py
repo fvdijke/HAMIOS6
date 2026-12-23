@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QRegion
-from PySide6.QtWidgets import QWidget, QPushButton, QHBoxLayout, QLabel
+from PySide6.QtWidgets import QWidget, QPushButton
 
 from . import style as S
 from .dock import PanelButton
@@ -90,10 +90,6 @@ class RowFrame(QWidget):
         p.end()
 
 
-_CHIP = ("color: %s; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);"
-         " border-radius: 12px; padding: 3px 10px;" % S.TEXT)
-
-
 class SatsPage(QWidget):
     backdrop = "map"
 
@@ -164,6 +160,7 @@ class SatsPage(QWidget):
         for key, pnl in self._panels.items():
             make_movable(pnl, f"sats.{key}", cfg, lambda k=key: self._show_panel(k, False),
                          lambda: self._fit(force=True))
+        make_movable(self.layers, "sats.layers", cfg, lambda: self.btn_layer.setChecked(False), self._place_layers)
         self.btn_layer = PanelButton("layers", t("dock.layers"))
         self.btn_layer.toggled.connect(self._toggle_layers)
 
@@ -222,6 +219,8 @@ class SatsPage(QWidget):
         if host is not None and host is not self:
             pos = self.mapTo(host, pos)
         lay.setGeometry(pos.x(), pos.y(), lw, lh)
+        from .movable import apply_pos
+        apply_pos(lay)
         lay.raise_()
 
     def _show_panel(self, key: str, on: bool):
@@ -298,6 +297,7 @@ class SatsPage(QWidget):
         from .movable import reset_all
         reset_all(self._core.cfg, "sats.")
         self._fit(force=True)
+        self._place_layers()
 
     def _refresh(self):
         sel = list(getattr(self._core.cfg, "sat_selected", []) or [])

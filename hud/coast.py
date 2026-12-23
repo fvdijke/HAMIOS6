@@ -48,7 +48,6 @@ PREPARE_LEVELS = (0, 1, 2)            # vooraf in de laad-thread (hele kaart t/m
 STYLE_COLORS = {
     "classic":  (QColor(45, 96, 128), QColor(150, 195, 220, 190)),
     "dark":     (QColor(38, 44, 52), QColor(120, 130, 145, 200)),
-    "light":    (QColor(236, 226, 204), QColor(150, 135, 110, 220)),
     "contrast": (QColor(40, 40, 40), QColor(255, 255, 255, 230)),
     "satellite": (None, QColor(255, 255, 255, 170)),
     "night":    (None, QColor(170, 190, 220, 160)),
@@ -153,10 +152,10 @@ def to_polygon(xy: np.ndarray) -> QPolygonF:
     return _to_poly(xy)
 
 
-def load_cache(path: str) -> list[np.ndarray] | None:
+def load_cache(path: str, ver: int = CACHE_VER) -> list[np.ndarray] | None:
     try:
         d = np.load(path)
-        if int(d["ver"][0]) != CACHE_VER:
+        if int(d["ver"][0]) != ver:
             return None
         xy, off = d["xy"], d["offsets"]
         return [xy[off[i]:off[i + 1]] for i in range(len(off) - 1)]

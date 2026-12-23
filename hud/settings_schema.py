@@ -119,9 +119,7 @@ def build() -> list[Tab]:
             ]),
         ]),
         Tab("map", "set.tab.map.lbl", "map", [
-            Section("6:layers.style", [
-                F("map_follow_theme", "check", "6:set6.follow"),
-            ], extra="map_styles", wide=True),
+            Section("6:layers.style", [], extra="map_styles", wide=True),
             Section("6:dxl.title", [
                 F("dx_lines", "choice", "6:dxl.show", options=[("all", "6:dxl.all"), ("recent", "6:dxl.recent"),
                                                                ("none", "6:dxl.none")]),

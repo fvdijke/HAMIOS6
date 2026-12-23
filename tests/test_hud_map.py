@@ -140,8 +140,22 @@ class HudMapTests(unittest.TestCase):
         self.core.set_map_style("dark")
         self.assertEqual(self.cfg.map_style, "dark")
         self.assertEqual(self.core.map.style, "dark")
-        self.core.set_map_style("dark", follow_theme=True)   # theme night → classic
+        self.core.set_map_style("light")                     # removed style (older config): classic
         self.assertEqual(self.core.map.style, "classic")
+
+    def test_layers_panel_moves_and_closes_like_the_others(self):
+        from PySide6.QtCore import QPoint
+        p = self.page
+        p.btn_layers.setChecked(True)
+        m = p.layers._mover
+        m._store(QPoint(30, 40))
+        p.update_layout()
+        self.assertEqual(p.layers.pos(), QPoint(30, 40))
+        p._reset_positions()
+        self.assertNotEqual(p.layers.pos(), QPoint(30, 40))
+        m.chrome.close_btn.clicked.emit()
+        self.assertFalse(p.btn_layers.isChecked())
+        self.assertTrue(p.layers.isHidden())
 
     def test_mask_lets_clicks_through_to_map(self):
         self.page.update_layout()

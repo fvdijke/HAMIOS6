@@ -32,7 +32,7 @@ from modules.digi.modes import SPECS, spec as mode_spec
 from modules.digi.receiver import DigiReceiver, input_devices
 
 from . import style as S
-from .glass import GlassPanel, caps_label, label
+from .glass import GlassPanel, label
 from .image_pane import ImagePane
 from .listen_common import FIELD_QSS, pill, setup_table
 from .strings import t
@@ -597,14 +597,6 @@ class DigiWindow(GlassPanel):
             lay.set_hidden_bands(self._hidden_bands)
         foot.addSpacing(8)
         foot.addLayout(self._band_box)
-        self.clear_btn = QPushButton(t("digi.clear_map"))
-        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_btn.setToolTip(t("digi.clear_map_tip"))
-        self.clear_btn.setStyleSheet(f"QPushButton {{ color: {S.TEXT_2}; background: transparent; border: 1px solid"
-                                     " rgba(255,255,255,0.14); border-radius: 8px; padding: 2px 9px; font-size: 11px; }"
-                                     f"QPushButton:hover {{ color: {S.TEXT}; border-color: {S.CYAN}; }}")
-        self.clear_btn.clicked.connect(self.clear_map)
-        foot.addWidget(self.clear_btn)
         foot.addStretch(1)
         self.foot = label(t("digi.foot"), S.ui_font(12), S.MUTED)
         foot.addWidget(self.foot)
@@ -1099,7 +1091,7 @@ class DigiWindow(GlassPanel):
             self._band_btns[b] = btn
 
     def clear_map(self):
-        """Stations and paths off the map (the list of messages stays)."""
+        """Stations and paths off the map (button on the decoder map; the list of messages stays)."""
         for lay in self._layers():
             lay.clear()
             lay.set_hidden_bands(())

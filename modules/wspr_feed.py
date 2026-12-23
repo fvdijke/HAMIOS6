@@ -19,7 +19,6 @@ Usage:
 
 from .version import VERSION as _HAMIOS_VERSION
 import json
-import math
 import threading
 import urllib.parse
 import urllib.request
@@ -111,10 +110,6 @@ class WSPRFeed(QThread):
         self._update_interval = POLL_SECONDS
         self._wake = threading.Event()
 
-    def set_update_interval(self, seconds: int):
-        """Interval in seconden (minimaal 120 s — één WSPR-cyclus is 2 min)."""
-        self._update_interval = max(120, int(seconds))
-
     def set_qth(self, lat: float, lon: float):
         """Nieuwe QTH → direct opnieuw ophalen."""
         if (lat, lon) != (self.qth_lat, self.qth_lon):
@@ -154,11 +149,3 @@ class WSPRFeed(QThread):
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         return parse_rows(data.get("data", []))
-
-    @staticmethod
-    def compute_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-        """Great-circle distance in km."""
-        p1, p2 = math.radians(lat1), math.radians(lat2)
-        dp, dl = p2 - p1, math.radians(lon2 - lon1)
-        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-        return 6371 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))

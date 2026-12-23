@@ -162,8 +162,3 @@ class ProfileManager:
         """Geef lijst van benoemde profielen (geen __default__)."""
         data = ProfileManager._load_profiles()
         return sorted([k for k in data.keys() if not k.startswith("__")])
-
-    @staticmethod
-    def has_profiles() -> bool:
-        """Check of er profielen opgeslagen zijn."""
-        return len(ProfileManager.list_named_profiles()) > 0

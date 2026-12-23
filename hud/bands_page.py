@@ -17,8 +17,8 @@ import datetime as _dt
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-                               QPushButton, QButtonGroup, QToolTip, QFrame)
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QButtonGroup, QToolTip,
+                               QFrame)
 
 from modules.i18n import tr
 
@@ -591,7 +591,6 @@ class BandsPage(QWidget):
 
         # ── v5: "Next 24 hours" (heatmap vanaf nu + MUF/LUF-curve) als extra
         #    weergave rechts. Het propagatie-overzicht zit als pop-up in het dock.
-        from modules.panels5 import BandSchedWidget
         from .dock import PanelButton
         from .embed import EmbedPanel
         self.sched_w = HudBandSched(cfg=core.cfg)
@@ -758,7 +757,6 @@ class BandsPage(QWidget):
                                 else f"<span style='color:{m}'>{t('bands.info.no_spots')}</span>")
 
     def _cards(self, adv, now):
-        from modules.advice_panel import _region
         s = self._core.solar
         if adv:
             lvl = tr(f"adv.level.{adv.level}")

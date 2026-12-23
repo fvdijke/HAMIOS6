@@ -62,13 +62,13 @@ drag to pan, scroll to zoom. Clicks between the panels go to the map.</p>
   the path is drawn and, with CAT, the radio tunes (<b>Tune</b>).</li>
 <li><b>Cards</b> (left): space weather, lightning/QRN and the next satellite pass.</li>
 <li><b>Side panel</b> (right): Spots, WSPR, My signal, Watchlist and Path.</li>
-<li><b>Dock buttons</b>: <b>Layers</b> (map style and every overlay), <b>Briefing</b> and
-  <b>Side panel</b> on/off.</li>
+<li><b>Dock buttons</b>: <b>Layers</b> (map style and every overlay, by category), <b>Briefing</b> and
+  <b>Side panel</b> on/off. The layers panel can be moved and closed like every other panel.</li>
 </ul>
 <h4>Map styles</h4>
-<p>Classic (HAMIOS 5), Dark, Light, High contrast and Satellite are built in; Night lights and Relief
+<p>Classic (HAMIOS 5), Dark, High contrast and Satellite are built in; Night lights and Relief
 are downloaded the first time you choose them (public domain, Wikimedia Commons). All styles show the
-same layers. With <i>Follow theme</i> the style follows the theme.</p>
+same layers.</p>
 <h4>Weather: clouds and precipitation</h4>
 <p>Two layers in <b>Layers</b> show the weather on the map, refreshed every 10 minutes while they are on:
 <b>Clouds (satellite)</b> — the infrared mosaic of all weather satellites (NOAA GMGSI), worldwide up to about
@@ -107,9 +107,12 @@ the best path to a DX region.</p>
 <p>The radio and what you can work with it now.</p>
 <ul>
 <li><b>Radio panel</b>: VFO, ±100 Hz and ±1 kHz, type a frequency (14.074 or 14074 ⏎), mode buttons and
-  band buttons. Each band remembers your last frequency.</li>
+  band buttons. Each band remembers your last frequency. Below the frequency stands <b>VFO B</b>, small, with
+  <i>TX (split)</i> when the radio transmits there. <b>ANT 1</b> / <b>ANT 2</b> below RX/TX show the radio's antenna
+  port; click one to switch it (kept for this frequency). Amber: this band or frequency belongs on the other port.
+  VFO B and the antenna are read every few seconds, on Yaesu CAT and on Hamlib radios that tell them.</li>
 <li><b>Radio info</b> (dock button): everything the radio tells over CAT, per category — receiver, gain &amp; AGC,
-  noise &amp; filters, transmit, CW, FM &amp; tones, meters. Yaesu CAT and Hamlib radios; <b>Refresh</b> reads again.</li><li><b>Antenna per band</b> (Settings › CAT): which antenna port of the radio goes with which band. Tuning or picking a frequency through CAT while the radio is on the other port shows a warning; HAMIOS never switches the antenna itself. In Listen, <b>ANT 1</b> / <b>ANT 2</b> beside Tune show and switch the radio's port, and keep it for that frequency: when you tune there again through CAT, HAMIOS switches back to that port (a port saved for a frequency comes before the band setting). A saved CAT setup keeps this too.</li>
+  noise &amp; filters, transmit, CW, FM &amp; tones, meters. Yaesu CAT and Hamlib radios. While it is open it reads again by itself every few seconds; <b>Refresh</b> reads at once.</li><li><b>Antenna per band</b> (Settings › CAT): which antenna port of the radio goes with which band. Tuning or picking a frequency through CAT while the radio is on the other port shows a warning; HAMIOS never switches the antenna itself. In Listen, <b>ANT 1</b> / <b>ANT 2</b> beside Tune show and switch the radio's port, and keep it for that frequency: when you tune there again through CAT, HAMIOS switches back to that port (a port saved for a frequency comes before the band setting). A saved CAT setup keeps this too.</li>
 <li><b>Workable now</b>: DX spots ranked by the chance of a QSO from your QTH, with country, frequency
   and bearing. Click to select, double-click to tune.</li>
 <li><b>Beam view</b>: the azimuthal map centred on your QTH; with a rotator the antenna turns along.</li>
@@ -126,7 +129,9 @@ satellites for the next 24 hours (alert 5 minutes before a pass); right Doppler 
 down- and uplink, <b>Tune</b> and <b>Follow</b>. <b>Manage satellites</b> opens the satellite manager:
 TLE sources, selection, orbits and footprints.</p>
 <p><b>SSTV from space</b> lists when the ISS (or a satellite) sends pictures: period, frequency, mode and the
-next passes over your QTH in that period. HAMIOS reads this from the ARISS announcements and alerts you a day
+next passes over your QTH in that period. Only transmissions that pass over your QTH are listed, in QTH time with
+the time zone (UTC when you show times in UTC). <b>▶ Decoder</b> behind a transmission opens the SSTV decoder for it (grey once it has ended). A coming transmission stands at the top; nothing announced yet? Then the panel says so.
+HAMIOS reads this from the ARISS announcements and alerts you a day
 before, at the start and 10 minutes before each pass. Times can change: the link opens the announcement.</p>
 """),
     ("🖥 The six views", "Listen", """
@@ -149,8 +154,8 @@ The <b>Tune</b> button of the frequency you tuned to turns green.</p>
 <p><b>Decoder</b> (in Digital modes and Picture modes) — <b>beta</b>: the decoders are still being tested, so decodes can be missed or wrong. It decodes FT8, FT4, WSPR, JT65, JT9 and JS8Call (buttons <b>DIGITAL</b>) and SSTV and WEFAX pictures (buttons <b>PICTURE</b>: the picture grows next to a card with what is decoded — mode, VIS code, lines, sync, slant — and is saved as PNG when complete) from the radio's audio and
 follows the mode and frequency picked in the list. <b>Receive only</b> — HAMIOS never transmits. Heard stations go
 on the decoder's own map (<b>◱ Map</b>), apart from the main map and with its own layers (paths, callsigns,
-day/night, grey line, grid, Maidenhead), in their band colour; move the mouse over one to see what was received,
-click one to pick it. They also appear on the main map. <b>Keep</b> (under the map) sets how long a station stays after its last decode — 5 minutes to 24 hours, or <b>For good</b>: from 80 % of that time it fades, at 90 % the callsign goes, at 95 % the path, at 100 % the station; a changed time counts from that moment. <b>Clear map</b> removes them. When the PC clock is more than
+day/night, grey line, grid, Maidenhead, country codes), in their band colour; move the mouse over one to see what was received,
+click one to pick it. They also appear on the main map. <b>Keep</b> (under the map) sets how long a station stays after its last decode — 5 minutes to 24 hours, or <b>For good</b>: from 80 % of that time it fades, at 90 % the callsign goes, at 95 % the path, at 100 % the station; a changed time counts from that moment. <b>Clear map</b> (top right on that map) removes them. <b>Countries</b> shows the callsign prefix and name of every country; zoom in to see more of them. When the PC clock is more than
 half a second off, <b>⟳ Set clock right</b> lets the system synchronise it (asks for permission).
 The <b>Noise filter</b> (Off / Light / Strong) calms the waterfall: it flattens the background and mutes steady
 carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio. With a Yaesu radio on CAT the waterfall also shows the radio's receive filter, updated every few seconds: outside the passband it is dimmed, with the width and IF shift at the bottom (the width in Hz is known for the FT-950); the manual notch is a red line and the contour a violet band. It is not shown while the decoder listens to the SDR.</p>
@@ -159,7 +164,13 @@ carriers and hum so weak signals stand out. It is for the display only; the deco
 <h3>Space</h3>
 <p>Space weather and the ionosphere: solar and ionosphere values, the NOAA storm forecast with the
 27-day outlook, charts (Kp 48 h, Bz 24 h, X-ray 24 h, solar and band history, <i>Model check</i>),
-<i>Meteor scatter</i> and the ionosondes near your QTH.</p>
+<i>Meteor scatter</i>, the ionosondes near your QTH, the sunspots and the propagation overview.</p>
+<h4>Space weather now</h4>
+<p>The NOAA scales for radio blackouts (R), radiation storms (S) and geomagnetic storms (G): now, the worst of the
+last 24 hours and the next three days (a level for G, a chance for R and S). Below that what it means at your QTH:
+up to which frequency HF is absorbed (D-RAP) and the chance of aurora (OVATION), then the strongest flare, the
+highest Kp and the lowest Bz of the last 24 hours with their time, and whether a shock front arrived in the solar
+wind. At the bottom the latest NOAA messages, in NOAA's own English. Not everything fits? Scroll the page.</p>
 <h4>Meteor scatter</h4>
 <p>Meteor trails at about 100 km height reflect VHF signals for a fraction of a second up to a few
 seconds: enough for a contact in MSK144 (WSJT-X) over 500–2300 km. The panel shows the active meteor shower
@@ -185,8 +196,7 @@ fallen from the largest. NASA reports them after a few weeks. Click a path or fi
 <li><b>Layout</b>: theme and theme designer, start view, start screen and profiles.</li>
 <li><b>About</b>: version and updates, language, dependencies and files.</li>
 </ul>
-<p>The HUD itself stays dark for now; the theme steers the map style (with <i>Follow theme</i>) and,
-after a restart, the classic panels.</p>
+<p>The HUD itself stays dark for now; the theme changes the classic panels, after a restart.</p>
 """),
     ("⚙ Settings", "Profiles", """
 <h3>Profiles</h3>
@@ -286,13 +296,13 @@ slepen = verschuiven, scrollen = zoomen. Klikken tussen de panelen gaan naar de 
   aanbeveling: het pad wordt getekend en met CAT stemt de radio af (<b>Afstemmen</b>).</li>
 <li><b>Kaartjes</b> (links): ruimteweer, onweer/QRN en de volgende satellietpas.</li>
 <li><b>Zijpaneel</b> (rechts): Spots, WSPR, Mijn signaal, Watchlist en Pad.</li>
-<li><b>Dockknoppen</b>: <b>Lagen</b> (kaartstijl en alle overlays), <b>Briefing</b> en
-  <b>Zijpaneel</b> aan/uit.</li>
+<li><b>Dockknoppen</b>: <b>Lagen</b> (kaartstijl en alle overlays, per categorie), <b>Briefing</b> en
+  <b>Zijpaneel</b> aan/uit. Het lagenpaneel kun je verplaatsen en sluiten zoals elk ander paneel.</li>
 </ul>
 <h4>Kaartstijlen</h4>
-<p>Klassiek (HAMIOS 5), Donker, Licht, Hoog contrast en Satelliet zijn ingebouwd; Nachtlichten en
+<p>Klassiek (HAMIOS 5), Donker, Hoog contrast en Satelliet zijn ingebouwd; Nachtlichten en
 Reliëf worden gedownload als je ze voor het eerst kiest (publiek domein, Wikimedia Commons). Alle
-stijlen tonen dezelfde lagen. Met <i>Volg thema</i> volgt de stijl het thema.</p>
+stijlen tonen dezelfde lagen.</p>
 <h4>Weer: bewolking en neerslag</h4>
 <p>Twee lagen in <b>Lagen</b> tonen het weer op de kaart, elke 10 minuten ververst zolang ze aan staan:
 <b>Bewolking (satelliet)</b> — het infraroodmozaïek van alle weersatellieten (NOAA GMGSI), wereldwijd tot
@@ -331,12 +341,15 @@ van de kans boven je QTH en het beste pad naar een DX-regio.</p>
 <p>De radio en wat je er nu mee kunt werken.</p>
 <ul>
 <li><b>Radiopaneel</b>: VFO, ±100 Hz en ±1 kHz, frequentie intypen (14.074 of 14074 ⏎), modeknoppen en
-  bandknoppen. Elke band onthoudt je laatste frequentie.</li>
+  bandknoppen. Elke band onthoudt je laatste frequentie. Onder de frequentie staat klein <b>VFO B</b>, met
+  <i>TX (split)</i> als de radio daar zendt. <b>ANT 1</b> / <b>ANT 2</b> onder RX/TX tonen de antennepoort van de
+  radio; klik er een om te schakelen (bewaard bij deze frequentie). Amber: deze band of frequentie hoort op de andere
+  poort. VFO B en de antenne worden om de paar seconden gelezen, bij Yaesu-CAT en bij Hamlib-radio's die ze doorgeven.</li>
 <li><b>Radio-info</b> (knop in de dock): alles wat de radio via CAT vertelt, per categorie — ontvanger, versterking &amp; AGC,
-  ruis &amp; filters, zenden, CW, FM &amp; tonen, meters. Yaesu-CAT en Hamlib-radio's; <b>Vernieuwen</b> leest opnieuw.</li><li><b>Antenne per band</b> (Instellingen › CAT): welke antennepoort van de radio bij welke band hoort. Stem je via CAT een frequentie af of kies je er een terwijl de radio op de andere poort staat, dan volgt een waarschuwing; HAMIOS schakelt de antenne nooit zelf om. Bij Luisteren tonen en schakelen <b>ANT 1</b> / <b>ANT 2</b> naast Tune de poort van de radio, en bewaren hem bij die frequentie: stem je er later via CAT weer op af, dan schakelt HAMIOS terug naar die poort (een poort bij een frequentie gaat voor de bandinstelling). Een bewaarde CAT-instelling bewaart dit ook.</li>
+  ruis &amp; filters, zenden, CW, FM &amp; tonen, meters. Yaesu-CAT en Hamlib-radio's. Zolang het open staat, leest het vanzelf om de paar seconden opnieuw; <b>Vernieuwen</b> leest meteen.</li><li><b>Antenne per band</b> (Instellingen › CAT): welke antennepoort van de radio bij welke band hoort. Stem je via CAT een frequentie af of kies je er een terwijl de radio op de andere poort staat, dan volgt een waarschuwing; HAMIOS schakelt de antenne nooit zelf om. Bij Luisteren tonen en schakelen <b>ANT 1</b> / <b>ANT 2</b> naast Afstemmen de poort van de radio, en bewaren hem bij die frequentie: stem je er later via CAT weer op af, dan schakelt HAMIOS terug naar die poort (een poort bij een frequentie gaat voor de bandinstelling). Een bewaarde CAT-instelling bewaart dit ook.</li>
 <li><b>Nu te werken</b>: DX-spots gesorteerd op de kans op een verbinding vanaf je QTH, met land,
   frequentie en richting. Klik = kiezen, dubbelklik = afstemmen.</li>
-<li><b>Beam view</b>: de azimutale kaart rond je QTH; met een rotor draait de antenne mee.</li>
+<li><b>Beam-weergave</b>: de azimutale kaart rond je QTH; met een rotor draait de antenne mee.</li>
 <li><b>Gekozen station</b>: richting, afstand, kans nu en de komende 6 uur; Afstemmen, Rotor draaien
   en Op de watchlist.</li>
 <li><b>CAT-log</b> (dock): de CAT-terminal.</li>
@@ -351,7 +364,9 @@ satellieten voor de komende 24 uur (melding 5 minuten voor een pas); rechts Dopp
 gecorrigeerde down- en uplink, <b>Afstemmen</b> en <b>Volgen</b>. <b>Satellieten beheren</b> opent de
 satellietbeheerder: TLE-bronnen, selectie, banen en footprints.</p>
 <p><b>SSTV vanuit de ruimte</b> toont wanneer het ISS (of een satelliet) beelden uitzendt: periode, frequentie,
-mode en de volgende overkomsten boven je QTH in die periode. HAMIOS leest dit uit de aankondigingen van ARISS en
+mode en de volgende overkomsten boven je QTH in die periode. Alleen uitzendingen die over je QTH gaan staan in de
+lijst, in QTH-tijd met de tijdzone erbij (UTC als je tijden in UTC toont). <b>▶ Decoder</b> achter een uitzending
+opent daarvoor de SSTV-decoder (grijs als hij voorbij is). Een komende uitzending staat bovenaan; is er nog niets aangekondigd, dan meldt het paneel dat. HAMIOS leest dit uit de aankondigingen van ARISS en
 waarschuwt een dag vooraf, bij het begin en 10 minuten voor elke overkomst. Tijden kunnen wijzigen: de link opent
 de aankondiging.</p>
 """),
@@ -360,7 +375,7 @@ de aankondiging.</p>
 <p>Frequentielijsten om naar te luisteren, als tabbladen: <b>Omroep (EiBi)</b>, <b>Nummerstations</b>
 en <b>Digitale modes</b> — elk met zoeken en filters. EiBi heeft <b>Nu in de lucht</b> en per uitzending een
 balk <b>Vandaag</b> (de oranje streep is nu); Nummerstations heeft <b>Alleen actief</b>.</p>
-<p>Klik op een regel: het paneel <b>Selected</b> rechts toont de details. <b>Tune</b> (in de regel of de grote
+<p>Klik op een regel: het paneel <b>Gekozen</b> rechts toont de details. <b>Afstemmen</b> (in de regel of de grote
 knop) zet frequentie en mode op de radio via CAT — AM voor omroepen, de mode van het station bij
 nummerstations, de datamode bij digitaal. Een nummerstation toont al zijn frequenties als extra knoppen.</p>
 <p>Met <b>♡</b> zet je de keuze bij je <b>Favorieten</b> (één lijst voor alle drie de tabbladen, met of hij nu
@@ -369,16 +384,16 @@ uitzendt); klik een favoriet om ernaartoe te gaan. Het EiBi-schema werk je bij m
 (op frequentie) in de lijsten die je per frequentie kiest bij <b>Tonen in</b>: Omroep, Nummerstations, Digitale modes
 en het tabblad <b>★ Eigen lijst</b>, waar ze allemaal bij elkaar staan. <b>+ Eigen</b> voegt er een toe (de gekozen
 regel is het begin); aanpassen: kies hem en klik <b>✎ Eigen frequentie bewerken</b>, dubbelklik, of rechtsklik
-(kopiëren, bewerken, verwijderen). De <b>Tune</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
-<p><b>Beeldmodes</b> (tabblad bij Luisteren): SSTV- en WEFAX-frequenties. Bij WEFAX staat de draaggolf in de lijst; <b>Tune</b> zet de radio op USB, 1,9 kHz lager. Een regel opent de decoder in die mode. Bij WEFAX toont de kaart tijdens het wachten de ontvangststatus: of er een faxsignaal is, waar zwart en wit zitten, de afstemming („dial 40 Hz omhoog”) en het regelritme; de waterval markeert zwart (1500 Hz) en wit (2300 Hz) en toont in groen waar het signaal echt zit. Halverwege een SSTV-beeld ingestemd? <b>Start</b> haalt de mode uit het ritme van het signaal en tekent vanaf daar. Halverwege een kaart ingestemd? <b>Start</b> decodeert vanaf nu zonder starttoon: snelheid en scheefstand komen uit het beeld zelf, en een klik op de linkerrand van de kaart zet het regelbegin. De knop heet dan <b>Stop</b>: die bewaart de kaart tot nu toe en luistert weer naar een starttoon. SSTV toont dezelfde soort status: of er een SSTV-signaal is, waar de syncpulsen zitten, het bereik van de beeldtonen, de afstemming en bij welke mode het regelritme past — ook als de VIS-code gemist is.</p>
-<p><b>SDR (beta)</b> (knop bij Luisteren): je eigen ontvanger in een apart venster, zonder andere programma's — SDRplay RSP (API 3), HackRF One en RTL-SDR, plus een <b>testsignaal</b> om alles zonder hardware te proberen. Waterval en spectrum met <b>Contrast</b> en <b>Helderheid</b>; klik om af te stemmen, muiswiel = één stap, rechts slepen verschuift de band. Modes AM, SAM, FM, WFM, USB, LSB, CW en DSB met een keuze in bandbreedte; elke ontvanger toont zijn eigen gainbediening (LNA, IF, VGA, AGC, Bias-T …). <b>Mijn frequenties</b> bewaart naam, frequentie, mode en bandbreedte. <b>+ Bewaar</b> opent een formulier met een lege naam (leeg gelaten: band en mode); <b>Wijzigen</b> en <b>Verwijderen</b> (twee keer klikken) werken op de gekozen regel; klik een kolomkop om op naam, frequentie, mode of bandbreedte te sorteren (nogmaals: omgekeerd). Met <b>Vlaggen in waterval</b> krijgt elke bewaarde frequentie in beeld een vlaggetje met de naam; klik een vlag om erheen te gaan. Het spectrum is iets doorzichtig, zodat de waterval erachter te zien is. HAMIOS levert de ontvangerbibliotheken niet mee: <b>Bibliotheken</b> laat zien welke gevonden zijn en kopieert ze uit je installaties (SDRplay API, SDR++, SDRangel …) naar de eigen SDR-map van HAMIOS, of opent de downloadpagina. Een RTL-SDR heeft op Windows de WinUSB-driver nodig (Zadig). WFM speelt in <b>stereo</b> met <b>RDS</b> (zendernaam, radiotekst, programmatype, klok); zwakke zenders schuiven naar mono om de ruis te beperken. De S-meter meet het signaal boven de ruisvloer, en <b>Auto</b> houdt de helderheid van de waterval net boven de ruis. Elke frequentielijst heeft naast de Tune-knop een schakelaar <b>TRX | SDR</b>, onthouden per frequentie: Tune gaat dan naar de radio of naar het SDR-venster, en de decoder luistert naar de line-in of naar het geluid van de SDR (in zijn kop staat LINE-IN of SDR). <b>Alles TRX</b> en <b>Alles SDR</b> naast het zoekveld zetten alle frequenties die in die lijst staan in één keer om. <b>Ook naar</b> (onder Geluidsuitgang) stuurt hetzelfde geluid op vaste sterkte naar een tweede uitgang — bijvoorbeeld een virtuele audiokabel naar WSJT-X of fldigi; volume en dempen veranderen het niet.</p>
+(kopiëren, bewerken, verwijderen). De <b>Afstemmen</b>-knop van de frequentie waarop je hebt afgestemd wordt groen.</p>
+<p><b>Beeldmodes</b> (tabblad bij Luisteren): SSTV- en WEFAX-frequenties. Bij WEFAX staat de draaggolf in de lijst; <b>Afstemmen</b> zet de radio op USB, 1,9 kHz lager. Een regel opent de decoder in die mode. Bij WEFAX toont de kaart tijdens het wachten de ontvangststatus: of er een faxsignaal is, waar zwart en wit zitten, de afstemming („dial 40 Hz omhoog”) en het regelritme; de waterval markeert zwart (1500 Hz) en wit (2300 Hz) en toont in groen waar het signaal echt zit. Halverwege een SSTV-beeld ingevallen? <b>Start</b> haalt de mode uit het ritme van het signaal en tekent vanaf daar. Halverwege een kaart ingevallen? <b>Start</b> decodeert vanaf nu zonder starttoon: snelheid en scheefstand komen uit het beeld zelf, en een klik op de linkerrand van de kaart zet het regelbegin. De knop heet dan <b>Stop</b>: die bewaart de kaart tot nu toe en luistert weer naar een starttoon. SSTV toont dezelfde soort status: of er een SSTV-signaal is, waar de syncpulsen zitten, het bereik van de beeldtonen, de afstemming en bij welke mode het regelritme past — ook als de VIS-code gemist is.</p>
+<p><b>SDR (beta)</b> (knop bij Luisteren): je eigen ontvanger in een apart venster, zonder andere programma's — SDRplay RSP (API 3), HackRF One en RTL-SDR, plus een <b>testsignaal</b> om alles zonder hardware te proberen. Waterval en spectrum met <b>Contrast</b> en <b>Helderheid</b>; klik om af te stemmen, muiswiel = één stap, rechts slepen verschuift de band. Modes AM, SAM, FM, WFM, USB, LSB, CW en DSB met een keuze in bandbreedte; elke ontvanger toont zijn eigen gainbediening (LNA, IF, VGA, AGC, Bias-T …). <b>Mijn frequenties</b> bewaart naam, frequentie, mode en bandbreedte. <b>+ Bewaar</b> opent een formulier met een lege naam (leeg gelaten: band en mode); <b>Wijzigen</b> en <b>Verwijderen</b> (twee keer klikken) werken op de gekozen regel; klik een kolomkop om op naam, frequentie, mode of bandbreedte te sorteren (nogmaals: omgekeerd). Met <b>Vlaggen in waterval</b> krijgt elke bewaarde frequentie in beeld een vlaggetje met de naam; klik een vlag om erheen te gaan. Het spectrum is iets doorzichtig, zodat de waterval erachter te zien is. HAMIOS levert de ontvangerbibliotheken niet mee: <b>Bibliotheken</b> laat zien welke gevonden zijn en kopieert ze uit je installaties (SDRplay API, SDR++, SDRangel …) naar de eigen SDR-map van HAMIOS, of opent de downloadpagina. Een RTL-SDR heeft op Windows de WinUSB-driver nodig (Zadig). WFM speelt in <b>stereo</b> met <b>RDS</b> (zendernaam, radiotekst, programmatype, klok); zwakke zenders schuiven naar mono om de ruis te beperken. De S-meter meet het signaal boven de ruisvloer, en <b>Auto</b> houdt de helderheid van de waterval net boven de ruis. Elke frequentielijst heeft naast de Afstemmen-knop een schakelaar <b>TRX | SDR</b>, onthouden per frequentie: Afstemmen gaat dan naar de radio of naar het SDR-venster, en de decoder luistert naar de line-in of naar het geluid van de SDR (in zijn kop staat LINE-IN of SDR). <b>Alles TRX</b> en <b>Alles SDR</b> naast het zoekveld zetten alle frequenties die in die lijst staan in één keer om. <b>Ook naar</b> (onder Geluidsuitgang) stuurt hetzelfde geluid op vaste sterkte naar een tweede uitgang — bijvoorbeeld een virtuele audiokabel naar WSJT-X of fldigi; volume en dempen veranderen het niet.</p>
 <p><b>Decoder</b> (bij Digitale modes en Beeldmodes) — <b>beta</b>: de decoders worden nog getest, dus meldingen kunnen ontbreken of fout zijn. Hij decodeert FT8, FT4, WSPR, JT65, JT9 en JS8Call (knoppen <b>DIGITAAL</b>) en SSTV- en WEFAX-beelden (knoppen <b>BEELD</b>: het beeld groeit naast een kaart met wat hij decodeert — mode, VIS-code, regels, sync, scheefstand — en wordt als PNG bewaard als het compleet is) uit het geluid van de radio en
 volgt de mode en frequentie die je in de lijst kiest. <b>Alleen ontvangen</b> — HAMIOS zendt nooit. Gehoorde stations
 komen op de eigen kaart van de decoder (<b>◱ Kaart</b>), los van de hoofdkaart en met eigen lagen (lijnen, roepnamen,
-dag/nacht, grijze lijn, raster, Maidenhead), in hun bandkleur; ga er met de muis op staan om te zien wat er is
+dag/nacht, grijze lijn, raster, Maidenhead, landcodes), in hun bandkleur; ga er met de muis op staan om te zien wat er is
 ontvangen, klik er een om hem te kiezen. Ze staan ook op de hoofdkaart. <b>Bewaren</b> (onder de kaart) bepaalt hoe lang een station na de laatste decode blijft — 5 minuten tot 24 uur, of <b>Altijd</b>: vanaf 80 % van die tijd vervaagt het, op 90 % verdwijnt de roepnaam, op 95 % het pad, op 100 % het station; een gewijzigde tijd telt vanaf dat moment. Staat de pc-klok meer dan een halve seconde
 verkeerd, dan zet <b>⟳ Klok gelijkzetten</b> hem via het systeem gelijk (vraagt om toestemming). <b>Kaart wissen</b>
-haalt ze weg. Het <b>Ruisfilter</b> (Uit / Licht / Sterk) maakt de waterfall rustiger: de achtergrond wordt vlak en
+(rechtsboven op die kaart) haalt de stations weg. <b>Landcodes</b> toont van elk land de prefix en de naam; zoom in om er meer te zien. Het <b>Ruisfilter</b> (Uit / Licht / Sterk) maakt de waterfall rustiger: de achtergrond wordt vlak en
 vaste draaggolven en brom worden gedempt, zodat zwakke signalen opvallen. Het is alleen voor het beeld; de decoder
 krijgt altijd het onbewerkte geluid. Met een Yaesu-radio op CAT toont de waterfall ook het ontvangstfilter van de radio, om de paar seconden bijgewerkt: buiten de doorlaat is hij gedimd, met de breedte en IF-shift onderaan (de breedte in Hz is bekend voor de FT-950); de handmatige notch is een rode lijn en de contour een violette band. Luistert de decoder naar de SDR, dan staat het er niet.</p>
 """),
@@ -386,7 +401,13 @@ krijgt altijd het onbewerkte geluid. Met een Yaesu-radio op CAT toont de waterfa
 <h3>Ruimte</h3>
 <p>Ruimteweer en de ionosfeer: zon- en ionosfeerwaarden, de NOAA-stormverwachting met het
 27-dagen-vooruitzicht, grafieken (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en bandgeschiedenis, <i>Modelcheck</i>),
-<i>Meteor scatter</i> en de ionosondes rond je QTH.</p>
+<i>Meteor scatter</i>, de ionosondes rond je QTH, de zonnevlekken en het propagatie-overzicht.</p>
+<h4>Ruimteweer nu</h4>
+<p>De NOAA-schalen voor radio-uitval (R), stralingsstormen (S) en geomagnetische stormen (G): nu, het ergste van de
+laatste 24 uur en de komende drie dagen (een niveau voor G, een kans voor R en S). Daaronder wat dat op je QTH
+betekent: tot welke frequentie HF wordt geabsorbeerd (D-RAP) en de kans op aurora (OVATION), dan de sterkste flare,
+de hoogste Kp en de laagste Bz van de laatste 24 uur met de tijd erbij, en of er een schokgolf in de zonnewind is
+aangekomen. Onderaan de laatste NOAA-meldingen, in het Engels van NOAA zelf. Past niet alles? Scroll de pagina.</p>
 <h4>Meteor scatter</h4>
 <p>Meteoorsporen op zo'n 100 km hoogte weerkaatsen VHF-signalen een fractie van een seconde tot enkele
 seconden: genoeg voor een verbinding in MSK144 (WSJT-X) over 500–2300 km. Het paneel toont de actieve
@@ -415,8 +436,7 @@ tabblad terug.</p>
 <li><b>Lay-out</b>: thema en thema-designer, startscherm, opstartscherm en profielen.</li>
 <li><b>Over</b>: versie en updates, taal, afhankelijkheden en bestanden.</li>
 </ul>
-<p>De HUD zelf blijft voorlopig donker; het thema stuurt de kaartstijl (met <i>Volg thema</i>) en, na
-een herstart, de klassieke panelen.</p>
+<p>De HUD zelf blijft voorlopig donker; het thema verandert de klassieke panelen, na een herstart.</p>
 """),
     ("⚙ Instellingen", "Profielen", """
 <h3>Profielen</h3>
@@ -436,7 +456,7 @@ de teller op nul.</p>
     ("🎧 Decoder", "Geluid naar een decoder", """
 <h3>Geluid naar een decoder sturen (virtual cable)</h3>
 <p>Er zijn twee gevallen, en alleen het tweede heeft een virtual cable nodig.</p>
-<p><b>1. De decoder van HAMIOS</b> (Luisteren › Digital modes › <b>Decoder</b>) heeft geen kabel nodig. Hij luistert
+<p><b>1. De decoder van HAMIOS</b> (Luisteren › Digitale modes › <b>Decoder</b>) heeft geen kabel nodig. Hij luistert
 naar de geluidsingang die bij <b>Ingang</b> staat: meestal de line-in van de geluidskaart of de USB Audio CODEC van de
 radio, aangesloten op de geluidsuitgang van de radio. Heb je via de schakelaar <b>TRX | SDR</b> op <b>SDR</b>
 afgestemd en draait de SDR-ontvanger, dan neemt de decoder vanzelf het geluid van de SDR — in de kop staat dan
@@ -697,8 +717,8 @@ FIGURES = [
                 "De kaart: klik voor een grootcirkelpad, sleep om te schuiven, scroll om te zoomen."),
     ]),
     ("layers", "Map", "Kaart", [
-        ("style", "Layers: map style (or follow the theme). Each view keeps its own style.",
-                  "Lagen: kaartstijl (of volg het thema). Elk scherm houdt zijn eigen stijl."),
+        ("style", "Layers: map style. Each view keeps its own style.",
+                  "Lagen: kaartstijl. Elk scherm houdt zijn eigen stijl."),
         ("overlays", "Map layers: grey line, aurora, D-RAP, grid, DX spots, satellites, lightning …",
                      "Kaartlagen: grijze lijn, aurora, D-RAP, raster, DX-spots, satellieten, onweer …"),
         ("propmap", "Propagation map with its band.", "Propagatiekaart met de band."),
@@ -712,7 +732,7 @@ FIGURES = [
         ("viewbtns", "Now / 24 hours: switch the right-hand side.", "Nu / 24 uur: wissel de rechterkant."),
     ]),
     ("console", "Console", "Console", [
-        ("rig", "Radio: VFO, meters, mode and band buttons.", "Radio: VFO, meters, mode- en bandknoppen."),
+        ("rig", "Radio: VFO A and B, meters, antenna, mode and band buttons.", "Radio: VFO A en B, meters, antenne, mode- en bandknoppen."),
         ("work", "Workable now: click to select, double-click to tune.",
                  "Nu werkbaar: klik = selecteren, dubbelklik = afstemmen."),
         ("beam", "Beam view: open directions and countries around your QTH, your antenna heading.",
@@ -738,6 +758,8 @@ FIGURES = [
     ]),
     ("space", "Space", "Ruimte", [
         ("solar", "Solar and ionosphere values.", "Zon- en ionosfeerwaarden."),
+        ("now", "Space weather now: NOAA scales with the forecast, effects at your QTH, latest messages.",
+                "Ruimteweer nu: NOAA-schalen met de verwachting, gevolgen op je QTH, laatste meldingen."),
         ("storm", "NOAA storm forecast and 27-day outlook.", "NOAA-stormverwachting en 27-daagse vooruitblik."),
         ("charts", "Charts: Kp, Bz, X-ray, solar and band history, and Model check (forecast vs what was heard).",
                    "Grafieken: Kp, Bz, röntgen, zon- en bandgeschiedenis, en Modelcheck (voorspelling vs wat er gehoord is)."),
@@ -746,6 +768,8 @@ FIGURES = [
         ("iono", "Ionosondes near your QTH.", "Ionosondes bij je QTH."),
         ("sun", "Sunspots: live NASA SDO images and NOAA regions.",
                 "Zonnevlekken: live NASA SDO-beelden en NOAA-regio\'s."),
+        ("overview", "Propagation overview: what the numbers mean for the bands.",
+                     "Propagatie-overzicht: wat de cijfers voor de banden betekenen."),
     ]),
 ]
 

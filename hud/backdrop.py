@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt, QRectF, QPointF, QSize
-from PySide6.QtGui import QPainter, QPixmap, QImage, QColor, QRadialGradient
+from PySide6.QtCore import Qt, QPointF, QSize
+from PySide6.QtGui import QPainter, QPixmap, QColor, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from modules._appdir import APP_DIR

@@ -91,9 +91,10 @@ class LaunchesWidget(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setWordWrap(False)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.table.setStyleSheet(                # geen blauwe streepjes per cel bij de gekozen rij
-            "QTableView::item { border: none; padding-left: 4px; }"
-            f"QTableView::item:selected {{ background: rgba(255,154,31,0.18); color: {S.TEXT}; border: none; }}")
+        self.table.setStyleSheet("QTableView::item { border: none; padding-left: 4px; }")
+        from .listen_common import ListDelegate, RowStyle
+        RowStyle.apply(self.table)               # gekozen rij amber, geen blauwe streepjes per cel (Windows 11)
+        self.table.setItemDelegate(ListDelegate(self.table))
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         self.table.setColumnWidth(0, 26)
@@ -360,12 +361,5 @@ def _desc_html(s: str) -> str:
     return txt.replace(nl + nl, "<br><br>").replace(nl, "<br>")
 
 
-def _wrap(s: str, width: int = 70) -> str:
-    """Lange tekst voor een tooltip (Qt breekt platte tooltips niet af)."""
-    import textwrap
-    return chr(10).join(textwrap.wrap(s or "", width))
-
-
 def _esc(s: str) -> str:
     return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-

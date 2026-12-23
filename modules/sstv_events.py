@@ -34,6 +34,7 @@ OWN_URL = "https://hamios.space/hamios6/sstv.json"
 CACHE_FILE = os.path.join(APP_DIR, "config", "hamios_sstv.json")
 
 ISS, RS38S = 25544, 57189
+ISS_MHZ = 437.55                 # used for SSTV since 2026 (145.800 before); see iss_mhz
 MIN_INTERVAL_S = 10 * 60          # ook 'Nu verversen' niet vaker
 RETRY_S = 60 * 60                 # na een mislukte poging
 MAX_DAYS = 21                     # langer duurt een uitzending niet: dan is de tekst verkeerd gelezen
@@ -94,29 +95,32 @@ def page_text(body: bytes) -> str:
     return re.sub(r"[\s\u200b\u00a0]+", " ", s)
 
 
-def _moment(text: str, posted: dt.date) -> dt.datetime | None:
-    """De eerste datum en de eerste tijd in dit stukje tekst (volgorde maakt niet uit)."""
+def _moment(text: str, posted: dt.date, day_only: tuple[int, int] | None = None) -> dt.datetime | None:
+    """De eerste datum en de eerste tijd in dit stukje tekst (volgorde maakt niet uit).
+    day_only: (uur, minuut) als er nog geen tijd bekend is."""
     d, h = _DATE.search(text), _TIME.search(text)
-    if not d or not h:
+    if not d or (not h and day_only is None):
         return None
+    hh, mm = (int(h[1]), int(h[2])) if h else day_only
     month, day = _MONTHS[d[1][:3].lower()], int(d[2])
     year = int(d[3]) if d[3] else posted.year + (1 if month < posted.month - 6 else 0)
     try:
-        return dt.datetime(year, month, day, int(h[1]), int(h[2]), tzinfo=dt.timezone.utc)
+        return dt.datetime(year, month, day, hh, mm, tzinfo=dt.timezone.utc)
     except ValueError:
         return None
 
 
 def _event(text: str, posted: dt.date) -> dict | None:
+    """'tbd': alleen de datums zijn aangekondigd, de tijden nog niet (dan hele dagen in UTC)."""
     f = _MHZ.search(text)
     if not f:
         return None
-    for b in _BEGIN.finditer(text):
+    for b, tbd in [(b, tbd) for tbd in (False, True) for b in _BEGIN.finditer(text)]:
         e = _END.search(text, b.end(), b.end() + 160)
         if not e:
             continue
-        start = _moment(text[b.end(): e.start()], posted)
-        end = _moment(text[e.end(): e.end() + 90], posted)
+        start = _moment(text[b.end(): e.start()], posted, (0, 0) if tbd else None)
+        end = _moment(text[e.end(): e.end() + 90], posted, (23, 59) if tbd else None)
         if start and end and dt.timedelta(0) < end - start <= dt.timedelta(days=MAX_DAYS) \
                 and -3 <= (start.date() - posted).days <= MAX_AHEAD:
             break
@@ -126,7 +130,8 @@ def _event(text: str, posted: dt.date) -> dict | None:
     rs = re.search(r"\bRS-?38S\b", text, re.I)
     title = " · ".join(x for x in (f"ARISS Series {n[1]}" if n else "ARISS", th[1].strip() if th else "") if x)
     return {"sat": "RS-38S" if rs else "ISS", "norad": RS38S if rs else ISS, "start": iso(start), "end": iso(end),
-            "mhz": float(f[1]), "mode": _mode_name(m[1]) if m else "", "title": title, "url": ARISS_URL}
+            "mhz": float(f[1]), "mode": _mode_name(m[1]) if m else "", "title": title, "url": ARISS_URL,
+            **({"tbd": True} if tbd else {})}
 
 
 def parse_ariss(body: bytes) -> list[dict]:
@@ -142,7 +147,7 @@ def parse_ariss(body: bytes) -> list[dict]:
         ev = _event(text[h.end(): nxt.start() if nxt else h.end() + 1500], posted)
         if ev:
             out.append(ev)
-    return merge(out)
+    return merge([e for e in out if not e.get("tbd")], [e for e in out if e.get("tbd")])   # met tijden gaat voor
 
 
 # ── eigen lijst ──────────────────────────────────────────────────────────────
@@ -246,6 +251,15 @@ def events(cache: dict, now: dt.datetime | None = None) -> list[dict]:
     return [e for e in evs if state(e, now) != "past"] + old[::-1]
 
 
+def iss_mhz(cache: dict, now: dt.datetime | None = None) -> float:
+    """The SSTV frequency of the ISS: of the running or next transmission, else of the last one."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    evs = [e for e in merge(cache.get("own") or [], cache.get("ariss") or [])
+           if e["norad"] == ISS and not e.get("off")]
+    coming = [e for e in evs if state(e, now) != "past"]
+    return (coming[0] if coming else evs[-1])["mhz"] if evs else ISS_MHZ
+
+
 def key(ev: dict) -> str:
     return f"{ev['norad']}|{ev['start']}"
 
@@ -281,6 +295,26 @@ def passes(ev: dict, tle: tuple[str, str] | None, lat: float, lon: float,
     return out[:count]
 
 
+def over_qth(ev: dict, tle: tuple[str, str] | None, lat: float, lon: float,
+             now: dt.datetime | None = None) -> bool | None:
+    """Does the satellite pass over the QTH (at least MIN_EL high) during this transmission? A running one:
+    in what is left of it. None: no orbit data yet. Weeks ahead (or back) the pass times are off, but
+    whether there is a pass at all in a period of days does not change."""
+    from .sat_passes import predict_passes
+    if tle is None:
+        return None
+    now = now or dt.datetime.now(dt.timezone.utc)
+    a, z = _t(ev)
+    t = max(a, now - dt.timedelta(minutes=20)) if state(ev, now) == "now" else a
+    while t < z:
+        hours = min(24.0, (z - t).total_seconds() / 3600)
+        for p in predict_passes({ev["sat"]: tle}, lat, lon, start=t, hours=hours + 0.3):
+            if p.max_el >= MIN_EL and p.aos < z and (state(ev, now) != "now" or p.los > now):
+                return True
+        t += dt.timedelta(hours=hours)
+    return False
+
+
 def due_alerts(evs: list[dict], passes_of: dict, sent: list, now: dt.datetime | None = None) -> list[tuple]:
     """Nieuwe meldingen: ("day", ev, begin), ("start", ev, eind) of ("pass", ev, pass). sent (lijst
     met sleutels) wordt bijgewerkt; elke melding komt één keer."""
@@ -293,6 +327,8 @@ def due_alerts(evs: list[dict], passes_of: dict, sent: list, now: dt.datetime | 
         sent.append(k)
         return True
     for ev in evs:
+        if ev.get("tbd"):                                 # tijden nog niet bekend
+            continue
         st, (a, z) = state(ev, now), _t(ev)
         if st == "soon" and a - now <= dt.timedelta(hours=DAY_BEFORE_H) and once(key(ev) + "|day"):
             out.append(("day", ev, a))

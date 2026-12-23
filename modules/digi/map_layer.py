@@ -77,10 +77,6 @@ def band_of(hz: float) -> str:
     return next((n for n, a, b in BANDS if a <= khz <= b), "")
 
 
-# One colour per band for the whole app (modules/band_colors.py)
-from ..band_colors import BAND_COLORS  # noqa: E402,F401
-
-
 def band_color(band: str) -> str:
     """The band's colour: decoder band column, band chips, decoder map dots, paths and legend."""
     from ..band_colors import band_color as _bc

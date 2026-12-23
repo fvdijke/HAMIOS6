@@ -45,6 +45,12 @@ class SstvEventTests(unittest.TestCase):
             ("ISS", "2026-10-22T15:30Z", "2026-10-26T17:45Z", 437.55, "Robot 36"),
             ("ISS", "2026-11-09T17:45Z", "2026-11-16T08:15Z", 437.55, "Robot 36")])
         self.assertIn("Space Memories", E.parse_ariss(PAGE)[-1]["title"])
+        early = PAGE.replace(b"2026-11-05 Expedition", b"2026-12-28 SSTV Series 36 Start: January 9 (start time TBD) End: January 13"
+                             b" (end time TBD) Frequency: 437.55 MHz Robot 36</div><div>2026-11-05 Expedition")
+        new = E.parse_ariss(early)[-1]                                   # only the dates are known
+        self.assertEqual((new["start"], new["end"], new["tbd"]), ("2027-01-09T00:00Z", "2027-01-13T23:59Z", True))
+        self.assertEqual([e for e in E.parse_ariss(early) if e.get("tbd")], [new])          # the April one has times
+        self.assertEqual(E.due_alerts([new], {}, [], dt.datetime(2027, 1, 9, 12, tzinfo=UTC)), [])
         self.assertEqual(E.parse_ariss(b"<html>something else 2026-11-05 SSTV</html>"), [])
 
     def test_mode_names_match_the_decoder(self):
@@ -108,6 +114,16 @@ class SstvEventTests(unittest.TestCase):
         self.assertEqual(E.passes(e, None, *QTH, now=now), [])
         self.assertEqual(E.passes(ev(now + dt.timedelta(days=30)), TLE, *QTH, now=now), [])
 
+    def test_over_the_qth(self):
+        from modules import sstv_events as E
+        now = dt.datetime(2026, 12, 22, 12, tzinfo=UTC)
+        soon = ev(now + dt.timedelta(days=30), 48)
+        self.assertTrue(E.over_qth(soon, TLE, *QTH, now=now))                           # further than PASS_DAYS ahead
+        self.assertIs(E.over_qth(soon, TLE, 85.0, 5.0, now=now), False)                 # the ISS never gets there
+        self.assertIsNone(E.over_qth(soon, None, *QTH, now=now))
+        run = ev(now - dt.timedelta(hours=40), 40.2)                                    # running, but no pass left
+        self.assertIs(E.over_qth(run, TLE, -89.0, 5.0, now=now), False)
+
     def test_alerts_once(self):
         from modules import sstv_events as E
         now = dt.datetime(2026, 12, 22, 12, tzinfo=UTC)
@@ -132,7 +148,7 @@ class SstvPanelTests(unittest.TestCase):
         QApplication.instance() or QApplication([])
         from hud.sstv_panel import SstvWidget
         from hud.strings import t
-        from modules import sstv_events as E
+        from modules import qtime as QT, sstv_events as E
         now = dt.datetime.now(UTC)
 
         class Cfg:
@@ -145,6 +161,10 @@ class SstvPanelTests(unittest.TestCase):
 
             def sstv_passes(self, e):
                 return E.passes(e, TLE, *QTH)
+
+            def sstv_over_qth(self, e):
+                return over.get(e["title"], True)
+        over = {}
         core = FakeCore()
         w = SstvWidget(core)
         self.assertEqual(w.detail.text(), t("sstv.off"))
@@ -158,11 +178,66 @@ class SstvPanelTests(unittest.TestCase):
         core.sstv_updated.emit()
         self.assertEqual([w.table.item(r, 3).text() for r in range(w.table.rowCount())],
                          [t("sstv.state.now"), t("sstv.state.past")])
+        self.assertTrue(w.next.isHidden())                                              # one is running
+        core.sstv["ariss"], keep = core.sstv["ariss"][:1], core.sstv["ariss"]
+        w.refresh()
+        self.assertFalse(w.next.isHidden())                                             # all over: say so
+        core.sstv["ariss"] = [ev(now + dt.timedelta(days=3), tbd=True), *keep[:1]]
+        w.refresh()
+        self.assertTrue(w.next.isHidden())
+        self.assertIn(t("sstv.tbd"), w.table.item(0, 0).text())                         # the coming one on top
+        core.sstv["ariss"] = keep
+        w.refresh()
         self.assertIn("437.550 · Robot 36", w.table.item(0, 2).text())
         self.assertIn("Series &lt;x&gt;", w.detail.text())                              # tekst van buiten: geen HTML
+        self.assertIn(QT.zone_label(now), w.table.item(0, 0).text())                    # the time zone is named
+        self.assertTrue(w.table.cellWidget(0, 4).isEnabled())
+        self.assertFalse(w.table.cellWidget(1, 4).isEnabled())                          # over: grey
+        self.assertEqual(w.table.cellWidget(1, 4).toolTip(), t("sstv.decode_over"))
+        with mock.patch.object(SstvWidget, "window") as win:
+            w.table.cellWidget(0, 4).click()
+        win().open_decoder.assert_called_once_with(437_550_000, "SSTV", "FM")
+        over["Series <x>"] = False                                                      # not over the QTH: left out
+        w.refresh()
+        self.assertEqual((w.rows, w.away), ([], 1))
+        self.assertEqual(w.detail.text(), t("sstv.none_here"))
         with mock.patch("modules.config.save_config"):
             w.alerts.setChecked(False)
         self.assertFalse(core.cfg.sstv_alerts)
+
+
+class IssFrequencyTests(unittest.TestCase):
+    """One frequency everywhere: the Listen list follows the announcements of the SSTV panel."""
+
+    def test_iss_mhz(self):
+        from modules import sstv_events as E
+        now = dt.datetime(2026, 12, 23, tzinfo=UTC)
+        self.assertEqual(E.iss_mhz({}, now), 437.55)
+        page = {"ariss": E.parse_ariss(PAGE)}
+        self.assertEqual(E.iss_mhz(page, now), 437.55)
+        page["own"] = [{**page["ariss"][-1], "start": "2027-01-02T10:00Z", "end": "2027-01-05T10:00Z", "mhz": 145.8}]
+        self.assertEqual(E.iss_mhz(page, now), 145.8)                                   # the next one counts
+
+    def test_picture_modes_follow(self):
+        from PySide6.QtCore import QObject, Signal
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        from hud.listen_views import PictureView
+        from modules import sstv_events as E
+        from modules.config import AppConfig
+
+        class FakeCore(QObject):
+            sstv_updated = Signal()
+            cfg, sstv = AppConfig(), {}
+        core = FakeCore()
+        v = PictureView(core)
+        iss = lambda: next(r for r in v.all if r["station"].startswith("ISS"))
+        self.assertEqual((iss()["mhz"], v.detail(iss())["tunes"][0][1]), ("437.5500", 437_550_000))
+        now = dt.datetime.now(UTC)
+        core.sstv = {"own": [{"sat": "ISS", "norad": E.ISS, "start": E.iso(now), "end": E.iso(now + dt.timedelta(days=2)),
+                              "mhz": 145.8, "mode": "PD 120", "title": "", "url": ""}]}
+        core.sstv_updated.emit()
+        self.assertEqual(iss()["mhz"], "145.8000")
 
 
 class SstvCoreTests(unittest.TestCase):

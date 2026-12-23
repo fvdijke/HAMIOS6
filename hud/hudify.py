@@ -16,9 +16,8 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QCheckBox,
-                               QComboBox, QHeaderView, QLineEdit, QPushButton, QRadioButton,
-                               QTableView, QTableWidget, QTreeWidget, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QComboBox, QHeaderView, QLineEdit,
+                               QPushButton, QRadioButton, QTableView, QTableWidget, QTreeWidget, QWidget)
 
 from . import style as S
 

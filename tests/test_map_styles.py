@@ -42,11 +42,10 @@ class MapStyleTests(unittest.TestCase):
         self.assertEqual(tuple(out[0, 0]), (22, 40, 58))
         self.assertGreater(int(out[1, 2].sum()), int(out[0, 2].sum()) - 1)
 
-    def test_resolve_and_follow_theme(self):
-        self.assertEqual(MS.resolve("dark", False, "day"), "dark")
-        self.assertEqual(MS.resolve("dark", True, "day"), "light")
-        self.assertEqual(MS.resolve("dark", True, "contrast"), "contrast")
-        self.assertEqual(MS.resolve("bogus", False, "night"), "classic")
+    def test_resolve(self):
+        self.assertEqual(MS.resolve("dark"), "dark")
+        self.assertEqual(MS.resolve("light"), "classic")     # removed style in an older config
+        self.assertEqual(MS.resolve("bogus"), "classic")
 
     def test_downloads_are_public_domain_commons_urls(self):
         self.assertEqual(set(MS.DOWNLOADS), {"night", "relief"})
