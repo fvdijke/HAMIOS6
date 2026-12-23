@@ -15,6 +15,7 @@ Lagen (z-volgorde):
 
 from .version import VERSION as _HAMIOS_VERSION
 import sys
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 if __name__ == "__main__":
     sys.exit("Start het programma via HAMIOS5.py, niet via mapview.py")
 
@@ -170,7 +171,7 @@ class GraticuleItem(QGraphicsItem):
             painter.drawLine(QPointF(x, 0), QPointF(x, MAP_H))
         # Labels in vaste schermgrootte (ingestelde letters), op de juiste plek
         ft = _layers.FitText(painter, k)
-        painter.setFont(QFont("Segoe UI", self._font_size))
+        painter.setFont(QFont(FONT_UI, self._font_size))
         painter.setPen(_GRAT_LBL)
         fm   = painter.fontMetrics()
         th   = fm.ascent() + fm.descent() + 2   # totale tekst-hoogte + marge
@@ -220,7 +221,7 @@ class MaidenheadItem(QGraphicsItem):
 
         # Labels midden van elk veld — vaste schermgrootte, ingestelde letters
         ft = _layers.FitText(painter, k)
-        painter.setFont(QFont("Segoe UI", self._font_size))
+        painter.setFont(QFont(FONT_UI, self._font_size))
         fm     = painter.fontMetrics()
         half_w = max(fm.horizontalAdvance("WW") // 2 + 4, 16)
         half_h = max((fm.ascent() + fm.descent()) // 2 + 2, 10)
@@ -327,7 +328,7 @@ class MaidenheadHoverItem(QGraphicsItem):
         px    = min(self._font_size * 1.35, _MH_SH * scale * 0.8)
         if px < 6:
             return
-        f = QFont("Segoe UI")
+        f = QFont(FONT_UI)
         f.setPixelSize(int(px))
         painter.save()
         painter.resetTransform()
@@ -891,9 +892,9 @@ class DXCCOverlayItem(QGraphicsItem):
 
         from PySide6.QtGui import QFontMetricsF, QStaticText
         k = _layers.zoom_k(self, painter)            # alleen de kaart zoomt, letters niet
-        f_prefix  = QFont("Segoe UI", self._font_size)
+        f_prefix  = QFont(FONT_UI, self._font_size)
         f_prefix.setBold(True)
-        f_country = QFont("Segoe UI", max(4, self._font_size - 1))
+        f_country = QFont(FONT_UI, max(4, self._font_size - 1))
         # Alleen wat (bijna) in beeld valt: labels steken ~80 px rechts/onder uit
         vis = (option.exposedRect.adjusted(-90 * k, -40 * k, 10 * k, 10 * k)
                if option is not None else None)
@@ -1848,7 +1849,7 @@ class MapView(QGraphicsView):
                     parts.append(f"<span style='color:#90A0B8;'>{p}</span>")
             row_lbl = QLabel("  ".join(parts))
             row_lbl.setTextFormat(Qt.RichText)
-            row_lbl.setStyleSheet("font-size:8pt; font-family:'Consolas','Courier New',monospace;")
+            row_lbl.setStyleSheet(f"font-size:8pt; font-family:'{FONT_MONO}','Courier New',monospace;")
             vlay.addWidget(row_lbl)
 
         # Totaal als meer dan 1 prefix
@@ -2114,7 +2115,7 @@ class MapView(QGraphicsView):
         items.append(dot)
 
         text = QGraphicsSimpleTextItem(label or f"{km:,.0f} km".replace(",", "."))
-        f = QFont("Segoe UI", 10)
+        f = QFont(FONT_UI, 10)
         f.setBold(True)
         text.setFont(f)
         text.setBrush(QBrush(amber))

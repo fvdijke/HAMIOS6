@@ -136,7 +136,10 @@ class SatsPage(QWidget):
         from .launches_panel import LaunchesWidget
         self.launches_w = LaunchesWidget(core)
         self.launches = EmbedPanel(t("sats.launches"), self.launches_w, self)
-        self._panels = {"passes": self.passes, "doppler": self.doppler, "launches": self.launches}
+        from .sstv_panel import SstvWidget
+        self.sstv_w = SstvWidget(core)
+        self.sstv = EmbedPanel(t("sats.sstv"), self.sstv_w, self)
+        self._panels = {"passes": self.passes, "doppler": self.doppler, "launches": self.launches, "sstv": self.sstv}
 
         self.btn_manage = PanelButton("sats", t("sats.manage_short"), checkable=False)
         self.btn_manage.clicked.connect(lambda: core.open_sat_dialog(self.window()))
@@ -144,6 +147,7 @@ class SatsPage(QWidget):
         self.passes.setVisible(sp.get("passes", True))
         self.doppler.setVisible(sp.get("doppler", True))
         self.launches.setVisible(sp.get("launches", True))
+        self.sstv.setVisible(sp.get("sstv", True))
         from .map_page import LayersPopup
         self.layers = LayersPopup(core, self, panels=[         # eigen lagen, los van de Kaart
             ("passes", t("sats.passes_short"), lambda: not self.passes.isHidden(),
@@ -152,6 +156,8 @@ class SatsPage(QWidget):
              lambda on: self._show_panel("doppler", on)),
             ("launches", t("sats.launches_short"), lambda: not self.launches.isHidden(),
              lambda on: self._show_panel("launches", on)),
+            ("sstv", t("sats.sstv_short"), lambda: not self.sstv.isHidden(),
+             lambda on: self._show_panel("sstv", on)),
         ], orbits=True, reset_positions=self._reset_positions)
         self.layers.hide()
         from .movable import make_movable
@@ -328,7 +334,11 @@ class SatsPage(QWidget):
         lh = min(h, max(need, min(h - ly, fit_height(self.launches))))
         if ly + lh > h:                                               # past niet: dan maar over Doppler heen
             ly = max(0, h - lh)
-        want = {self.passes: (0, 0, pw, ph), self.doppler: (w - dw, 0, dw, dh),
+        sh = min(h, max(self.sstv.minimumSizeHint().height(), self.sstv.sizeHint().height(), 150))
+        if not self.sstv.isHidden() and not self.passes.isHidden():    # onder Passes (links)
+            ph = max(180, min(ph, h - sh - gap))
+        sy = min(ph + gap if not self.passes.isHidden() else 0, max(0, h - sh))
+        want = {self.passes: (0, 0, pw, ph), self.sstv: (0, sy, pw, sh), self.doppler: (w - dw, 0, dw, dh),
                 self.launches: (w - lw, ly, lw, lh)}
         from .movable import apply_pos
         if not force and not (getattr(self._core.cfg, "panel_pos", None) or {}) and all(

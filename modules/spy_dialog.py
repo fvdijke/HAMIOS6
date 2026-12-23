@@ -16,6 +16,7 @@ from .geometry import save_geom, restore_geom
 from .i18n import tr
 
 from ._appdir import APP_DIR as _HERE
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 _SPY_FILE = os.path.join(_HERE, "config", "hamios_spy_stations.json")
 
 _DEFAULTS = [
@@ -258,7 +259,7 @@ class SpyStationsDialog(QDialog):
         v.setContentsMargins(10, 10, 10, 8)
         v.setSpacing(6)
 
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         # Filterrij
         flt = QHBoxLayout()
@@ -348,7 +349,7 @@ class SpyStationsDialog(QDialog):
     def _refresh(self, *_):
         stations = self._filtered()
         self._tree.clear()
-        f8b = QFont("Consolas", 8)
+        f8b = QFont(FONT_MONO, 8)
         for s in stations:
             active = s.get("active", False)
             dot    = "●" if active else "○"
@@ -396,7 +397,7 @@ class SpyStationsDialog(QDialog):
         # Verwijder oude freq-knoppen
         if hasattr(self, "_freq_btns_widget") and self._freq_btns_widget:
             self._freq_btns_widget.setParent(None)
-        f8 = QFont("Consolas", 8)
+        f8 = QFont(FONT_MONO, 8)
         w = QWidget()
         row = QHBoxLayout(w); row.setContentsMargins(0,0,0,0); row.setSpacing(4)
         row.addWidget(QLabel(tr("spy.cat_arrow")))

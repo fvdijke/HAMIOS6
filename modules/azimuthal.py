@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
 from .i18n import tr
 from .theme import ACCENT, BG_PANEL, TEXT_DIM
 from .theme import surface_bg as _surface_bg
+from .fonts import UI as FONT_UI
 
 EARTH_HALF_KM = 20015.1         # halve omtrek: afstand tot het antipode
 RENDER_PX = 640
@@ -150,7 +151,7 @@ class _Canvas(QWidget):
             p.drawText(self.rect(), Qt.AlignCenter, tr("az.rendering"))
         c, R = d.center(), d.width() / 2
         # Afstandsringen en richtingslijnen
-        p.setFont(QFont("Segoe UI", 7))
+        p.setFont(QFont(FONT_UI, 7))
         ring = QPen(QColor(200, 168, 75, 110), 1, Qt.DashLine)
         for km in (5000, 10000, 15000):
             rr = R * km / EARTH_HALF_KM

@@ -118,6 +118,7 @@ class AppConfig:
     launch_follow:      list  = field(default_factory=list)   # gevolgde lanceringen (LL2-id's)
     launch_map:         bool  = True                          # lanceringen (en geschatte baan) op de kaart
     launch_follow_prov: list  = field(default_factory=lambda: ["SpaceX", "National Aeronautics and Space Administration"])   # gevolgde aanbieders
+    sstv_alerts:        bool  = True                          # meldingen bij SSTV vanuit de ruimte (Sats)
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view

@@ -85,7 +85,7 @@ class ListenPage(QWidget):
         v.addWidget(self.stack, 1)
 
         from . import listen_source as LS
-        LS.bind(core.cfg)                                # CAT | SDR per frequency
+        LS.bind(core.cfg)                                # TRX | SDR per frequency
         self.side = SelectedPanel(core, self)
         from PySide6.QtWidgets import QAbstractItemView
         from .listen_common import set_tune_check
@@ -100,7 +100,7 @@ class ListenPage(QWidget):
         set_tune_check(lambda: gate.ok)                  # Tune-knoppen in de lijsten grijs zonder radio
         from .tuned import BUS
         BUS.changed.connect(self._repaint_lists)         # tuned elsewhere: green button in the list too
-        LS.BUS.changed.connect(self._repaint_lists)      # a CAT | SDR switch changed
+        LS.BUS.changed.connect(self._repaint_lists)      # a TRX | SDR switch changed
         on(self, gate.changed, lambda _ok: [w.viewport().update()
                                             for w in self.findChildren(QAbstractItemView)])
         self.side.tune.connect(self._tune)

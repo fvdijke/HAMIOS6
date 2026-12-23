@@ -23,6 +23,7 @@ from . import advice_explain as _x
 from .i18n import tr, language_changed
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, TEXT_BODY, TEXT_DIM
 from .theme import surface_bg as _surface_bg
+from .fonts import UI as FONT_UI
 
 _LEVEL_CLR = {0: "#EF5350", 1: "#FFA726", 2: "#8BC34A", 3: "#4CAF50"}
 _EVENT_CLR = {"red": "#EF5350", "amber": "#FFA726", "green": "#66BB6A", "info": "#4FC3F7"}
@@ -79,7 +80,7 @@ class _RecRow(QFrame):
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 3, 6, 3)
         h.setSpacing(8)
-        f8, f8b = QFont("Segoe UI", 8), QFont("Segoe UI", 9)
+        f8, f8b = QFont(FONT_UI, 8), QFont(FONT_UI, 9)
         f8b.setBold(True)
         self._band = QLabel(); self._band.setFont(f8b); self._band.setFixedWidth(38)
         self._freq = QLabel(); self._freq.setFont(f8); self._freq.setFixedWidth(92)
@@ -191,8 +192,8 @@ class PropAdvWidget(QWidget):
         v.setContentsMargins(6, 4, 6, 4)
         v.setSpacing(4)
 
-        f11b = QFont("Segoe UI", 11); f11b.setBold(True)
-        f8, f8b = QFont("Segoe UI", 8), QFont("Segoe UI", 8)
+        f11b = QFont(FONT_UI, 11); f11b.setBold(True)
+        f8, f8b = QFont(FONT_UI, 8), QFont(FONT_UI, 8)
         f8b.setBold(True)
 
         self._verdict = QLabel(tr("app.loading"))

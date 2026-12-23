@@ -82,6 +82,11 @@ class AlertCenter(QObject):
         self.changed.emit()
 
 
+def _dt_now():
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 class Core(QObject):
     solar_updated       = Signal(dict)
     advice_updated      = Signal(object)     # advisor.Advice
@@ -107,6 +112,8 @@ class Core(QObject):
     _antenna_read       = Signal(int, int)   # (hz, port) from the reader thread
     launches_updated    = Signal()           # lanceringen (Launch Library 2) of 'volgen' gewijzigd
     _launches_fetched   = Signal(object, bool)
+    sstv_updated        = Signal()           # SSTV-uitzendingen vanuit de ruimte (ARISS)
+    _sstv_fetched       = Signal(object, bool)
 
     def __init__(self, cfg, cat=None, parent=None):
         super().__init__(parent)
@@ -134,6 +141,11 @@ class Core(QObject):
         _LS.due_alerts(self.launches, getattr(cfg, "launch_follow", []), getattr(cfg, "launch_follow_prov", []),
                        self._launch_sent)                 # wat al voorbij is: niet opnieuw melden
         self._launches_fetched.connect(self._on_launches)
+        from modules import sstv_events as _SE
+        self.sstv: dict = _SE.load_cache()                # meteen tonen, zonder verzoek
+        self._sstv_busy = False
+        self._sstv_passes: dict = {}                      # overkomsten per uitzending, zie sstv_passes()
+        self._sstv_fetched.connect(self._on_sstv)
 
         # ── kaart ──────────────────────────────────────────────────────────────
         self.map = StyledMapView(self.current_map_style())
@@ -226,6 +238,8 @@ class Core(QObject):
         QTimer.singleShot(25_000, self, self._auto_eibi)               # verouderde EiBi-lijst bijwerken
         QTimer.singleShot(12_000, self, self._auto_launches)           # lanceringen (Sats)
         self._every(20_000, self._check_launches)                      # meldingen T-60 / T-10
+        QTimer.singleShot(16_000, self, self._auto_sstv)               # SSTV vanuit de ruimte (Sats)
+        self._every(60_000, self._check_sstv)                          # meldingen
         if hasattr(self.map, "download_missing_maps"):
             # v5 geeft de threads terug zonder ze te starten (de v5-splash deed dat);
             # zonder start() kwam de scherpe kaart (3840 px) er nooit
@@ -325,6 +339,8 @@ class Core(QObject):
             restart(self._src_timer("eibi", self._auto_eibi), "eibi")
         if "launches" in changed:
             restart(self._src_timer("launches", self._auto_launches), "launches")
+        if "sstv" in changed:
+            restart(self._src_timer("sstv", self._auto_sstv), "sstv")      # zelf leeftijd controleren
         if "msk" in changed:
             self.msk_layer.timer.start(ms("msk"))
         if "fireballs" in changed:
@@ -380,6 +396,8 @@ class Core(QObject):
             self._auto_eibi(force=True)
         elif key == "launches":
             self._auto_launches(force=True)
+        elif key == "sstv":
+            self._auto_sstv(force=True)
         elif key == "msk":
             self.msk_layer.fetch()
         elif key == "fireballs":
@@ -553,6 +571,80 @@ class Core(QObject):
                 good = x.get("status") in LS.DONE_OK
                 self.alerts.add("🚀", t("launch.alert_ok" if good else "launch.alert_fail", name=name),
                                 "#7CFC9A" if good else "#FF5C5C", t("launch.source"))
+
+    # ── SSTV vanuit de ruimte (ARISS) ───────────────────────────────────────
+    def _auto_sstv(self, force: bool = False):
+        """Aankondigingen ophalen als de ingestelde tijd om is (0 = uit: nooit benaderen)."""
+        from . import sources as SRC
+        from modules import sstv_events as SE
+        import os as _os
+        mins = SRC.minutes(self.cfg, "sstv")
+        if self._sstv_busy or mins <= 0 or _os.environ.get("HAMIOS_OFFLINE") == "1":
+            return
+        if not (SE.may_fetch(self.sstv) if force else SE.is_due(self.sstv, mins)):
+            if force:
+                self.mark_source("sstv", not self.sstv.get("error"))
+            return
+        self._sstv_busy = True
+        old = dict(self.sstv)
+
+        def run():
+            try:
+                cache, ok = SE.fetch(old)
+            except Exception:                       # noqa: BLE001 — nooit de app laten vallen
+                cache, ok = old, False
+            self._sstv_fetched.emit(cache, ok)
+        threading.Thread(target=run, daemon=True, name="sstv-events").start()
+
+    def _on_sstv(self, cache: dict, ok: bool):
+        self._sstv_busy = False
+        self.sstv = {**(cache or {}), "sent": list(self.sstv.get("sent") or [])}   # meldingen van tijdens het ophalen
+        self._sstv_passes.clear()
+        self.mark_source("sstv", ok)
+        self.sstv_updated.emit()
+        self._check_sstv()
+
+    def sstv_passes(self, ev: dict) -> list:
+        """Eerstvolgende overkomsten tijdens deze uitzending; hooguit elke 10 minuten opnieuw berekend,
+        en meteen als de QTH of de baangegevens veranderen."""
+        from modules import sstv_events as SE
+        sat = self.map._sat_layer
+        with sat._lock:
+            tle = SE.find_tle(sat._tle, ev["norad"])
+        sig = (int(time.time() // 600), tle, self.cfg.qth_lat, self.cfg.qth_lon, ev["end"])
+        k = SE.key(ev)
+        if self._sstv_passes.get(k, (None,))[0] != sig:
+            self._sstv_passes[k] = (sig, SE.passes(ev, tle, self.cfg.qth_lat, self.cfg.qth_lon))
+        return self._sstv_passes[k][1]
+
+    def _check_sstv(self):
+        """Meldingen: een dag vooraf, bij het begin en 10 minuten voor elke overkomst."""
+        from . import sources as SRC
+        from modules import qtime as QT, sstv_events as SE
+        from modules.sat_passes import compass
+        from .strings import t
+        if not getattr(self.cfg, "sstv_alerts", True) or SRC.minutes(self.cfg, "sstv") <= 0:
+            return
+        evs = [e for e in SE.events(self.sstv) if SE.state(e, _dt_now()) != "past"]
+        if not evs:
+            return
+        sent = self.sstv.setdefault("sent", [])
+        n = len(sent)
+        new = SE.due_alerts(evs, {SE.key(e): self.sstv_passes(e) for e in evs}, sent)
+        for kind, ev, x in new:
+            what = f"{ev['mhz']:.3f} MHz" + (f" · {ev['mode']}" if ev["mode"] else "")
+            if kind == "pass":
+                mins = max(1, round((x.aos - _dt_now()).total_seconds() / 60))
+                txt = t("sstv.alert_pass", sat=ev["sat"], n=mins, el=f"{x.max_el:.0f}",
+                        dir=f"{compass(x.az_aos)} → {compass(x.az_los)}", what=what)
+            else:
+                txt = t("sstv.alert_" + kind, sat=ev["sat"], at=f"{QT.local(x):%a %d %b %H:%M}", what=what)
+            self.alerts.add("🖼", txt, "#4FC3F7", t("sstv.source"))
+        if new and getattr(self.cfg, "sat_zone_ping", True):
+            from modules.sound import play_sat_enter
+            threading.Thread(target=play_sat_enter, daemon=True).start()
+        if len(sent) != n or new:
+            SE.save_cache(self.sstv)
 
     def _auto_cty(self, force: bool = False):
         from modules import cty as _cty

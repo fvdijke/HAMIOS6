@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QAbstractItemView, QCheckBox, QComboBox,
     QPushButton, QStackedWidget
 )
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 
 class NumericTableItem(QTableWidgetItem):
@@ -321,9 +322,9 @@ class _BandChart(QWidget):
             xs[key] = (x, w)
             x += w
 
-        f7b = QFont("Segoe UI", 7); f7b.setBold(True)
-        f7  = QFont("Segoe UI", 7)
-        f8b = QFont("Segoe UI", 8); f8b.setBold(True)
+        f7b = QFont(FONT_UI, 7); f7b.setBold(True)
+        f7  = QFont(FONT_UI, 7)
+        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
 
         # Kolomhoofden
         heads = {"pct": "%", "day": tr("band.day"), "night": tr("band.night"),
@@ -415,7 +416,7 @@ class BandRelWidget(QWidget):
         # ── Info-rij (MUF / LUF / SNR) ────────────────────────────────────
         info = QHBoxLayout()
         info.setSpacing(16)
-        f8b = QFont("Segoe UI", 8); f8b.setBold(True)
+        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
         self._muf_lbl = QLabel("MUF: —"); self._muf_lbl.setFont(f8b)
         self._muf_lbl.setStyleSheet(f"color: {TEXT_H1};")
         self._luf_lbl = QLabel("LUF: —"); self._luf_lbl.setFont(f8b)
@@ -556,7 +557,7 @@ class _OutlookStrip(QWidget):
         fmin = min(r[1] for r in self._rows) - 5
         fmax = max(r[1] for r in self._rows) + 5
         today = _dt.date.today()
-        p.setFont(QFont("Segoe UI", 6))
+        p.setFont(QFont(FONT_UI, 6))
         for i, (d, flux, a, kp) in enumerate(self._rows):
             x = 2 + i * cw
             c = ("#EF5350" if kp >= 6 else "#FFA726" if kp == 5
@@ -633,7 +634,7 @@ class StormFcWidget(QWidget):
         outer.setSpacing(2)
 
         self._sub_lbl = QLabel(tr("storm.subtitle"))
-        self._sub_lbl.setFont(QFont("Segoe UI", 6))
+        self._sub_lbl.setFont(QFont(FONT_UI, 6))
         self._sub_lbl.setStyleSheet(f"color: {TEXT_DIM}; background: transparent;")
         self._sub_lbl.setAlignment(Qt.AlignCenter)
         outer.addWidget(self._sub_lbl)
@@ -643,8 +644,8 @@ class StormFcWidget(QWidget):
         grid.setSpacing(3)
         outer.addLayout(grid)
 
-        f7  = QFont("Segoe UI", 7)
-        f7b = QFont("Segoe UI", 7); f7b.setBold(True)
+        f7  = QFont(FONT_UI, 7)
+        f7b = QFont(FONT_UI, 7); f7b.setBold(True)
 
         self._hdr_lbls = []
         for col, key in enumerate(["storm.col.act","storm.col.d1","storm.col.d2","storm.col.d3"]):
@@ -676,14 +677,14 @@ class StormFcWidget(QWidget):
 
         legend_row = len(self._LEVELS) + 1
         self._legend_lbl = QLabel()
-        self._legend_lbl.setFont(QFont("Segoe UI", 6))
+        self._legend_lbl.setFont(QFont(FONT_UI, 6))
         self._legend_lbl.setAlignment(Qt.AlignCenter)
         self._legend_lbl.setStyleSheet("background: transparent;")
         grid.addWidget(self._legend_lbl, legend_row, 0, 1, 4)
 
         # 27-dagen-vooruitzicht
         self._outlook_lbl = QLabel(tr("outlook.title"))
-        self._outlook_lbl.setFont(QFont("Segoe UI", 7, QFont.Bold))
+        self._outlook_lbl.setFont(QFont(FONT_UI, 7, QFont.Bold))
         self._outlook_lbl.setStyleSheet(f"color: {ACCENT}; background: transparent;")
         outer.addWidget(self._outlook_lbl)
         self._outlook = _OutlookStrip()
@@ -808,7 +809,7 @@ class BandSchedWidget(QWidget):
 
         if not self._grid:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 9))
+            p.setFont(QFont(FONT_UI, 9))
             p.drawText(0, 0, W, H, Qt.AlignCenter, tr("app.loading"))
             return
 
@@ -823,7 +824,7 @@ class BandSchedWidget(QWidget):
         muf_top = heat_bottom + GAP
         muf_bottom = H - PB
 
-        f7 = QFont("Segoe UI", 7)
+        f7 = QFont(FONT_UI, 7)
         p.setFont(f7)
 
         # Uur-labels (lokale tijd; elke 3 uur) + nacht-arcering boven
@@ -969,7 +970,7 @@ class _RangeSelectorMixin:
     """Range buttons top right of a history chart, shared by both history charts."""
 
     def _draw_range_selector(self, p: QPainter, W: int):
-        f7 = QFont("Segoe UI", 7)
+        f7 = QFont(FONT_UI, 7)
         p.setFont(f7)
         fm = p.fontMetrics()
         x = W - 4
@@ -1033,12 +1034,12 @@ class SolarHistChart(_RangeSelectorMixin, QWidget):
         PB      = 12
         gW = W - PL - PR
         gH = H - PT - PB
-        f6 = QFont("Segoe UI", 6)
+        f6 = QFont(FONT_UI, 6)
         p.setFont(f6)
 
         if not data:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 8))
+            p.setFont(QFont(FONT_UI, 8))
             p.drawText(0, PT, W, H - PT, Qt.AlignCenter,
                        tr("shist.no_data"))
             return
@@ -1182,13 +1183,13 @@ class BandHistChart(_RangeSelectorMixin, QWidget):
 
         if not data:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 8))
+            p.setFont(QFont(FONT_UI, 8))
             p.drawText(0, PT, W, H - PT - PB_total, Qt.AlignCenter,
                        tr("hist.no_data"))
             self._draw_legend(p, W, H)
             return
 
-        f6 = QFont("Segoe UI", 6)
+        f6 = QFont(FONT_UI, 6)
         p.setFont(f6)
 
         def ha_x(ha):
@@ -1234,7 +1235,7 @@ class BandHistChart(_RangeSelectorMixin, QWidget):
         """Teken twee rijen met klikbare band-labels.
         Geselecteerd = volle kleur; uitgeschakeld = doorgestreept + grijs.
         """
-        f7 = QFont("Segoe UI", 7)
+        f7 = QFont(FONT_UI, 7)
         p.setFont(f7)
 
         PL    = 30
@@ -1306,8 +1307,8 @@ class LightningPanel(QWidget):
         layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(6)
 
-        f8 = QFont("Segoe UI", 8)
-        f9b = QFont("Segoe UI", 9); f9b.setBold(True)
+        f8 = QFont(FONT_UI, 8)
+        f9b = QFont(FONT_UI, 9); f9b.setBold(True)
 
         # Status
         row = QHBoxLayout()
@@ -1462,7 +1463,7 @@ class AlertsWidget(QWidget):
         v.setSpacing(3)
 
         # Wis-knop
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
         top = QHBoxLayout()
         self._count_lbl = QLabel(tr("alerts.count", n=0))
         self._count_lbl.setFont(f8)
@@ -1629,8 +1630,8 @@ class AlertsWidget(QWidget):
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.setSpacing(3)
 
-        f8 = QFont("Segoe UI", 8)
-        f7 = QFont("Segoe UI", 7)
+        f8 = QFont(FONT_UI, 8)
+        f7 = QFont(FONT_UI, 7)
 
         if not items:
             lbl = QLabel(tr("alerts.none_active"))
@@ -1777,7 +1778,7 @@ class _DXHeatmapWidget(QWidget):
             counts[(band, h)] = counts.get((band, h), 0) + 1
 
         max_c = max(counts.values(), default=1)
-        f7 = QFont("Segoe UI", 7)
+        f7 = QFont(FONT_UI, 7)
         p.setFont(f7)
 
         for bi, band in enumerate(BANDS):
@@ -1852,7 +1853,7 @@ class DXSpotsTable(QWidget):
 
     def _set_font_size(self, size: int):
         self._dx_font_sz = max(6, size)
-        fmono = QFont("Consolas", self._dx_font_sz)
+        fmono = QFont(FONT_MONO, self._dx_font_sz)
         self._table.setFont(fmono)
         self._table.verticalHeader().setDefaultSectionSize(max(14, self._dx_font_sz + 6))
         self._fit_columns(fmono)
@@ -1874,7 +1875,7 @@ class DXSpotsTable(QWidget):
         v.setContentsMargins(4, 4, 4, 4)
         v.setSpacing(3)
 
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         # ── Bedieningsrij ────────────────────────────────────────────────────
         ctrl = QHBoxLayout()
@@ -1910,10 +1911,10 @@ class DXSpotsTable(QWidget):
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._table.setAlternatingRowColors(True)
         self._table.setShowGrid(False)
-        fmono = QFont("Consolas", 8)
+        fmono = QFont(FONT_MONO, 8)
         self._table.setFont(fmono)
         hdr = self._table.horizontalHeader()
-        hdr.setFont(QFont("Segoe UI", 7))
+        hdr.setFont(QFont(FONT_UI, 7))
         for i in range(5):
             hdr.setSectionResizeMode(i, QHeaderView.Fixed)
         hdr.setSectionResizeMode(5, QHeaderView.Stretch)
@@ -2009,7 +2010,7 @@ class DXSpotsTable(QWidget):
 
     def _fill_table(self):
         self._table.setRowCount(0)
-        fmono = QFont("Consolas", self._dx_font_sz)
+        fmono = QFont(FONT_MONO, self._dx_font_sz)
         for spot in self._filtered:
             freq    = spot.get("freq_khz", 0.0)
             call    = spot.get("dx",       "")

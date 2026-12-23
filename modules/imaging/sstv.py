@@ -247,6 +247,8 @@ class Picture:
     slant_ppm: float = 0.0               # how much faster (+) the sender's clock ran than ours
     start_s: float = 0.0                 # where the picture starts in the audio
     sync_found: float = 0.0              # share of sync pulses found (signal quality)
+    vis_heard: bool = True               # False: the mode comes from the rhythm (Start pressed)
+    closed: bool = False                 # ended before its last line (joined halfway): finished as it is
 
     @property
     def complete(self) -> bool:
@@ -280,6 +282,31 @@ def _find_syncs(f: np.ndarray, rate: int, mode: Mode, t0: int, groups: int):
                 if abs(b2 / T - 1) < 0.01:
                     a, b = a2, b2
     return out
+
+
+def find_phase(f: np.ndarray, rate: int, mode: Mode) -> int | None:
+    """Where a group of lines starts in f (0 <= sample < one group) without a VIS code: the track
+    folded over one group, compared with the parts every group has (sync pulses and porches).
+    Tells the two halves of a Robot 36 group apart too. None when the signal does not fit."""
+    T = mode.group_s * rate
+    L, groups = int(round(T)), int(len(f) // T)
+    if groups < 2:
+        return None
+    x = np.clip(smooth(np.asarray(f, float), max(1, int(0.001 * rate))), 1000.0, 2500.0)
+    idx = (np.arange(groups)[:, None] * T + np.arange(L)).astype(int)
+    prof = np.median(x[np.minimum(idx, len(x) - 1)], axis=0)
+    want, known = np.zeros(L), np.zeros(L)
+    for off, seg in mode.offsets():
+        if seg[0] == "scan":
+            continue
+        a, z = int(round(off * rate)), int(round((off + seg[1]) * rate))
+        want[a:z], known[a:z] = (SYNC_HZ if seg[0] == "sync" else seg[2]), 1.0
+    # mean squared difference on the known parts, for every shift at once (circular correlation)
+    P, P2 = np.fft.rfft(prof), np.fft.rfft(prof ** 2)
+    cost = np.fft.irfft(P2 * np.conj(np.fft.rfft(known)) - 2 * P * np.conj(np.fft.rfft(want)), L)
+    cost = (cost + float(np.sum(want ** 2))) / known.sum()
+    k = int(np.argmin(cost))
+    return k if cost[k] < 250.0 ** 2 else None
 
 
 def decode_track(f: np.ndarray, rate: int, mode: Mode, t0: int) -> Picture:
@@ -343,13 +370,22 @@ def decode(samples: np.ndarray, rate: int, mode: str | None = None) -> Picture |
 
 class Stream:
     """Live: audio blocks in, the picture as it grows out. After a picture (complete, or the
-    signal gone for longer than a line) it searches for the next VIS code."""
+    signal gone for longer than a line) it searches for the next VIS code.
 
-    def __init__(self, rate: int):
+    forced (Start pressed): does not wait for a VIS code. The mode follows from the rhythm of the
+    sync pulses and the picture is drawn from there on. It is closed when the signal stops or when
+    the VIS code of the next picture comes by; a VIS code always goes before the rhythm."""
+
+    JOIN_S = 6.0          # audio needed to be sure of the mode
+    GONE_S = 5.0          # no rhythm for this long: the transmission is over
+
+    def __init__(self, rate: int, forced: bool = False):
         self._rs = BlockResampler(rate)
         self._tb = TrackBuilder("fm", WORK_RATE, smooth_n=3)
         self._search_from = 0
         self._hit = None
+        self.forced = forced
+        self._joined = False                       # the picture in progress was found by its rhythm
         self.pictures: list[Picture] = []          # finished pictures
 
     def feed(self, block: np.ndarray):
@@ -359,13 +395,58 @@ class Stream:
         """End of the audio (recording finished, receiver stopped): process what is still held back."""
         self._tb.feed(np.zeros(0), final=True)
 
+    def _join(self, f: np.ndarray) -> bool:
+        """Start pressed and no VIS code: pick up the picture that is being sent now."""
+        n = int(self.JOIN_S * WORK_RATE)
+        if len(f) < n:
+            return False
+        mode, clear = mode_rhythm(f, WORK_RATE, self.JOIN_S)
+        if mode is None or clear < 0.4:
+            return False
+        a = len(f) - n
+        k = find_phase(f[a:], WORK_RATE, mode)
+        if k is None:
+            return False
+        # back to the first group since Start (decode_track skips the lead itself)
+        T = mode.group_s * WORK_RATE
+        lead = sum(s[1] for s in mode.lead) * WORK_RATE
+        first = a + k
+        while first - T >= max(lead, a - 2 * WORK_RATE):
+            first -= T
+        while first < lead:
+            first += T
+        self._hit, self._joined = (mode, int(round(first - lead))), True
+        return True
+
+    def _poll_joined(self, f: np.ndarray) -> Picture:
+        mode, t0 = self._hit
+        nxt = find_vis(f, WORK_RATE, max(self._search_from, t0))
+        self._search_from = max(t0, len(f) - int(1.2 * WORK_RATE))
+        end = None
+        if nxt is not None:                        # the next picture starts: this one is over
+            end = nxt[1] - int(0.92 * WORK_RATE)
+        elif len(f) - t0 > 2 * self.GONE_S * WORK_RATE and mode_rhythm(f, WORK_RATE, self.GONE_S)[1] < 0.2:
+            end = len(f) - int(self.GONE_S * WORK_RATE)
+        pic = decode_track(f if end is None else f[:max(end, t0)], WORK_RATE, mode, t0)
+        pic.vis_heard = False
+        if end is not None:
+            pic.closed = True
+        if pic.complete or pic.closed:
+            self.pictures.append(pic)
+            self._hit, self._joined, self.forced = nxt, False, False
+        return pic
+
     def poll(self) -> Picture | None:
         f = self._tb.track
+        if self._joined:
+            return self._poll_joined(f)
         if self._hit is None:
             self._hit = find_vis(f, WORK_RATE, self._search_from)
             if self._hit is None:
                 # nothing yet: next time only look at the last part again
-                self._search_from = max(0, len(f) - int(0.6 * WORK_RATE))
+                self._search_from = max(0, len(f) - int((1.2 if self.forced else 0.6) * WORK_RATE))
+                if self.forced and self._join(f):
+                    return self._poll_joined(f)
                 return None
         mode, t0 = self._hit
         pic = decode_track(f, WORK_RATE, mode, t0)

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPushButton, QToo
 from .i18n import tr
 from .theme import ACCENT, BG_PANEL, TEXT_DIM
 from .theme import surface_bg as _surface_bg
+from .fonts import UI as FONT_UI
 
 BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"]
 HOURS = 24
@@ -124,7 +125,7 @@ class _Grid(QWidget):
             p.drawText(self.rect(), Qt.AlignCenter, tr("pathfc.pick"))
             return
         cw, ch = self._geom()
-        p.setFont(QFont("Segoe UI", 7))
+        p.setFont(QFont(FONT_UI, 7))
         for h, t in enumerate(self._hours):
             if h % 3 == 0:
                 p.setPen(QColor(TEXT_DIM))

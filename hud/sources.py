@@ -47,6 +47,7 @@ SOURCES: list[Source] = [
            24, 6, 168, "h", can_off=True),
     Source("fireballs", "Fireballs (NASA CNEOS)", "cneos.jpl.nasa.gov", 24, 6, 168, "h", can_off=True),
     Source("launches", "Rocket launches (Launch Library 2)", "thespacedevs.com", 30, 15, 240, "min", can_off=True),
+    Source("sstv", "SSTV from space (ARISS)", "ariss.org · hamios.space", 12, 3, 168, "h", can_off=True),
     Source("eibi", "Broadcast schedule (EiBi)", "eibispace.de", 7, 1, 90, "d", can_off=True),
     Source("cty", "DXCC country list (cty.dat)", "country-files.com", 30, 7, 365, "d"),
     Source("update", "Update check (HAMIOS)", "hamios.space", 6, 1, 48, "h", can_off=True),

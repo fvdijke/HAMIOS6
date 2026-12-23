@@ -373,7 +373,7 @@ class FmBroadcastTests(unittest.TestCase):
 
 
 class SourceSwitchTests(unittest.TestCase):
-    """CAT | SDR per frequency: remembered, last choice as default, decoder input from the SDR."""
+    """TRX | SDR per frequency: remembered, last choice as default, decoder input from the SDR."""
 
     @classmethod
     def setUpClass(cls):

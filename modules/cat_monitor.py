@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT, TEXT_H1, TEXT_DIM, BORDER
 from .geometry import save_geom, restore_geom
 from .i18n import tr
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 _QSS = f"""
 QWidget   {{ background: {BG_PANEL}; }}
@@ -34,12 +35,12 @@ QFrame#card {{
 }}
 QTextEdit {{
     background: {BG_ROOT}; color: #C8C8C8;
-    border: 1px solid {BORDER}; font-family: Consolas; font-size: 9pt;
+    border: 1px solid {BORDER}; font-family: '{FONT_MONO}'; font-size: 9pt;
 }}
 QLineEdit {{
     background: {BG_ROOT}; color: {TEXT_H1};
     border: 1px solid {BORDER}; padding: 3px 5px; border-radius: 2px;
-    font-family: Consolas; font-size: 9pt;
+    font-family: '{FONT_MONO}'; font-size: 9pt;
 }}
 QLineEdit:focus {{ border-color: {ACCENT}; }}
 QLabel    {{ color: {TEXT_DIM}; font-size: 8pt; background: transparent; }}
@@ -102,8 +103,8 @@ class CatMonitorWindow(QWidget):
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(8)
 
-        f8  = QFont("Segoe UI", 8)
-        f8c = QFont("Consolas", 8)
+        f8  = QFont(FONT_UI, 8)
+        f8c = QFont(FONT_MONO, 8)
 
         # ── 1. Statuskaart ────────────────────────────────────────────────────
         card_status = QFrame(); card_status.setObjectName("card")
@@ -199,7 +200,7 @@ class CatMonitorWindow(QWidget):
         quick.addWidget(QLabel(tr("cat.quick_lbl")))
         for label, cmd in [("IF;","IF;"),("FA;","FA;"),("MD;","MD;"),("ID;","ID;")]:
             b = QPushButton(label); b.setFixedWidth(44)
-            b.setFont(QFont("Consolas", 8))
+            b.setFont(QFont(FONT_MONO, 8))
             b.setToolTip(tr("cat.send_tip", cmd=cmd))
             b.clicked.connect(lambda _=0, c=cmd: self._send_raw(c))
             quick.addWidget(b)

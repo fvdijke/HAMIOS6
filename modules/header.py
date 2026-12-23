@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPalette
 
 from .theme import ACCENT, BG_PANEL, TEXT_H1, TEXT_DIM, HDR_H, BG_SURFACE, BORDER
+from .fonts import MONO as FONT_MONO
 from .i18n import tr
 
 
@@ -104,7 +105,7 @@ class HeaderBar(QWidget):
         layout.addWidget(self._make_sep())
         self._freq_lbl = QLabel(tr("hdr.cat.disconnected"))
         self._freq_lbl.setStyleSheet(
-            f"color: {TEXT_DIM}; font-size: 9pt; font-family: Consolas;"
+            f"color: {TEXT_DIM}; font-size: 9pt; font-family: '{FONT_MONO}';"
             f" padding: 0 8px;")
         layout.addWidget(self._freq_lbl)
 
@@ -293,17 +294,17 @@ class HeaderBar(QWidget):
         if freq_hz is None:
             self._freq_lbl.setText(tr("hdr.cat.disconnected"))
             self._freq_lbl.setStyleSheet(
-                f"color: {TEXT_DIM}; font-size: 9pt; font-family: Consolas;"
+                f"color: {TEXT_DIM}; font-size: 9pt; font-family: '{FONT_MONO}';"
                 f" padding: 0 8px;")
         elif freq_hz == -1:
             self._freq_lbl.setText(tr("hdr.cat.offline"))
             self._freq_lbl.setStyleSheet(
-                f"color: #FFA726; font-size: 9pt; font-family: Consolas;"
+                f"color: #FFA726; font-size: 9pt; font-family: '{FONT_MONO}';"
                 f" padding: 0 8px;")
         elif freq_hz == 0:
             self._freq_lbl.setText(tr("hdr.cat.connected"))
             self._freq_lbl.setStyleSheet(
-                f"color: {ACCENT}; font-size: 9pt; font-family: Consolas;"
+                f"color: {ACCENT}; font-size: 9pt; font-family: '{FONT_MONO}';"
                 f" padding: 0 8px;")
         else:
             khz = freq_hz / 1000.0
@@ -311,7 +312,7 @@ class HeaderBar(QWidget):
             self._freq_lbl.setText(f"{txt} kHz")
             self._freq_lbl.setStyleSheet(
                 f"color: {ACCENT}; font-size: 10pt; font-weight: bold;"
-                f" font-family: Consolas; padding: 0 8px;")
+                f" font-family: '{FONT_MONO}'; padding: 0 8px;")
 
     def retranslate(self):
         """Herlaad alle knop- en tooltip-teksten na taalwisseling."""
@@ -334,7 +335,7 @@ class HeaderBar(QWidget):
         """Pas kleur van frequentie-label aan op basis van CAT-verbindingsstatus."""
         if not connected and self._freq_lbl.text() == tr("hdr.cat.disconnected"):
             self._freq_lbl.setStyleSheet(
-                f"color: {TEXT_DIM}; font-size: 9pt; font-family: Consolas; padding: 0 8px;")
+                f"color: {TEXT_DIM}; font-size: 9pt; font-family: '{FONT_MONO}'; padding: 0 8px;")
 
     @property
     def btn_exit(self):       return self._btn_exit

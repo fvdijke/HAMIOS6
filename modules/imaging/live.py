@@ -33,7 +33,7 @@ class Snapshot:
     audio_s: float = 0.0           # audio in the current stream (s)
     complete: bool = False         # finished: saved and the stream started again
     status: dict | None = None     # what the signal looks like now (wefax/sstv.signal_status)
-    forced: bool = False           # decoding since Start was pressed (no start tone needed)
+    forced: bool = False           # decoding since Start was pressed (no start tone or VIS code needed)
 
 
 def image_of(kind: str, res) -> np.ndarray | None:
@@ -81,7 +81,7 @@ class LiveImager(QObject):
 
     def _new_stream(self, forced: bool = False):
         if self.kind == "SSTV":
-            self._stream = sstv.Stream(self.rate)
+            self._stream = sstv.Stream(self.rate, forced=forced)
         else:
             self._stream = wefax.Stream(self.rate, self.lpm, forced=forced)
         self._t0 = 0.0                 # wall clock of the first audio in this stream
@@ -101,8 +101,8 @@ class LiveImager(QObject):
             self._want_reset = True
 
     def force_start(self):
-        """Start now (the 'Start' button, WEFAX): decode from here on without waiting for the start
-        tone and the phasing lines; line speed and slant are worked out from the picture itself."""
+        """Start now (the 'Start' button): decode from here on without waiting for the start tone and
+        the phasing lines (WEFAX) or the VIS code (SSTV); speed or mode follow from the picture itself."""
         with self._lock:
             self._pending.clear()
             self._want_force = True
@@ -111,8 +111,8 @@ class LiveImager(QObject):
         self._wake.set()
 
     def finish(self):
-        """Stop (after Start): close the chart as it is — saved like a complete one when it has
-        lines — and listen for a start tone again."""
+        """Stop (after Start): close the picture as it is — saved like a complete one when it has
+        lines — and listen for a start tone or VIS code again."""
         with self._lock:
             self._want_finish = True
         self._wake.set()
@@ -162,7 +162,7 @@ class LiveImager(QObject):
         finished = False
         if res is not None:
             if self.kind == "SSTV":
-                finished = res.complete
+                finished = res.complete or res.closed
             elif self.kind == "WEFAX":
                 finished = res.stopped and res.lines > 0
             if not finished and audio_s - res.start_s >= MAX_S[self.kind] and res.lines > 0:
@@ -174,9 +174,10 @@ class LiveImager(QObject):
         if finished:
             snap.complete = True
             self.done.emit(snap)
-            self._new_stream()
+            if not getattr(res, "closed", False) or finish_now or final:
+                self._new_stream()                 # closed by the next VIS code: that picture goes on here
         elif audio_s - self._last_seen > IDLE_LIMIT_S[self.kind] and (res is None or res.lines == 0):
-            self._new_stream()                     # nothing for a long time: bounded memory
+            self._new_stream(forced=self.forced)   # nothing for a long time: bounded memory
         self.update.emit(snap)
         return snap
 

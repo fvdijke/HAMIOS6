@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT, TEXT_H1, TEXT_DIM, TEXT_BODY, BORDER
 from .geometry import save_geom, restore_geom
 from .i18n import tr
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 # ── Frequentietabel ────────────────────────────────────────────────────────────
 # (dial_khz, mode, band, regio, opmerkingen)
@@ -212,7 +213,7 @@ class Ft8Dialog(QDialog):
         v.setContentsMargins(10, 10, 10, 8)
         v.setSpacing(6)
 
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         # ── Filterrij ─────────────────────────────────────────────────────────
         flt = QHBoxLayout(); flt.setSpacing(6)
@@ -317,8 +318,8 @@ class Ft8Dialog(QDialog):
         mode = _MODES_FILTER[max(0, self._mode_cb.currentIndex())]
 
         self._model.removeRows(0, self._model.rowCount())
-        f_mono = QFont("Consolas", 8)
-        f8     = QFont("Segoe UI", 8)
+        f_mono = QFont(FONT_MONO, 8)
+        f8     = QFont(FONT_UI, 8)
 
         count = 0
         for khz, m, b, reg, note in _FREQS:

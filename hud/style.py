@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 
+from modules.fonts import MONO as FONT_MONO, UI as FONT_UI
+
 # ── Kleuren ───────────────────────────────────────────────────────────────────
 BG          = "#04060a"     # achter de kaart
 TEXT        = "#e6edf3"
@@ -60,10 +62,10 @@ FIELD_MAX_W  = 240      # invoervelden in instellingen
 
 # ── Lettertypen ───────────────────────────────────────────────────────────────
 # Voorkeur zoals in de mock-ups; zit het lettertype niet op het systeem, dan
-# een Windows-standaard die er dicht bij ligt (fonts bundelen: fase 4).
-_UI      = ["Inter", "Segoe UI Variable Text", "Segoe UI"]
-_MONO    = ["JetBrains Mono", "Cascadia Mono", "Consolas"]
-_DISPLAY = ["Space Grotesk", "Bahnschrift", "Segoe UI Semibold", "Segoe UI"]
+# het standaardlettertype van het systeem (modules/fonts.py).
+_UI      = ["Inter", "Segoe UI Variable Text", FONT_UI]
+_MONO    = ["JetBrains Mono", "Cascadia Mono", FONT_MONO]
+_DISPLAY = ["Space Grotesk", "Bahnschrift", "Segoe UI Semibold", FONT_UI]
 
 _cache: dict[str, str] = {}
 

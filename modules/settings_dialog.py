@@ -4,6 +4,7 @@ from .version import USER_AGENT as _HAMIOS_UA
 import json
 import os
 from dataclasses import asdict
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 # Pad naar het layouts-bestand
 from ._appdir import APP_DIR as _HERE
@@ -144,7 +145,7 @@ def _section(parent_layout: QVBoxLayout, title: str):
     sep.setStyleSheet(f"background: {BORDER}; max-height: 1px;")
     parent_layout.addWidget(sep)
     lbl = QLabel(title)
-    lbl.setFont(QFont("Segoe UI", 8, QFont.Bold))
+    lbl.setFont(QFont(FONT_UI, 8, QFont.Bold))
     lbl.setStyleSheet(f"color: {ACCENT}; padding-top: 4px;")
     parent_layout.addWidget(lbl)
 
@@ -404,7 +405,7 @@ class SettingsDialog(QDialog):
         h_en.addWidget(self._cb_lightn_en)
 
         self._lightn_status = QLabel("")
-        self._lightn_status.setFont(QFont("Segoe UI", 8))
+        self._lightn_status.setFont(QFont(FONT_UI, 8))
         self._lightn_status.setStyleSheet(f"color: {TEXT_DIM};")
         h_en.addWidget(self._lightn_status)
         h_en.addStretch()
@@ -627,7 +628,7 @@ class SettingsDialog(QDialog):
         v = QVBoxLayout(w)
         v.setContentsMargins(12, 8, 12, 8)
         v.setSpacing(4)
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         def row(lbl_txt, widget, width=130):
             h = QHBoxLayout()
@@ -656,13 +657,13 @@ class SettingsDialog(QDialog):
         port_lbl = QLabel(tr("cat.port_lbl")); port_lbl.setFixedWidth(130)
         self._cat_port = QComboBox()
         self._cat_port.setEditable(True)
-        self._cat_port.setFont(QFont("Consolas", 8))
+        self._cat_port.setFont(QFont(FONT_MONO, 8))
         self._cat_port.setMinimumWidth(160)
         self._cat_port.lineEdit().setPlaceholderText("COM3  /  /dev/ttyUSB0  /  127.0.0.1:4532")
         btn_scan = QPushButton("↺")
         btn_scan.setFixedWidth(28)
         btn_scan.setToolTip(tr("tip.port.scan"))
-        btn_scan.setFont(QFont("Segoe UI", 9))
+        btn_scan.setFont(QFont(FONT_UI, 9))
         btn_scan.clicked.connect(self._scan_cat_ports)
         port_row.addWidget(port_lbl)
         port_row.addWidget(self._cat_port, 1)
@@ -864,7 +865,7 @@ class SettingsDialog(QDialog):
         v.setContentsMargins(12, 8, 12, 8)
         v.setSpacing(4)
 
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         _section(v, tr("sec.version"))
         from .version import VERSION as _VER, newer_version as _newer
@@ -909,7 +910,7 @@ class SettingsDialog(QDialog):
 
             if not ok:
                 btn = QPushButton(cmd)
-                btn.setFont(QFont("Consolas", 8))
+                btn.setFont(QFont(FONT_MONO, 8))
                 btn.setToolTip(tr("tip.copy"))
                 btn.clicked.connect(lambda _, c=cmd: _copy_to_clipboard(c))
                 row.addWidget(btn)
@@ -922,7 +923,7 @@ class SettingsDialog(QDialog):
 
         _section(v, tr("sec.files"))
         from .startup import file_status
-        f7 = QFont("Consolas", 7)
+        f7 = QFont(FONT_MONO, 7)
         for info in file_status():
             row = QHBoxLayout(); row.setSpacing(4)
             ok  = info["exists"]
@@ -976,7 +977,7 @@ class SettingsDialog(QDialog):
         v = QVBoxLayout(w)
         v.setContentsMargins(12, 8, 12, 8)
         v.setSpacing(6)
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         # Snap-raster: niet meer zichtbaar — de tegelindeling sluit panelen altijd
         # aan. De waarde wordt nog bewaard voor compatibiliteit met oude profielen.
@@ -1125,8 +1126,8 @@ class SettingsDialog(QDialog):
 
     def _refresh_profiles(self):
         """Vervang de profielenlijst door een nieuw opgebouwde widget (ProfielManager)."""
-        f8  = QFont("Segoe UI", 8)
-        f8b = QFont("Segoe UI", 8); f8b.setBold(True)
+        f8  = QFont(FONT_UI, 8)
+        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
 
         # Maak elke keer een nieuwe container (geen deleteLater-problemen)
         container = QWidget()

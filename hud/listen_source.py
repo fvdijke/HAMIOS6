@@ -2,7 +2,7 @@
 HAMIOS 6 — per frequency: listen through the radio (CAT) or through the SDR window.
 
 Every frequency list (Broadcast, Number stations, Digital modes, Picture modes, own list) has a
-small CAT | SDR switch beside its Tune button. The choice is kept per frequency
+small TRX | SDR switch beside its Tune button. The choice is kept per frequency
 (cfg.listen_source, key = frequency in Hz rounded to 100 Hz), each switch on its own; a
 frequency without a choice of its own listens through CAT.
 

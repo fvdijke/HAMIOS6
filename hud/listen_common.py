@@ -122,7 +122,7 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
         default = widths.get(k, 320 if k == stretch else 100)
         w = int(saved.get(k, default))
         if k == "tune":
-            w = max(w, TUNE_COL_W)                 # room for Tune and the CAT | SDR switch
+            w = max(w, TUNE_COL_W)                 # room for Tune and the TRX | SDR switch
         hh.resizeSection(i, w)
     if sorted(order) == sorted(cols):              # opgeslagen volgorde terugzetten
         for target, k in enumerate(order):
@@ -184,19 +184,20 @@ def setup_table(table, model, widths: dict, cols: list[str], stretch: str,
     table._cols_reset, table._cols_toggle = reset, toggle
 
 
-SRC_W = 62                          # CAT | SDR switch beside the Tune button
+SRC_LABEL = {"cat": "TRX", "sdr": "SDR"}   # on the switch and the All buttons (TRX = the radio over CAT)
+SRC_W = 62                          # TRX | SDR switch beside the Tune button
 TUNE_COL_W = 6 + 78 + 6 + SRC_W + 8
 
 
 def _src_rect(r: QRectF) -> QRectF | None:
-    """Where the CAT | SDR switch sits in a Tune cell (None: column too narrow)."""
+    """Where the TRX | SDR switch sits in a Tune cell (None: column too narrow)."""
     if r.width() < TUNE_COL_W - 4:
         return None
     return QRectF(r.left() + 6 + 78 + 6, r.center().y() - 11, SRC_W, 22)
 
 
 def on_src_switch(table, index) -> bool:
-    """Click in the Tune column on the CAT | SDR switch."""
+    """Click in the Tune column on the TRX | SDR switch."""
     from PySide6.QtGui import QCursor
     pos = table.viewport().mapFromGlobal(QCursor.pos())
     rr = _src_rect(QRectF(table.visualRect(index)))
@@ -266,16 +267,16 @@ def tune_allowed() -> bool:
 
 
 def all_source_buttons(model) -> QWidget:
-    """'CAT ▾ all' / 'SDR ▾ all' beside a list's search field: every frequency shown in the list at once."""
+    """'All TRX' / 'All SDR' beside a list's search field: every frequency shown in the list at once."""
     from . import listen_source as LS
     box = QWidget()
     h = QHBoxLayout(box)
     h.setContentsMargins(0, 0, 0, 0)
     h.setSpacing(4)
     for src, col in ((LS.CAT, S.ACCENT), (LS.SDR, S.CYAN)):
-        b = QPushButton(t("listen.all_src", src=src.upper()))
+        b = QPushButton(t("listen.all_src", src=SRC_LABEL[src]))
         b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.setToolTip(t("listen.all_src_tip", src=src.upper()))
+        b.setToolTip(t("listen.all_src_tip", src=SRC_LABEL[src]))
         b.setFont(S.ui_font(11, QFont.Weight.Bold))
         b.setStyleSheet(f"QPushButton {{ color: {col}; background: transparent; padding: 0 10px; min-height: 30px;"
                         " border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; }"
@@ -341,13 +342,13 @@ class ListDelegate(QStyledItemDelegate):
             src = LS.source_for(hz)
             ok = src == LS.SDR or tune_allowed()       # CAT zonder radio: grijs
             sr = _src_rect(r) if hz else None
-            if sr is not None:                         # CAT | SDR: the active half filled
+            if sr is not None:                         # TRX | SDR: the active half filled
                 p.setPen(QPen(QColor(255, 255, 255, 50), 1))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(sr, 6, 6)
                 half = QRectF(sr.left(), sr.top(), sr.width() / 2, sr.height())
                 p.setFont(S.ui_font(10, QFont.Weight.Bold))
-                for i, (key, txt, col) in enumerate(((LS.CAT, "CAT", S.ACCENT), (LS.SDR, "SDR", S.CYAN))):
+                for i, (key, txt, col) in enumerate(((LS.CAT, "TRX", S.ACCENT), (LS.SDR, "SDR", S.CYAN))):
                     hr = half.translated(i * half.width(), 0)
                     if key == src:
                         c = QColor(col)
@@ -440,10 +441,10 @@ class SelectedPanel(GlassPanel):
         from .tune_gate import tune_gate
         self._gate = tune_gate(core.cat)
         self._gate.want(self.tune_btn, False)            # nog niets gekozen; grijs zonder radio
-        # CAT | SDR for the picked frequency (the same switch as in the list)
+        # TRX | SDR for the picked frequency (the same switch as in the list)
         from . import listen_source as LS
         self.src_btns = {}
-        for key, txt, col in ((LS.CAT, "CAT", S.ACCENT), (LS.SDR, "SDR", S.CYAN)):
+        for key, txt, col in ((LS.CAT, "TRX", S.ACCENT), (LS.SDR, "SDR", S.CYAN)):
             b = QPushButton(txt)
             b.setCheckable(True)
             b.setFixedSize(46, 42)

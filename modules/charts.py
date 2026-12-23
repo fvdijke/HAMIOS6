@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from .theme import BG_SURFACE, TEXT_DIM, TEXT_H1, BORDER
 from .theme import surface_bg as _surface_bg
 from .i18n import tr
+from .fonts import UI as FONT_UI
 
 # ── NOAA / HamQSL endpoints ───────────────────────────────────────────────────
 
@@ -810,15 +811,15 @@ class KpChart(QWidget):
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 9))
+            p.setFont(QFont(FONT_UI, 9))
             p.drawText(0, 0, W, H, Qt.AlignCenter, "—")
             return
 
         PL, PR, PT, PB = 22, 4, 6, 16
         gW, gH = W - PL - PR, H - PT - PB
         KM = 9.0
-        f6 = QFont("Segoe UI", 6)
-        f7b = QFont("Segoe UI", 7)
+        f6 = QFont(FONT_UI, 6)
+        f7b = QFont(FONT_UI, 7)
         f7b.setBold(True)
         p.setFont(f6)
 
@@ -884,14 +885,14 @@ class BzChart(QWidget):
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 9))
+            p.setFont(QFont(FONT_UI, 9))
             p.drawText(0, 0, W, H, Qt.AlignCenter, "—")
             return
 
         BM = self._bz_range
         PL, PR, PT, PB = 30, 6, 6, 16
         gW, gH = W - PL - PR, H - PT - PB
-        f6 = QFont("Segoe UI", 6)
+        f6 = QFont(FONT_UI, 6)
         p.setFont(f6)
 
         def bz_y(bz):
@@ -971,7 +972,7 @@ class BzChart(QWidget):
         if ordered:
             last_bz = ordered[-1][1]
             clr = QColor("#4FC3F7") if last_bz >= 0 else QColor("#EF5350")
-            f7b = QFont("Segoe UI", 7); f7b.setBold(True)
+            f7b = QFont(FONT_UI, 7); f7b.setBold(True)
             p.setFont(f7b)
             p.setPen(clr)
             p.drawText(W - PR - 40, PT, 40, 14, Qt.AlignRight, f"{last_bz:+.1f} nT")
@@ -1005,14 +1006,14 @@ class XrayChart(QWidget):
 
         if not self._pts:
             p.setPen(QColor(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 9))
+            p.setFont(QFont(FONT_UI, 9))
             p.drawText(0, 0, W, H, Qt.AlignCenter, "—")
             return
 
         PL, PR, PT, PB = 18, 4, 4, 12
         gW, gH = W - PL - PR, H - PT - PB
         LN, LX = self._LOG_MIN, self._LOG_MAX
-        f6 = QFont("Segoe UI", 6)
+        f6 = QFont(FONT_UI, 6)
         p.setFont(f6)
 
         def flux_y(f):
@@ -1054,7 +1055,7 @@ class XrayChart(QWidget):
         if self._pts:
             last_flux = min(self._pts, key=lambda pt: pt[0])[1]
             cls_str, cls_col = _xray_class(last_flux)
-            f7b = QFont("Segoe UI", 7); f7b.setBold(True)
+            f7b = QFont(FONT_UI, 7); f7b.setBold(True)
             p.setFont(f7b); p.setPen(cls_col)
             p.drawText(W - PR - 36, PT, 36, 14, Qt.AlignRight, cls_str)
 
@@ -1124,10 +1125,10 @@ class SolarParamsWidget(QWidget):
         layout.setVerticalSpacing(2)
         layout.setHorizontalSpacing(8)
 
-        f_lbl  = QFont("Segoe UI", 8)
-        f_val  = QFont("Segoe UI", 9); f_val.setBold(True)
-        f_unit = QFont("Segoe UI", 7)
-        f_hint = QFont("Segoe UI", 7)
+        f_lbl  = QFont(FONT_UI, 8)
+        f_val  = QFont(FONT_UI, 9); f_val.setBold(True)
+        f_unit = QFont(FONT_UI, 7)
+        f_hint = QFont(FONT_UI, 7)
 
         self._hint_labels: dict[str, QLabel] = {}
 

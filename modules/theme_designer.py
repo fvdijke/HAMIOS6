@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QGridLayout,
 from . import theme_engine as E
 from .i18n import tr
 from .theme import BG_PANEL, TEXT_DIM
+from .fonts import UI as FONT_UI
 
 _GROUPS = [
     ("td.grp.bg",     ("BG_ROOT", "BG_PANEL", "BG_SURFACE", "BG_HOVER", "BORDER", "SELECT")),
@@ -61,7 +62,7 @@ class _Preview(QWidget):
         self.update()
 
     def _font(self, pt: float, bold=False):
-        f = E.raw_font("Segoe UI", pt * self.pal.get("font_scale", 1.0))
+        f = E.raw_font(FONT_UI, pt * self.pal.get("font_scale", 1.0))
         f.setBold(bold)
         return f
 

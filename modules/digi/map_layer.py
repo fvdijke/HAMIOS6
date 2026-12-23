@@ -17,6 +17,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsItem
 
 from ..layers import MAP_H, MAP_W, FitText, _path_polylines, _xy, zoom_k
+from ..fonts import MONO as FONT_MONO, UI as FONT_UI
 
 KEEP_S = 15 * 60          # default: stations stay on the map this long after the last decode
 # Steps over the keep time: full until 80 %, then fading; callsign gone at 90 %, path at 95 %, all at 100 %
@@ -216,7 +217,7 @@ class DigiStationsLayer(QGraphicsItem):
         if sig:
             rows.append("  ".join(sig))
         if i.get("msg"):
-            rows.append(f"<span style='color:#9be7ff;font-family:Consolas,monospace;'>{escape(str(i['msg']))}</span>")
+            rows.append(f"<span style='color:#9be7ff;font-family:{FONT_MONO},monospace;'>{escape(str(i['msg']))}</span>")
         ago = max(0, int((time.time() - s["t"]) / 60))
         when = time.strftime("%H:%M:%S", time.gmtime(s["t"]))
         more = f" · {s.get('n', 1)}×" if s.get("n", 1) > 1 else ""
@@ -295,7 +296,7 @@ class DigiStationsLayer(QGraphicsItem):
         if not self.show_labels:
             return
         ft = FitText(painter, k)                                # labels
-        f = QFont("Segoe UI", self._font_size)
+        f = QFont(FONT_UI, self._font_size)
         f.setBold(True)
         painter.setFont(f)
         # callsigns that would fall on top of each other go below each other: stations on (nearly) the same point

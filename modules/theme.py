@@ -8,6 +8,7 @@ import tempfile as _tmp
 # Thema (Night/Day/High readability/eigen) — vóór alles wat QColor gebruikt.
 # De constanten hieronder blijven de night-waarden; theme_engine zet ze om.
 from . import theme_engine as _engine
+from .fonts import UI as FONT_UI
 _engine.activate()
 
 
@@ -188,7 +189,7 @@ HDR_H      = 42     # header hoogte in pixels
 # Globaal Qt stylesheet
 QSS = f"""
 * {{
-    font-family: 'Segoe UI', Arial, sans-serif;
+    font-family: '{FONT_UI}', Arial, sans-serif;
     font-size: 9pt;
     color: {TEXT_BODY};
 }}

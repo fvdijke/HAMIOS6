@@ -20,6 +20,7 @@ import urllib.request
 from PySide6.QtCore import QObject, QRectF, QPointF, QLineF, QTimer, Signal, Qt, QThread
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
 from PySide6.QtWidgets import QGraphicsItem
+from .fonts import UI as FONT_UI
 
 # Kaartafmetingen (moet overeenkomen met mapview.py)
 MAP_W, MAP_H = 4096, 2048
@@ -741,7 +742,7 @@ class LightningRadiusLayer(QGraphicsItem):
         cy_top = (90 - top_lat) / 180 * MAP_H
         painter.setPen(QColor(r, g, b, 210))
         ft = FitText(painter, k)
-        painter.setFont(QFont("Segoe UI", self._font_size))
+        painter.setFont(QFont(FONT_UI, self._font_size))
         lbl = f"{self._radius_km} km {self._label}".strip()
         painter.drawText(ft.at(QPointF(cx, cy_top), 4, -7), lbl)
         ft.end()
@@ -1206,7 +1207,7 @@ class SatelliteLayer(QGraphicsItem):
             # Label gecentreerd onder het icoon
             short = name.split("(")[0].strip()[:16]
             ft = FitText(painter, k)
-            lbl_font = QFont("Segoe UI", self._overlay_font_size)
+            lbl_font = QFont(FONT_UI, self._overlay_font_size)
             lbl_font.setBold(True)
             painter.setFont(lbl_font)
             fm     = painter.fontMetrics()
@@ -2009,7 +2010,7 @@ class DXSpotsLayer(QGraphicsItem):
             for p in g["dx"]:
                 painter.drawEllipse(p, 6 * k, 6 * k)
         ft = FitText(painter, k)
-        painter.setFont(QFont("Segoe UI", self._label_font_size))
+        painter.setFont(QFont(FONT_UI, self._label_font_size))
         for g in geom:
             painter.setPen(g["label_pen"])
             for p, txt in g["labels"]:

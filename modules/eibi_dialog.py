@@ -30,6 +30,7 @@ from .i18n import tr
 from .resources_config import get_eibi_url
 
 from ._appdir import APP_DIR as _HERE
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 _CACHE_FILE = os.path.join(_HERE, "config", "hamios_eibi.csv")
 _META_FILE  = os.path.join(_HERE, "config", "hamios_eibi_meta.json")
 
@@ -191,7 +192,7 @@ class EibiDialog(QDialog):
         v.setContentsMargins(10, 10, 10, 8)
         v.setSpacing(6)
 
-        f8 = QFont("Segoe UI", 8)
+        f8 = QFont(FONT_UI, 8)
 
         # ── Filterrij ─────────────────────────────────────────────────────────
         flt = QHBoxLayout(); flt.setSpacing(6)
@@ -257,7 +258,7 @@ class EibiDialog(QDialog):
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(18)
         self._table.setShowGrid(False)
-        self._table.setFont(QFont("Segoe UI", 8))      # standaardletter voor alle cellen
+        self._table.setFont(QFont(FONT_UI, 8))      # standaardletter voor alle cellen
         self._table.clicked.connect(self._on_row_clicked)
 
         hdr = self._table.horizontalHeader()
@@ -353,7 +354,7 @@ class EibiDialog(QDialog):
         model = QStandardItemModel(0, self._model.columnCount())
         model.setHorizontalHeaderLabels([self._model.headerData(i, Qt.Horizontal)
                                          for i in range(self._model.columnCount())])
-        f_mono = QFont("Consolas", 8)
+        f_mono = QFont(FONT_MONO, 8)
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         now_min = now_utc.hour * 100 + now_utc.minute

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, BG_ROOT, TEXT_H1, TEXT_DIM, TEXT_BODY, BORDER
 from .geometry import save_geom, restore_geom
 from .i18n import tr, get_language, language_changed
+from .fonts import MONO as FONT_MONO, UI as FONT_UI
 
 # ── Help-inhoud per taal ──────────────────────────────────────────────────────
 # Elk item: (categorie, titel, html_inhoud)
@@ -1570,7 +1571,7 @@ class HelpDialog(QDialog):
         hdr_lay.setContentsMargins(16, 0, 16, 0)
 
         self._title_lbl = QLabel(tr("help.header"))
-        self._title_lbl.setFont(QFont("Segoe UI", 14, QFont.Bold))
+        self._title_lbl.setFont(QFont(FONT_UI, 14, QFont.Bold))
         self._title_lbl.setStyleSheet(f"color: {ACCENT}; background: transparent;")
         hdr_lay.addWidget(self._title_lbl)
         hdr_lay.addStretch()
@@ -1606,14 +1607,14 @@ class HelpDialog(QDialog):
         self._text = QTextEdit()
         self._text.setReadOnly(True)
         self._text.document().setDefaultStyleSheet(f"""
-            body  {{ color: {TEXT_BODY}; font-family: 'Segoe UI', sans-serif;
+            body  {{ color: {TEXT_BODY}; font-family: '{FONT_UI}', sans-serif;
                      font-size: 9pt; margin: 4px; }}
             h3    {{ color: {ACCENT}; margin-bottom: 4px; }}
             h4    {{ color: {TEXT_H1}; margin-top: 8px; margin-bottom: 2px; }}
             ul, ol {{ margin-left: 16px; }}
             li    {{ margin-bottom: 2px; }}
             code  {{ background: {BG_ROOT}; padding: 1px 4px; border-radius: 2px;
-                     font-family: Consolas; }}
+                     font-family: '{FONT_MONO}'; }}
             b     {{ color: {TEXT_H1}; }}
             p     {{ margin-top: 4px; margin-bottom: 4px; }}
         """)
@@ -1648,14 +1649,14 @@ class HelpDialog(QDialog):
                 # Categorie-header
                 cat_item = QListWidgetItem(cat)
                 cat_item.setFlags(Qt.NoItemFlags)
-                cat_item.setFont(QFont("Segoe UI", 8, QFont.Bold))
+                cat_item.setFont(QFont(FONT_UI, 8, QFont.Bold))
                 cat_item.setForeground(QColor(ACCENT))
                 cat_item.setBackground(QColor(BG_PANEL))
                 self._list.addItem(cat_item)
                 last_cat = cat
             item = QListWidgetItem("   " + title)
             item.setData(Qt.UserRole, html)
-            item.setFont(QFont("Segoe UI", 8))
+            item.setFont(QFont(FONT_UI, 8))
             self._list.addItem(item)
             self._entries.append(item)
 

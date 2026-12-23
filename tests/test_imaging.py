@@ -81,6 +81,60 @@ class SstvTests(unittest.TestCase):
         self.assertEqual(st["tone"], "header")
         self.assertLess(abs(st["offset"]), 15)
 
+    def test_start_halfway_every_mode(self):
+        """Start pressed halfway a picture: mode by rhythm, lines straight and in the right colours."""
+        rng = np.random.default_rng(6)
+        img = _test_rgb()
+        for name, m in sstv.MODES.items():
+            x = sstv.encode(img, name, clock_ppm=150)
+            cut = int((0.91 + sum(s[1] for s in m.lead) + 20.37 * m.group_s) * R)   # in the middle of a line
+            x = add_noise(x[cut: cut + 20 * R], 14, rng)
+            s = sstv.Stream(R, forced=True)
+            p = None
+            for i in range(0, len(x), 2 * R):
+                s.feed(x[i:i + 2 * R])
+                p = s.poll()
+            self.assertIsNotNone(p, name)
+            self.assertEqual(p.mode.name, name)
+            self.assertFalse(p.vis_heard)
+            first = 21 * m.lines_per_group                                          # first whole group after Start
+            n = min(p.lines, m.height - first) - m.lines_per_group
+            self.assertGreater(n, 12, name)
+            want = _fit(img, m)[first: first + n]
+            self.assertGreater(psnr(p.rgb[:n], want), 16, name)
+
+    def test_start_then_next_picture(self):
+        """The joined picture closes at the next VIS code, and that picture goes on in the same stream."""
+        img = _test_rgb()
+        a, b = sstv.encode(img, "Robot 36"), sstv.encode(img, "Robot 36")
+        x = add_noise(np.concatenate([a[18 * R:], np.zeros(R), b, np.zeros(R)]), 18, np.random.default_rng(7))
+        s = sstv.Stream(R, forced=True)
+        for i in range(0, len(x), 2 * R):
+            s.feed(x[i:i + 2 * R])
+            s.poll()
+        s.flush()
+        s.poll()
+        self.assertEqual([(p.vis_heard, p.closed) for p in s.pictures], [(False, True), (True, False)])
+        self.assertTrue(100 < s.pictures[0].lines < 135, s.pictures[0].lines)
+        self.assertFalse(s.forced)
+
+    def test_start_closes_when_signal_stops(self):
+        a = sstv.encode(_test_rgb(), "PD 120")
+        x = add_noise(np.concatenate([a[-30 * R:], np.zeros(20 * R)]), 18, np.random.default_rng(8))
+        s = sstv.Stream(R, forced=True)
+        for i in range(0, len(x), 2 * R):
+            s.feed(x[i:i + 2 * R])
+            s.poll()
+        self.assertEqual(len(s.pictures), 1)
+        self.assertTrue(s.pictures[0].closed)
+        self.assertTrue(100 < s.pictures[0].lines < 135, s.pictures[0].lines)
+
+    def test_start_in_noise_finds_nothing(self):
+        s = sstv.Stream(R, forced=True)
+        s.feed(np.random.default_rng(9).normal(0, 0.3, 20 * R))
+        self.assertIsNone(s.poll())
+        self.assertTrue(s.forced)
+
     def test_no_picture_in_noise(self):
         self.assertIsNone(sstv.decode(np.random.default_rng(3).normal(0, 0.3, 5 * R), R))
 

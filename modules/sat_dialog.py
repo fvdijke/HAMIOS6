@@ -24,6 +24,7 @@ from .layers import (TLE_GROUPS, load_tle_cache, TleFetchThread, tle_cache_age_s
 from .tle_sources import SOURCE_NAMES, migrate_names
 from .i18n import tr
 from . import sat_colors
+from .fonts import UI as FONT_UI
 
 _QSS = f"""
 QDialog {{ background: {BG_PANEL}; }}
@@ -149,8 +150,8 @@ class SatelliteDialog(QDialog):
         v.setContentsMargins(10, 10, 10, 10)
         v.setSpacing(6)
 
-        f8b = QFont("Segoe UI", 8); f8b.setBold(True)
-        f8  = QFont("Segoe UI", 8)
+        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
+        f8  = QFont(FONT_UI, 8)
 
         # ── Status + TLE-refresh ──────────────────────────────────────────
         top = QHBoxLayout()
@@ -384,8 +385,8 @@ class SatelliteDialog(QDialog):
         self._tree.setUniformRowHeights(True)
         self._tree.clear()
 
-        f8b = QFont("Segoe UI", 8); f8b.setBold(True)
-        f8  = QFont("Segoe UI", 8)
+        f8b = QFont(FONT_UI, 8); f8b.setBold(True)
+        f8  = QFont(FONT_UI, 8)
 
         show_sel_only = self._sel_toggle.isChecked()
         all_selected  = self._selected | self._path | self._fp

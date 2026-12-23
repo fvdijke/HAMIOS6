@@ -717,7 +717,7 @@ class DigiWindow(GlassPanel):
             self._start_input()
 
     def _start_input(self):
-        """The input follows how was last tuned (CAT | SDR switch in the lists): the SDR's audio
+        """The input follows how was last tuned (TRX | SDR switch in the lists): the SDR's audio
         while its receiver runs, else the sound card (line-in)."""
         from . import listen_source as LS
         eng = LS.engine()
@@ -933,7 +933,7 @@ class DigiWindow(GlassPanel):
             self._pic_guides(getattr(snap, "status", None))
 
     def _force_pic(self):
-        """Start (WEFAX): decode from now, without the start tone and phasing lines."""
+        """Start: decode from now, without the start tone and phasing lines (WEFAX) or the VIS code (SSTV)."""
         if self._imager is None:
             return
         self._imager.force_start()
@@ -943,7 +943,7 @@ class DigiWindow(GlassPanel):
         self.pic._show(None, 0.0)
 
     def _stop_force_pic(self):
-        """Stop (after Start): save the chart so far and listen for a start tone again."""
+        """Stop (after Start): save the picture so far and listen for a start tone or VIS code again."""
         self.pic.set_forced(False)
         self.pic._expect_forced = False                 # until the decoder has stopped
         if self._imager is not None:

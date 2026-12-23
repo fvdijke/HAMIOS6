@@ -29,6 +29,7 @@ from modules import launches as LS
 from modules.layers import MAP_W, MAP_H, _xy
 
 from .strings import t
+from modules.fonts import UI as FONT_UI
 
 SHOW_BEFORE_S = 60 * 60
 SHOW_AFTER_S = LT.TRACK_S
@@ -217,7 +218,7 @@ class LaunchLayer(QGraphicsObject):
         line2 = LS.countdown(net) if net else ""
         if it["flying"]:
             line2 += "  ·  " + t("launch.map_estimate")
-        f = QFont("Segoe UI", 9)
+        f = QFont(FONT_UI, 9)
         f.setBold(True)
         p.setFont(f)
         fm = p.fontMetrics()

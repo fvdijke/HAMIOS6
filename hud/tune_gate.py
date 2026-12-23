@@ -32,7 +32,7 @@ class TuneGate(QObject):
         self._allow: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
         cat.state_changed.connect(self._on_state)
         from . import listen_source as LS
-        LS.BUS.changed.connect(self._refresh)       # CAT | SDR switched: buttons that tune through the SDR
+        LS.BUS.changed.connect(self._refresh)       # TRX | SDR switched: buttons that tune through the SDR
 
     def allow(self, w, fn):
         """fn() True: the button works without a radio too (it tunes the SDR)."""

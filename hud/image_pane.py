@@ -252,7 +252,6 @@ class ImagePane(QWidget):
         self._source = ""
         is_fax = kind == "WEFAX"
         self._status, self._forced, self._shift = None, False, 0.0
-        self.start_btn.setVisible(is_fax)
         self._sync_start_btn()
         self.lpm_lbl.setVisible(is_fax)
         self.lpm.setVisible(is_fax)
@@ -298,7 +297,7 @@ class ImagePane(QWidget):
     def _sync_start_btn(self):
         on = self._forced
         self.start_btn.setText(t("img.stop") if on else t("img.start"))
-        self.start_btn.setToolTip(t("img.stop_tip") if on else t("img.start_tip"))
+        self.start_btn.setToolTip(t(f"img.{'stop' if on else 'start'}_tip" + ("_sstv" if self.kind == "SSTV" else "")))
 
     # ── WEFAX line start by a click ──
     def _set_line_start(self, frac: float):
@@ -383,19 +382,23 @@ class ImagePane(QWidget):
             elif kind == "SSTV" and not self._source:
                 st = self._status or {}
                 state = self._sstv_state(st)
-                if state == "sstv_midway":
+                if self._forced and state != "header":
+                    state = "forced"
+                    self.sub.setText(t("img.sub.SSTV_forced_wait"))
+                elif state == "sstv_midway":
                     self.sub.setText(t("img.sub.SSTV_midway", mode=st.get("mode") or "SSTV"))
                 elif state == "header":
                     self.sub.setText(t("img.sub.SSTV_header"))
                 rows = [(t("img.p.state"), t(f"img.s.{state}"),
-                         ok if state == "header" else warn if state == "sstv_midway" else mute)]
+                         ok if state in ("header", "forced") else warn if state == "sstv_midway" else mute)]
                 rows += self._sstv_rows(st)
         elif kind == "SSTV":
             m = res.mode
             self.head.setText(f"SSTV · {m.name}")
-            self.sub.setText(t("img.sub.SSTV", vis=m.vis, w=m.width, h=m.height))
+            vis = getattr(res, "vis_heard", True)
+            self.sub.setText(t("img.sub.SSTV" if vis else "img.sub.SSTV_forced", vis=m.vis, w=m.width, h=m.height))
             q = res.sync_found
-            rows = [(t("img.p.mode"), m.name, txt), (t("img.p.vis"), f"{m.vis} ✓", ok),
+            rows = [(t("img.p.mode"), m.name, txt), (t("img.p.vis"), f"{m.vis} ✓" if vis else t("img.v.by_rhythm"), ok if vis else warn),
                     (t("img.p.res"), f"{m.width} × {m.height}", txt),
                     (t("img.p.line"), f"{1000 * m.group_s / m.lines_per_group:.1f} ms", txt),
                     (t("img.p.lines"), f"{n} / {total}", txt),

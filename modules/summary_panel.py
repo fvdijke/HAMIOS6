@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
 
 from .i18n import tr, language_changed
 from .theme import ACCENT, BG_PANEL, BG_SURFACE, TEXT_BODY, TEXT_DIM
+from .fonts import UI as FONT_UI
 
 
 class _PulseDot(QLabel):
@@ -28,7 +29,7 @@ class _PulseDot(QLabel):
 
     def __init__(self, parent=None):
         super().__init__("●", parent)
-        self.setFont(QFont("Segoe UI", 8))
+        self.setFont(QFont(FONT_UI, 8))
         self.setAlignment(Qt.AlignTop | Qt.AlignRight)
         self.setFixedWidth(12)
 
@@ -190,7 +191,7 @@ class PropTipsWidget(QWidget):
         top = QHBoxLayout()
         top.setSpacing(2)
         lbl = QLabel(f"{icon}  {text}")
-        lbl.setFont(QFont("Segoe UI", 8))
+        lbl.setFont(QFont(FONT_UI, 8))
         lbl.setStyleSheet(f"color: {color}; background: transparent;")
         lbl.setWordWrap(True)
         top.addWidget(lbl, 1)

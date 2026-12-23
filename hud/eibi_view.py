@@ -427,7 +427,7 @@ class EibiView(QWidget):
         if COLS[index.column()] != "tune" or not d.get("tunes"):
             return
         txt, hz, mode = d["tunes"][0]
-        if on_src_switch(self.table, index):              # CAT | SDR for this frequency
+        if on_src_switch(self.table, index):              # TRX | SDR for this frequency
             from . import listen_source as LS
             LS.toggle(int(hz))
             self.picked.emit(d)
