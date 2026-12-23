@@ -4,10 +4,17 @@
 
 import importlib.util
 import os
+import sys
 
 from PyInstaller.utils.hooks import copy_metadata
 
 block_cipher = None
+
+# 6.9.0 and 6.10.0 went out without Hamlib because ./hamlib is not in git: never again unnoticed
+if (sys.platform == 'win32' and os.environ.get('HAMIOS_NO_HAMLIB') != '1'
+        and not os.path.isfile(os.path.join('hamlib', 'rigctld.exe'))):
+    raise SystemExit('hamlib/rigctld.exe is missing: run packaging/windows/fetch_hamlib.py first '
+                     '(or set HAMIOS_NO_HAMLIB=1 for a test build without it)')
 
 a = Analysis(
     ['HAMIOS6.py'],
