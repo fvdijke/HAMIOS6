@@ -564,8 +564,12 @@ class Ft950Session:
                     self._wait(1.0)
                     continue
                 self._emit("model", MODEL_ID)
-                self._go(True)
-                self._emit("values", self._read(SLOW))         # the whole panel at once
+                first = self._read(FAST + SLOW)
+                if "freq" not in first:
+                    self._wait(0.5)
+                    continue
+                self._emit("values", first)
+                self._go(True)                  # keys and knobs only work from what the radio really has
                 misses = 0
             vals = self._read(FAST)
             if vals:

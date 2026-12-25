@@ -248,6 +248,22 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.c.st["af"], 88)
         self.assertEqual(self.said, ["refused"])
 
+    def test_panel_goes_on_after_the_first_full_reading(self):
+        radio, events = FakeFt950(), []
+
+        def query(cmd):
+            radio.reset_input_buffer()
+            radio.write(cmd.encode())
+            return radio.read(99).decode().rstrip(";")[len(cmd) - 1:]
+        s = F.Ft950Session(query, lambda c: True, lambda kind, data: events.append((kind, data)))
+        s.start()
+        end = time.monotonic() + 5
+        while time.monotonic() < end and ("online", True) not in events:
+            time.sleep(0.01)
+        s.stop()
+        first = next(data for kind, data in events[:events.index(("online", True))] if kind == "values")
+        self.assertEqual((first["freq"], first["af"]), (14195000, 60))
+
     def test_answers_that_make_no_sense(self):
         for cmd in F.READS:
             for a in (None, "", "?", "xyz"):
@@ -381,6 +397,40 @@ class WindowTests(unittest.TestCase):
         self._click("NB")
         self._until(lambda: False, .3)
         self.assertEqual({c for c in self.radio.log if c != "ID"}, set())
+
+    def test_glass_background(self):
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QImage, QRegion
+        from hud.ft950_window import GLASS
+        self.assertTrue(self.w.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        img = QImage(self.w.size(), QImage.Format.Format_ARGB32)
+        img.fill(0)
+        self.w.render(img, QPoint(), QRegion(), self.w.RenderFlag.DrawChildren)
+        w, h = self.w.width(), self.w.height()
+        self.assertEqual(img.pixelColor(w // 2, 4).alpha(), GLASS.alpha())           # dark glass
+        self.assertEqual(img.pixelColor(0, 0).alpha(), 0)                            # round corner
+        self.assertEqual(img.pixelColor(self.w.panel.centre("DIAL").toPoint()
+                                        + self.w.panel.pos()).alpha(), 255)         # the radio itself is solid
+        E = Qt.Edge
+        self.assertEqual(self.w.edges(QPointF(2, 2)), E.LeftEdge | E.TopEdge)
+        self.assertEqual(self.w.edges(QPointF(w - 2, h / 2)), E.RightEdge)
+        self.assertFalse(self.w.edges(QPointF(w / 2, h / 2)))
+        from PySide6.QtTest import QTest
+        g, L = self.w.geometry(), Qt.MouseButton.LeftButton
+        for dx, dy, size in ((-60, -40, (w - 60, h - 40)), (-5000, -5000, None)):
+            corner = QPoint(self.w.width() - 2, self.w.height() - 2)
+            QTest.mousePress(self.w, L, pos=corner)
+            if self.w._resize is None:                       # the system does it here
+                break
+            QTest.mouseMove(self.w, corner + QPoint(dx, dy))
+            QTest.mouseRelease(self.w, L, pos=corner)
+            self.assertEqual(self.w.geometry().topLeft(), g.topLeft())
+            if size:
+                self.assertEqual((self.w.width(), self.w.height()), size)
+            else:                                            # never smaller than the smallest panel
+                self.assertGreaterEqual(self.w.panel.width(), self.w.panel.minimumWidth())
+        self.w.close_btn.click()
+        self.assertFalse(self.w.isVisible())
 
     def test_menu_item(self):
         from hud.ft950_window import MenuDialog

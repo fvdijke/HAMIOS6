@@ -16,8 +16,8 @@ from __future__ import annotations
 import math
 import re
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QPainter, QPixmap
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QSpinBox,
                                QToolTip, QVBoxLayout, QWidget)
 
@@ -26,10 +26,12 @@ from modules import ft950 as F
 from . import ft950_draw as D
 from . import style as S
 from .checks import CHECK_QSS
-from .glass import label
+from .glass import IconButton, icon, label
 from .strings import t
 
 GEOM = "Ft950Window"
+# the glass of the panels, a bit denser: behind this window is the desktop, not the dark map
+GLASS = QColor(S.GLASS_FILL.red(), S.GLASS_FILL.green(), S.GLASS_FILL.blue(), 218)
 HOLD_MS = 900
 WHEEL_DEG = {"DIAL": 9.0, "SELECT": 9.0, "SUB": 9.0}          # one notch; the level knobs: 14°
 TIPS = {"A>M": "store", "TUNE": "tune", "AGC": "agc", "NB": "nb", "POWER": "power", "TXW": "txw",
@@ -183,6 +185,7 @@ class Ft950Panel(QWidget):
         q = D.part_at(*self._units(ev.position()))
         self._down, self._held = q, False
         if q is None:
+            ev.ignore()                         # beside the keys: the window itself (drag it)
             return
         if q.kind == "knob":
             self._last = self._mouse_angle(q, ev.position())
@@ -373,13 +376,20 @@ BTN_QSS = (f"QPushButton {{ color: {S.TEXT}; background: rgba(255,255,255,0.08);
 
 
 class Ft950Window(QWidget):
+    """Dark glass like the panels of HAMIOS, with the desktop shining through. That needs a window
+    without the frame of the system (Windows): the header, moving and resizing are done here."""
+    EDGE = 9
+
     def __init__(self, cfg, cat, parent=None):
-        super().__init__(parent, Qt.WindowType.Window)
+        W = Qt.WindowType
+        super().__init__(parent, W.Window | W.FramelessWindowHint | W.WindowSystemMenuHint
+                         | W.WindowMinimizeButtonHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setMouseTracking(True)
+        self._resize = None                      # (edges, mouse, geometry) while resizing without the system
         self.cfg, self.cat = cfg, cat
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)   # HAMIOS itself decides when to stop
-        self.setObjectName("ft950")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("QWidget#ft950 { background: #3b4148; }" + BTN_QSS + CHECK_QSS)
+        self.setStyleSheet(BTN_QSS + CHECK_QSS)
         self.setWindowTitle(t("ft950.title"))
         self._model = None
         self._bridge = _Bridge(self)
@@ -388,23 +398,39 @@ class Ft950Window(QWidget):
         self.session = self._new_session()
         self.control = F.Ft950Control(lambda cmd: self.session.put(cmd), self._notice)
         v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 8)
+        e = self.EDGE
+        v.setContentsMargins(e, e, e, e + 3)
         v.setSpacing(2)
+        head = QHBoxLayout()
+        head.setContentsMargins(11, 0, 5, 0)
+        head.setSpacing(8)
+        self.title = label(t("ft950.button"), S.ui_font(15, QFont.Weight.DemiBold), S.TEXT)
+        head.addWidget(self.title, 1)
+        self.min_btn = IconButton(icon("minimize"), t("ft950.minimize"), 30)
+        self.min_btn.clicked.connect(self.showMinimized)
+        self.close_btn = IconButton(icon("close"), t("ft950.close"), 30)
+        self.close_btn.clicked.connect(self.close)
+        for b in (self.min_btn, self.close_btn):
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            head.addWidget(b)
+        v.addLayout(head)
         self.panel = Ft950Panel(self.control, self._key)
         v.addWidget(self.panel, 1)
         row = QHBoxLayout()
-        row.setContentsMargins(16, 0, 16, 0)
+        row.setContentsMargins(11, 0, 11, 0)
         row.setSpacing(16)
         self.status = label("", S.ui_font(13), S.TEXT)
         self.status.setMinimumWidth(120)
         row.addWidget(self.status, 1)
         self.tx_box = QCheckBox(t("ft950.allow_tx"))
         self.tx_box.setToolTip(t("ft950.allow_tx_tip"))
-        self.tx_box.setStyleSheet(f"QCheckBox {{ color: {S.TEXT}; background: transparent; }}")
+        self.tx_box.setStyleSheet(f"QCheckBox {{ color: {S.TEXT}; background: transparent; spacing: 7px; }}")
         self.tx_box.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.tx_box.toggled.connect(self._allow_tx)
         row.addWidget(self.tx_box)
         v.addLayout(row)
+        for w in (self.title, self.status):
+            w.setCursor(Qt.CursorShape.ArrowCursor)         # not the resize cursor of the edge
         self._say_until = QTimer(self)
         self._say_until.setSingleShot(True)
         self._say_until.timeout.connect(self._show_state)
@@ -414,7 +440,7 @@ class Ft950Window(QWidget):
         if g and len(g) == 4:
             self._fit(*g)
         else:
-            self.resize(1240, 510)
+            self.resize(1240, 550)
         self._show_state()
 
     def _fit(self, x, y, w, h):
@@ -424,6 +450,75 @@ class Ft950Window(QWidget):
         self.resize(w, h)
         if QGuiApplication.screenAt(QPoint(x + w // 2, y + 20)) is not None:
             self.move(x, y)
+
+    # glass, moving and resizing ------------------------------------------------------
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        r = 0 if self.isMaximized() else S.RADIUS
+        path.addRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), r, r)
+        p.fillPath(path, GLASS)
+        p.setPen(QPen(S.GLASS_STROKE, 1))
+        p.drawPath(path)
+
+    def edges(self, pos) -> Qt.Edge:
+        """The edge or corner under the mouse; none when maximised."""
+        e, out = self.EDGE, Qt.Edge(0)
+        if self.isMaximized():
+            return out
+        if pos.x() < e:
+            out |= Qt.Edge.LeftEdge
+        elif pos.x() >= self.width() - e:
+            out |= Qt.Edge.RightEdge
+        if pos.y() < e:
+            out |= Qt.Edge.TopEdge
+        elif pos.y() >= self.height() - e:
+            out |= Qt.Edge.BottomEdge
+        return out
+
+    def _pull(self, mouse):
+        """Resize by hand, where the system does not do it for a window without frame (macOS)."""
+        e, start, g = self._resize
+        d, m = (mouse - start).toPoint(), self.minimumSizeHint().expandedTo(self.minimumSize())
+        r, E = QRect(g), Qt.Edge
+        if e & E.LeftEdge:
+            r.setLeft(min(g.left() + d.x(), g.right() + 1 - m.width()))
+        if e & E.RightEdge:
+            r.setRight(max(g.right() + d.x(), g.left() - 1 + m.width()))
+        if e & E.TopEdge:
+            r.setTop(min(g.top() + d.y(), g.bottom() + 1 - m.height()))
+        if e & E.BottomEdge:
+            r.setBottom(max(g.bottom() + d.y(), g.top() - 1 + m.height()))
+        self.setGeometry(r)
+
+    def mouseReleaseEvent(self, _ev):
+        self._resize = None
+
+    def mouseMoveEvent(self, ev):
+        if self._resize is not None:
+            self._pull(ev.globalPosition())
+            return
+        E, C = Qt.Edge, Qt.CursorShape
+        self.setCursor({E.LeftEdge: C.SizeHorCursor, E.RightEdge: C.SizeHorCursor, E.TopEdge: C.SizeVerCursor,
+                        E.BottomEdge: C.SizeVerCursor, E.LeftEdge | E.TopEdge: C.SizeFDiagCursor,
+                        E.RightEdge | E.BottomEdge: C.SizeFDiagCursor, E.RightEdge | E.TopEdge: C.SizeBDiagCursor,
+                        E.LeftEdge | E.BottomEdge: C.SizeBDiagCursor}.get(self.edges(ev.position()), C.ArrowCursor))
+
+    def mousePressEvent(self, ev):
+        h = self.windowHandle()
+        if ev.button() != Qt.MouseButton.LeftButton or h is None:
+            return
+        e = self.edges(ev.position())
+        if e:
+            if not h.startSystemResize(e):
+                self._resize = (e, ev.globalPosition(), self.geometry())
+        else:
+            h.startSystemMove()
+
+    def mouseDoubleClickEvent(self, ev):
+        if ev.position().y() < self.panel.y():              # on the header: large and back
+            self.showNormal() if self.isMaximized() else self.showMaximized()
 
     # opening and closing -----------------------------------------------------------
     def _new_session(self) -> F.Ft950Session:
@@ -439,7 +534,7 @@ class Ft950Window(QWidget):
             self.session = self._new_session()
             self.session.start()
         self._timer.start(700)
-        self.show()
+        self.showNormal() if self.isMinimized() else self.show()
         self.raise_()
         self.activateWindow()
         self.panel.setFocus()
@@ -454,7 +549,7 @@ class Ft950Window(QWidget):
         self.control.lost()
 
     def closeEvent(self, ev):
-        g = self.geometry()
+        g = self.normalGeometry() if self.isMaximized() or self.isMinimized() else self.geometry()
         if isinstance(getattr(self.cfg, "dialog_geometries", None), dict):
             self.cfg.dialog_geometries[GEOM] = [g.x(), g.y(), g.width(), g.height()]
         self.shutdown()

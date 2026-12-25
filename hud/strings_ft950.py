@@ -8,6 +8,8 @@ _KEYS = [
      "Die Frontplatte des FT-950 in einem eigenen Fenster: jede Taste und jeder Knopf bedient das Gerät über CAT",
      "La face avant du FT-950 dans sa propre fenêtre : chaque touche et bouton commande la radio via CAT"),
     ("ft950.title", "FT-950 – HAMIOS", "FT-950 – HAMIOS", "FT-950 – HAMIOS", "FT-950 – HAMIOS"),
+    ("ft950.minimize", "Minimise", "Minimaliseren", "Minimieren", "Réduire"),
+    ("ft950.close", "Close", "Sluiten", "Schließen", "Fermer"),
     ("ft950.allow_tx", "Allow transmit", "Zenden toestaan", "Senden erlauben", "Autoriser l'émission"),
     ("ft950.allow_tx_tip", "Needed for MOX, VOX and starting the tuner. Off every time this window opens.",
      "Nodig voor MOX, VOX en het starten van de tuner. Staat uit telkens als dit venster opent.",

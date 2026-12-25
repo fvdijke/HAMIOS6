@@ -308,6 +308,7 @@ ICONS = {
     "close": _icon_close, "help": _icon_help, "power": _icon_power, "grid": _icon_grid, "star": _icon_star, "antenna": _icon_antenna,
     "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,
+    "minimize": lambda: _poly(_p(), (5, 18), (19, 18)),
     "left": lambda: _poly(_p(), (15, 5), (8, 12), (15, 19)),
     "right": lambda: _poly(_p(), (9, 5), (16, 12), (9, 19)),
     "expand": lambda: _poly(_poly(_poly(_poly(_p(), (14, 4), (20, 4), (20, 10)), (20, 4), (13, 11)),
