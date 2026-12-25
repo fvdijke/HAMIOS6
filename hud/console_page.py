@@ -1108,6 +1108,7 @@ class StationPanel(GlassPanel):
 # ══════════════════════════════════════════════════════════════════════════════
 class ConsolePage(QWidget):
     backdrop = "blur"
+    ft950_requested = Signal()                 # dock button FT-950: its own window (hud/window.py)
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -1188,10 +1189,14 @@ class ConsolePage(QWidget):
         self.btn_radio.setToolTip(t("radio.button_tip"))
         self.btn_radio.clicked.connect(self._open_radio)
         self._radio_win = None
+        self.btn_ft950 = PanelButton("panel", t("ft950.button"), checkable=False)
+        self.btn_ft950.setToolTip(t("ft950.button_tip"))
+        self.btn_ft950.clicked.connect(self.ft950_requested)
         QTimer.singleShot(0, self, lambda: when_visible(self, self.recalc))
 
     def dock_buttons(self):
-        return {"layers": self.btn_layers, "catlog": self.btn_log, "radio": self.btn_radio}
+        return {"layers": self.btn_layers, "catlog": self.btn_log, "radio": self.btn_radio,
+                "ft950": self.btn_ft950}
 
     def recalc(self):
         from modules import cty

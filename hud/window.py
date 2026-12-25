@@ -157,6 +157,7 @@ class HudWindow(QMainWindow):
             self.dock.overview.hide()
         self.digi_window = None
         self.sdr_window = None
+        self.ft950_window = None
         self.digi_map = None                     # the decoder's own map (hud/digi_map.py)
         self._digi_pick = None                 # (hz, mode) picked in Listen › Digital modes                          # FT8/FT4-decoder: pas bouwen bij openen
         self.catbar.open_console.connect(lambda: self.dock.select("console"))
@@ -220,7 +221,9 @@ class HudWindow(QMainWindow):
                 return BandsPage(self.core, par)
             if key == "console":
                 from .console_page import ConsolePage
-                return ConsolePage(self.core, par)
+                page = ConsolePage(self.core, par)
+                page.ft950_requested.connect(self.open_ft950)
+                return page
             if key == "sats":
                 from .sats_page import SatsPage
                 return SatsPage(self.core, par)
@@ -316,6 +319,13 @@ class HudWindow(QMainWindow):
         self._layout()
         self.sdr_window.raise_()
         self.sdr_window.setFocus()
+
+    def open_ft950(self):
+        """Front panel of the FT-950 (Console › FT-950): a real window, also for a second screen."""
+        if self.ft950_window is None:
+            from .ft950_window import Ft950Window
+            self.ft950_window = Ft950Window(self.cfg, self.cat)
+        self.ft950_window.open()
 
     def sdr_tune(self, hz: int, mode: str = "") -> tuple[bool, str]:
         """Tune through the SDR window (a frequency whose switch says SDR): open it, start the
@@ -703,6 +713,8 @@ class HudWindow(QMainWindow):
         stoppen — zonder te wachten op downloads of de radio."""
         import datetime as _dt
         import threading
+        if self.ft950_window is not None:
+            self.ft950_window.close()                    # keeps its place and ends a transmission from there
         self.cfg.last_session = _dt.datetime.now().strftime("%d %b %H:%M")
         save_config(self.cfg)
         if getattr(self, "digi_window", None) is not None:

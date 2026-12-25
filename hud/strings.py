@@ -648,9 +648,11 @@ _T: dict[str, dict[str, str]] = {
 
 
 def _merge_sdr():
+    from .strings_ft950 import FT950
     from .strings_sdr import SDR
     for lang in ("en", "nl"):
         _T[lang].update(SDR[lang])
+        _T[lang].update(FT950[lang])
 
 
 _merge_sdr()
@@ -668,8 +670,10 @@ def _load_extra(lang: str):
             _T[lang] = dict(mod.T)
         except ImportError:
             _T[lang] = {}
+        from .strings_ft950 import FT950
         from .strings_sdr import SDR
         _T[lang].update(SDR[lang])
+        _T[lang].update(FT950[lang])
 
 
 def t(key: str, **kw) -> str:

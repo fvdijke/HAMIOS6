@@ -126,6 +126,7 @@ PANEL_SLOTS = [
     ("next24",  "console", "bands.view.next24"),    # Banden
     ("catlog",  "console", "con.cat_log"),          # Console
     ("radio",   "console", "radio.button"),         # Console: everything the radio tells over CAT
+    ("ft950",   "panel",   "ft950.button"),         # Console: front panel of the FT-950
     ("manage",  "sats",    "sats.manage_short"),    # Sats
 ]
 

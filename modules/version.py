@@ -24,7 +24,7 @@ import os
 import re
 
 VERSION = "6.11.0"
-CHANNEL = ""                          # leeg = definitieve versie; "beta"/"rc1" voor een testversie
+CHANNEL = "FT-950 test"                          # leeg = definitieve versie; "beta"/"rc1" voor een testversie
 VERSION_LABEL = f"{VERSION} {CHANNEL}".strip()
 
 # Met contactadres: Wikimedia (en andere diensten) weigeren anders met HTTP 429/403

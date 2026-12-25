@@ -64,6 +64,7 @@ class CatController(QObject):
         self._tries = 0
         self._start_signal.connect(self.start)
         self._closing = None
+        self.panel_tx = False          # the FT-950 panel has the transmitter on (MOX)
 
     # ── eigenschappen ─────────────────────────────────────────────────────────
     @property
@@ -128,8 +129,14 @@ class CatController(QObject):
         self._cat._extra_callback = None
         self.extra = {}
         cat = self._cat
+        tx_off, self.panel_tx = self.panel_tx, False
 
         def work():
+            if tx_off:                             # never leave the radio transmitting
+                try:
+                    cat.yaesu_send("MX0;", timeout=1.0)
+                except Exception:
+                    pass
             try:
                 cat.disconnect()
             except Exception:
@@ -196,6 +203,24 @@ class CatController(QObject):
         if mode:
             self.mode = mode.upper()
             self.mode_changed.emit(self.mode)
+
+    # ── FT-950 panel (hud/ft950_window.py) ────────────────────────────────────
+    @property
+    def yaesu_ready(self) -> bool:
+        """Direct serial connection with the Yaesu command set (not through Hamlib or flrig)."""
+        c = self._cat
+        return c._kind() == "yaesu8" and c._serial is not None and c.connected
+
+    def yaesu_query(self, cmd: str) -> str | None:
+        return self._cat._yaesu_raw(cmd) if self.yaesu_ready else None
+
+    def yaesu_send(self, cmd: str) -> bool:
+        return self._cat.yaesu_send(cmd) if self.yaesu_ready else False
+
+    def follow(self, hz: int):
+        """The panel read or set the frequency: show it everywhere, without the band memory of note_tuned."""
+        if hz > 0 and self._state == "online":
+            self._update_freq(int(hz))
 
     def band_step(self, direction: int) -> bool:
         self.stack.remember(self._freq)

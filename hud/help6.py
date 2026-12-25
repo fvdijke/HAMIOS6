@@ -111,6 +111,10 @@ the best path to a DX region.</p>
   <i>TX (split)</i> when the radio transmits there. <b>ANT 1</b> / <b>ANT 2</b> below RX/TX show the radio's antenna
   port; click one to switch it (kept for this frequency). Amber: this band or frequency belongs on the other port.
   VFO B and the antenna are read every few seconds, on Yaesu CAT and on Hamlib radios that tell them.</li>
+<li><b>FT-950</b> (dock button): the radio's front panel in its own window, for a direct Yaesu CAT connection.
+  Click a key, hold it for its second function, drag round or scroll on a knob to turn it. The panel follows the
+  radio, also when you turn the radio itself. MOX, VOX and starting the tuner work after ticking <b>Allow
+  transmit</b>.</li>
 <li><b>Radio info</b> (dock button): everything the radio tells over CAT, per category — receiver, gain &amp; AGC,
   noise &amp; filters, transmit, CW, FM &amp; tones, meters. Yaesu CAT and Hamlib radios. While it is open it reads again by itself every few seconds; <b>Refresh</b> reads at once.</li><li><b>Antenna per band</b> (Settings › CAT): which antenna port of the radio goes with which band. Tuning or picking a frequency through CAT while the radio is on the other port shows a warning; HAMIOS never switches the antenna itself. In Listen, <b>ANT 1</b> / <b>ANT 2</b> beside Tune show and switch the radio's port, and keep it for that frequency: when you tune there again through CAT, HAMIOS switches back to that port (a port saved for a frequency comes before the band setting). A saved CAT setup keeps this too.</li>
 <li><b>Workable now</b>: DX spots ranked by the chance of a QSO from your QTH, with country, frequency
@@ -345,6 +349,10 @@ van de kans boven je QTH en het beste pad naar een DX-regio.</p>
   <i>TX (split)</i> als de radio daar zendt. <b>ANT 1</b> / <b>ANT 2</b> onder RX/TX tonen de antennepoort van de
   radio; klik er een om te schakelen (bewaard bij deze frequentie). Amber: deze band of frequentie hoort op de andere
   poort. VFO B en de antenne worden om de paar seconden gelezen, bij Yaesu-CAT en bij Hamlib-radio's die ze doorgeven.</li>
+<li><b>FT-950</b> (knop in de dock): het frontpaneel van de radio in een eigen venster, bij een directe
+  Yaesu-CAT-verbinding. Klik op een toets, houd hem ingedrukt voor de tweede functie, sleep rond of scroll op een
+  knop om te draaien. Het paneel volgt de radio, ook als je aan de radio zelf draait. MOX, VOX en het starten van
+  de tuner werken na het aanvinken van <b>Zenden toestaan</b>.</li>
 <li><b>Radio-info</b> (knop in de dock): alles wat de radio via CAT vertelt, per categorie — ontvanger, versterking &amp; AGC,
   ruis &amp; filters, zenden, CW, FM &amp; tonen, meters. Yaesu-CAT en Hamlib-radio's. Zolang het open staat, leest het vanzelf om de paar seconden opnieuw; <b>Vernieuwen</b> leest meteen.</li><li><b>Antenne per band</b> (Instellingen › CAT): welke antennepoort van de radio bij welke band hoort. Stem je via CAT een frequentie af of kies je er een terwijl de radio op de andere poort staat, dan volgt een waarschuwing; HAMIOS schakelt de antenne nooit zelf om. Bij Luisteren tonen en schakelen <b>ANT 1</b> / <b>ANT 2</b> naast Afstemmen de poort van de radio, en bewaren hem bij die frequentie: stem je er later via CAT weer op af, dan schakelt HAMIOS terug naar die poort (een poort bij een frequentie gaat voor de bandinstelling). Een bewaarde CAT-instelling bewaart dit ook.</li>
 <li><b>Nu te werken</b>: DX-spots gesorteerd op de kans op een verbinding vanaf je QTH, met land,

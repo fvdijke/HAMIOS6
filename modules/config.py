@@ -211,6 +211,7 @@ class AppConfig:
     cat_data_mode:  str   = "USB"  # radiomode voor FT8/FT4/WSPR: "USB" of "PKT-U" (DATA-U)
     cat_hamlib_model: int = 0      # Hamlib-modelnummer (rigctld -l), bij radiotype "Hamlib (300+ radios)"
     cat_hamlib_name:  str = ""     # "Yaesu FT-950": voor de weergave
+    ft950_cs_menu:  int   = 0      # FT-950 window: menu item behind [C.S] (0 = none yet)
     cat_rigctld_path: str = ""     # leeg = automatisch zoeken (meegeleverd, PATH, WSJT-X)
 
     # ── Rotor (azimutale kaart) ───────────────────────────────────────────────

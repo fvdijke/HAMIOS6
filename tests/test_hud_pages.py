@@ -53,6 +53,20 @@ class HudPagesTests(unittest.TestCase):
         self.win.show()
         _app.processEvents()
 
+    def test_ft950_button_opens_and_closes_with_hamios(self):
+        self.win.dock.select("console")
+        btn = self.win.views["console"].dock_buttons()["ft950"]
+        self.assertTrue(btn.isVisible())
+        btn.click()
+        w = self.win.ft950_window
+        self.assertTrue(w.isVisible() and w.isWindow())
+        self.assertIn("CAT", w.status.text())                    # CAT is off: says so
+        btn.click()
+        self.assertIs(self.win.ft950_window, w)                  # the same window again
+        self.win.close()
+        self.assertFalse(w.isVisible())
+        self.assertEqual(len(self.cfg.dialog_geometries["Ft950Window"]), 4)
+
     def tearDown(self):
         self.win.close()
         # kern en venster echt opruimen: anders leven timers en signalen door

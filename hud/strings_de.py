@@ -718,3 +718,5 @@ T = {
 # SDR window texts (hud/strings_sdr.py keeps the four languages side by side)
 from .strings_sdr import SDR as _SDR  # noqa: E402
 T.update(_SDR["de"])
+from .strings_ft950 import FT950 as _FT950  # noqa: E402
+T.update(_FT950["de"])

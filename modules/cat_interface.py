@@ -468,6 +468,22 @@ class CatInterface:
         end = chunk.find(b";")
         return chunk[:end].decode("ascii", "replace") if end >= 0 else None
 
+    def yaesu_send(self, cmd: str, timeout: float = -1) -> bool:
+        """One Yaesu set command ('AG0128;'), without waiting for an answer (FT-950 panel).
+        timeout: seconds to wait for the port at most (-1 = as long as it takes)."""
+        data = cmd.encode("ascii")
+        if not self._lock.acquire(timeout=timeout):
+            return False
+        try:
+            if self._serial is None:
+                return False
+            self._serial.write(data)
+            self._serial.flush()
+        finally:
+            self._lock.release()
+        self._log("TX", data)
+        return True
+
     def read_status(self) -> list | None:
         """Everything the radio tells over CAT, per category (see modules.cat_status).
         None: this radio type has no readout beyond frequency and mode."""
