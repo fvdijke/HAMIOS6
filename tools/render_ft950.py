@@ -224,7 +224,7 @@ class Piece:
         self.posts()
         self.sockets()
         self.ink(prints)
-        self.ink(lambda p: brand(p), (.40, .265, .095), .4)
+        self.ink(lambda p: brand(p), (.26, .172, .064), .4)
         self.ink(dim_prints, (.12, .125, .13))
         for q in D.KNOBS:
             self.knob(q)
