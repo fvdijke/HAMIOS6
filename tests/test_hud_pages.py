@@ -509,6 +509,30 @@ class HudPagesTests(unittest.TestCase):
         self.win._layout()
         self.assertLessEqual(self.win.dock.width(), self.win.centralWidget().width())
 
+    def test_dock_fits_with_wide_letters(self):
+        """Seven names in a wide font (the Windows test machine has no fonts: 13 px per letter)."""
+        dock = self.win.dock
+        try:
+            names = dock.fit_width(5000)
+            last = names
+            for room in (names - 1, names - 160, names - 260, 800):
+                w = dock.fit_width(room)
+                self.assertLessEqual(w, room)
+                dock.resize(w, dock.height())
+                QApplication.processEvents()
+                right = max(b.mapTo(dock, b.rect().topRight()).x() for b in dock.buttons.values())
+                left = dock.overview.mapTo(dock, dock.overview.rect().topLeft()).x()
+                self.assertLess(right, left)                              # names not over the next button
+                last_b = dock._panel_lay.itemAt(dock._panel_lay.count() - 1).widget()
+                self.assertLess(last_b.mapTo(dock, last_b.rect().topRight()).x(), w)
+                self.assertLessEqual(w, last)
+                last = w
+            self.assertTrue(dock.buttons["map"].toolTip())                # icons only: name as tooltip
+            self.assertEqual(dock.fit_width(5000), names)                 # and back again
+            self.assertFalse(dock.buttons["map"].toolTip())
+        finally:
+            self.win._layout()
+
 
 if __name__ == "__main__":
     unittest.main()
