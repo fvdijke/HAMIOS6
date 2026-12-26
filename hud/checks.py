@@ -118,4 +118,20 @@ def _qss() -> str:
 TOOLTIP_QSS = ("QToolTip { color: #e6edf3; background-color: #111a24; border: 1px solid rgba(255,255,255,0.22);"
                " border-radius: 6px; padding: 5px 8px; font-size: 12px; }")
 
-CHECK_QSS = _qss() + TOOLTIP_QSS
+# The opened list of a dropdown: dark everywhere. Without this rule macOS and Windows show their
+# own white menu (6.12.0: every list of the Antenna Designer). combobox-popup 0: a plain list, not
+# the Mac menu, which keeps white edges and white scroll arrows around a dark list. In the app style and in each
+# stylesheet that uses CHECK_QSS; a window's own rule for its lists still wins.
+POPUP_QSS = ("QComboBox { combobox-popup: 0; }"
+             "QComboBox QAbstractItemView { background: #0d141b; color: #e6edf3; border: 1px solid rgba(255,255,255,0.15);"
+             " outline: none; selection-background-color: rgba(255,154,31,0.25); selection-color: #e6edf3; }"
+             "QComboBox QAbstractItemView::item { min-height: 22px; padding: 0 8px; color: #e6edf3; }"
+             "QComboBox QAbstractItemView::item:selected { background: rgba(255,154,31,0.25); }"
+             "QComboBox QAbstractItemView QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }"
+             "QComboBox QAbstractItemView QScrollBar::handle:vertical { background: rgba(255,255,255,0.22);"
+             " border-radius: 4px; min-height: 24px; }"
+             "QComboBox QAbstractItemView QScrollBar::add-line:vertical,"
+             " QComboBox QAbstractItemView QScrollBar::sub-line:vertical { height: 0; }"
+             "QComboBoxPrivateContainer { background: #0d141b; border: none; }")
+
+CHECK_QSS = _qss() + TOOLTIP_QSS + POPUP_QSS

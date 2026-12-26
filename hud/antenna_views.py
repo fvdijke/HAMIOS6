@@ -1340,7 +1340,8 @@ def scroll(widget, parent=None) -> QScrollArea:
     sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     sc.setStyleSheet(SCROLL_QSS)
     sc.viewport().setAutoFillBackground(False)
-    sc.viewport().setStyleSheet("background: transparent;")
+    sc.viewport().setObjectName("scrollview")             # only itself: without a name the lists of the dropdowns inside go see-through too
+    sc.viewport().setStyleSheet("QWidget#scrollview { background: transparent; }")
     return sc
 
 
