@@ -84,8 +84,6 @@ jobs:
           python -m pip install -r requirements-build.txt
 
       - name: Bouwen
-        env:
-          HAMIOS_REQUIRE_ANTENNA: "1"     # Antenna Designer moet erin zitten
         run: bash ${{ matrix.script }} python
 
       - name: Starttest (bundel start en sluit zonder fouten)

@@ -1,7 +1,7 @@
 """
-HAMIOS 6 — dock onderaan: wisselen tussen de zes schermen.
+HAMIOS 6 — dock onderaan: wisselen tussen de zeven schermen.
 
-Links de schermknoppen (Map · Bands · Console · Sats · Listen · Space), rechts
+Links de schermknoppen (Map · Bands · Console · Sats · Listen · Space · Antennas), rechts
 een vak voor de paneelknoppen die bij het actieve scherm horen.
 """
 
@@ -15,7 +15,7 @@ from . import style as S
 from .glass import GlassPanel, icon
 from .strings import t
 
-VIEWS = ["map", "bands", "sats", "space", "console", "listen"]
+VIEWS = ["map", "bands", "sats", "space", "console", "listen", "antennas"]
 
 
 class ViewButton(QPushButton):

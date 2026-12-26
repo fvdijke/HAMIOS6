@@ -718,3 +718,6 @@ T = {
 # SDR window texts (hud/strings_sdr.py keeps the four languages side by side)
 from .strings_sdr import SDR as _SDR  # noqa: E402
 T.update(_SDR["fr"])
+# Antenna Designer (hud/strings_antenna.py), the same way
+from .strings_antenna import ANT as _ANT  # noqa: E402
+T.update(_ANT["fr"])

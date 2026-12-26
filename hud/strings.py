@@ -648,9 +648,11 @@ _T: dict[str, dict[str, str]] = {
 
 
 def _merge_sdr():
+    from .strings_antenna import ANT
     from .strings_sdr import SDR
     for lang in ("en", "nl"):
         _T[lang].update(SDR[lang])
+        _T[lang].update(ANT[lang])
 
 
 _merge_sdr()

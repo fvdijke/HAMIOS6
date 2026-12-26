@@ -1,7 +1,7 @@
 """
 HAMIOS 6 — helpteksten.
 
-De nieuwe hoofdstukken over HAMIOS 6 (bediening, de zes schermen,
+De nieuwe hoofdstukken over HAMIOS 6 (bediening, de zeven schermen,
 instellingen, meldingen) staan hier in EN en NL. De v5-onderwerpen over data
 en het model (MUF, ionosondes, WSPR, Doppler, CAT …) kloppen nog en worden
 overgenomen uit modules/help_dialog.py; verwijzingen naar de oude bediening
@@ -21,15 +21,15 @@ in a new interface: the world map fills the window and everything else floats on
 panels. HAMIOS 6 runs <b>next to</b> HAMIOS 5 — it has its own folder and its own settings.</p>
 <h4>Finding your way</h4>
 <ul>
-<li><b>Dock</b> (bottom): switch between the six views — <b>Map, Bands, Sats, Space, Console,
-  Listen</b>. The buttons on the right of the dock belong to the view you are in.</li>
+<li><b>Dock</b> (bottom): switch between the seven views — <b>Map, Bands, Sats, Space, Console,
+  Listen, Antennas</b>. The buttons on the right of the dock belong to the view you are in.</li>
 <li><b>Top bar</b>: the verdict and one-line briefing, search (Ctrl K), the <b>bell</b> with alerts,
   the clock (local time at your QTH and UTC; hover it for the next data refresh) and, at the far right, <b>Help</b> (?), the <b>gear</b> (Settings, HAM Antenna Designer), <b>full screen</b> and the red <b>exit</b> button.</li>
 <li><b>CAT bar</b> (top right): your radio on every view — frequency, band ‹ ›, rotator heading and a
   button to the Console.</li>
 </ul>
 <h4>Keyboard</h4>
-<ul><li><b>Ctrl 1 … 6</b> — the six views</li><li><b>Ctrl K</b> — search</li>
+<ul><li><b>Ctrl 1 … 7</b> — the seven views</li><li><b>Ctrl K</b> — search</li>
 <li><b>Esc</b> — close Settings or Help</li></ul>
 """),
     ("🚀 Getting started", "First start and HAMIOS 5 settings", """
@@ -52,7 +52,7 @@ under the bell. <i>Settings → About</i> has a <i>Check for updates</i> button.
 <p>Now and then a short <b>news message</b> from the maker appears above the buttons at the bottom. It comes once; close it with ×.
 Earlier messages stay under the bell, tab <i>News</i>, until you delete them there.</p>
 """),
-    ("🖥 The six views", "Map", """
+    ("🖥 The seven views", "Map", """
 <h3>Map</h3>
 <p>The world map with all layers. Click the map to draw a great-circle path and open its forecast;
 drag to pan, scroll to zoom. Clicks between the panels go to the map.</p>
@@ -89,7 +89,7 @@ detail) and only loads the part you see. The first time, it downloads the full-s
 per style) and prepares the tiles in the background (about 30 s; you get a notice under the bell).
 Switch it off in <i>Settings → Map</i>.</p>
 """),
-    ("🖥 The six views", "Bands", """
+    ("🖥 The seven views", "Bands", """
 <h3>Bands</h3>
 <p><b>Band radar</b> (left): each ring is a band — 160 m inside, 10 m outside — and each slice an
 hour (UTC) of today. The colour is the chance from the central model: closed, fair, good or
@@ -102,7 +102,7 @@ the best path to a DX region.</p>
 <p>The cards show the verdict, the event to watch and the next band change.</p>
 <p>The dock buttons <b>Now</b> and <b>24 hours</b> switch the right-hand side: <i>24 hours</i> is the band schedule for the coming hours. The propagation overview cards open with <b>Overview</b> in the dock, on every view.</p>
 """),
-    ("🖥 The six views", "Console", """
+    ("🖥 The seven views", "Console", """
 <h3>Console</h3>
 <p>The radio and what you can work with it now.</p>
 <ul>
@@ -122,7 +122,7 @@ the best path to a DX region.</p>
 </ul>
 <p>CAT reads the frequency back from the radio; the mode you choose is remembered but not read back.</p>
 """),
-    ("🖥 The six views", "Sats", """
+    ("🖥 The seven views", "Sats", """
 <h3>Sats</h3>
 <p>Satellites on the live map: positions, orbits and footprints. Left the passes of your tracked
 satellites for the next 24 hours (alert 5 minutes before a pass); right Doppler with the corrected
@@ -134,7 +134,7 @@ the time zone (UTC when you show times in UTC). <b>▶ Decoder</b> behind a tran
 HAMIOS reads this from the ARISS announcements and alerts you a day
 before, at the start and 10 minutes before each pass. Times can change: the link opens the announcement.</p>
 """),
-    ("🖥 The six views", "Listen", """
+    ("🖥 The seven views", "Listen", """
 <h3>Listen</h3>
 <p>Frequency lists to listen to, as tabs: <b>Broadcast (EiBi)</b>, <b>Numbers stations</b> and
 <b>Digital modes</b> — each with search and filters. EiBi has <b>On air now</b> and a <b>Today</b> bar per
@@ -160,7 +160,7 @@ half a second off, <b>⟳ Set clock right</b> lets the system synchronise it (as
 The <b>Noise filter</b> (Off / Light / Strong) calms the waterfall: it flattens the background and mutes steady
 carriers and hum so weak signals stand out. It is for the display only; the decoder always gets the untouched audio. With a Yaesu radio on CAT the waterfall also shows the radio's receive filter, updated every few seconds: outside the passband it is dimmed, with the width and IF shift at the bottom (the width in Hz is known for the FT-950); the manual notch is a red line and the contour a violet band. It is not shown while the decoder listens to the SDR.</p>
 """),
-    ("🖥 The six views", "Space", """
+    ("🖥 The seven views", "Space", """
 <h3>Space</h3>
 <p>Space weather and the ionosphere: solar and ionosphere values, the NOAA storm forecast with the
 27-day outlook, charts (Kp 48 h, Bz 24 h, X-ray 24 h, solar and band history, <i>Model check</i>),
@@ -183,6 +183,30 @@ within 2300 km of you. The buttons tune your radio (CAT) to the MSK144 calling f
 where a meteor trail reflected the signal; new paths pulse. <b>Layers → Fireballs (NASA)</b> shows the
 fireballs (bolides) of the last two years from NASA CNEOS, sized by impact energy; meteorites may have
 fallen from the largest. NASA reports them after a few weeks. Click a path or fireball for details.</p>
+"""),
+    ("🖥 The seven views", "Antennas", """
+<h3>HAM Antenna Designer</h3>
+<p>The view <b>Antennas</b> (Ctrl 7, or <b>HAM Antenna Designer</b> in the gear menu) designs an antenna for your garden and
+your station and calculates what it does. Until version 6.11 this was a program of its own; it is now part of HAMIOS and has been
+built anew. It works by itself: it does not control your radio or rotator.</p>
+<ul>
+<li><b>Left</b>: antenna, band, frequency and height, your garden, your station and cable. <b>m / ft / inch</b> converts every size.</li>
+<li><b>Choose</b>: 21 antennas for the band you picked, from 160 m to 70 cm and CB (27 MHz), including listening antennas such as the loop on
+ground and the Beverage. The cloud is the calculated radiation; antennas that do not fit the garden are marked.</li>
+<li><b>Design</b>: the antenna in 3D with its lengths, radials or counterpoise, current and radiation, and the cutting list. Drag to
+turn, scroll to zoom. <b>PDF</b> makes a building sheet, <b>Copy</b> puts the list on the clipboard.</li>
+<li><b>Graphs</b>: direction, height against elevation, SWR, impedance, Smith chart and where the power goes.</li>
+<li><b>Cables</b>: loss and velocity factor of 42 cables, with a mark that tells whether the maker's datasheet confirmed them.</li>
+<li><b>Map</b>: where the antenna radiates to, seen from your QTH.</li>
+<li><b>Connect</b>: which balun or unun each antenna needs, whether a choke is needed, and where.</li>
+<li><b>Safety</b>: the safe distance for your power and mode, and high voltage on the antenna.</li>
+</ul>
+<h4>How good are the numbers?</h4>
+<p>HAMIOS calculates the current on every piece of wire (method of moments) and the reflection from real ground. Loss in the ground
+below verticals, the winding recipes for baluns and the place of the choke behind an end-fed are rules of thumb. Houses, trees and
+masts are not in the calculation: cut a little longer, measure and trim.</p>
+<p><b>The safe distance is an estimate</b>, from d = √(30 · P · G) / E, with a careful limit of 28 V/m next to the official ICNIRP 2020
+limit. Very close to the antenna and on the low bands the formula is less certain: keep extra distance there.</p>
 """),
     ("⚙ Settings", "Settings", """
 <h3>Settings</h3>
@@ -252,8 +276,8 @@ in een nieuwe interface: de wereldkaart vult het venster en de rest zweeft erbov
 HAMIOS 6 draait <b>naast</b> HAMIOS 5 — met een eigen map en eigen instellingen.</p>
 <h4>De weg vinden</h4>
 <ul>
-<li><b>Dock</b> (onder): wissel tussen de zes schermen — <b>Kaart, Banden, Sats, Ruimte, Console,
-  Luisteren</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
+<li><b>Dock</b> (onder): wissel tussen de zeven schermen — <b>Kaart, Banden, Sats, Ruimte, Console,
+  Luisteren, Antennes</b>. De knoppen rechts in het dock horen bij het scherm waar je bent.</li>
 <li><b>Bovenbalk</b>: het oordeel en de briefing op één regel, zoeken (Ctrl K), de <b>bel</b> met
   meldingen, de klok (lokale tijd op je QTH en UTC; muis erop voor de volgende verversing) en helemaal rechts
   <b>Help</b> (?), het <b>tandwiel</b> (Instellingen, HAM Antenna Designer), <b>volledig scherm</b> en de rode <b>afsluitknop</b>.</li>
@@ -261,7 +285,7 @@ HAMIOS 6 draait <b>naast</b> HAMIOS 5 — met een eigen map en eigen instellinge
   een knop naar de Console.</li>
 </ul>
 <h4>Toetsenbord</h4>
-<ul><li><b>Ctrl 1 … 6</b> — de zes schermen</li><li><b>Ctrl K</b> — zoeken</li>
+<ul><li><b>Ctrl 1 … 7</b> — de zeven schermen</li><li><b>Ctrl K</b> — zoeken</li>
 <li><b>Esc</b> — Instellingen of Help sluiten</li></ul>
 """),
     ("🚀 Aan de slag", "Eerste start en HAMIOS 5-instellingen", """
@@ -286,7 +310,7 @@ melding onder het belletje. <i>Instellingen → Over</i> heeft een knop <i>Zoeke
 <p>Af en toe verschijnt boven de knoppen onderaan een kort <b>nieuwsbericht</b> van de maker. Het komt één keer; sluit het met ×.
 Eerdere berichten blijven onder het belletje staan, tab <i>Nieuws</i>, tot je ze daar verwijdert.</p>
 """),
-    ("🖥 De zes schermen", "Kaart", """
+    ("🖥 De zeven schermen", "Kaart", """
 <h3>Kaart</h3>
 <p>De wereldkaart met alle lagen. Klik op de kaart voor een grootcirkelpad en de voorspelling ervan;
 slepen = verschuiven, scrollen = zoomen. Klikken tussen de panelen gaan naar de kaart.</p>
@@ -323,7 +347,7 @@ hun dekking en of de streepjes bewegen.</p>
 volle grootte (6–26 MB per stijl) en maakt de tegels in de achtergrond (ca. 30 s; je krijgt een melding onder
 het belletje). Uitzetten kan in <i>Instellingen → Kaart</i>.</p>
 """),
-    ("🖥 De zes schermen", "Banden", """
+    ("🖥 De zeven schermen", "Banden", """
 <h3>Banden</h3>
 <p><b>Bandradar</b> (links): elke ring is een band — 160 m binnen, 10 m buiten — en elk vakje een uur
 (UTC) van vandaag. De kleur is de kans uit het centrale model: dicht, matig, goed of uitstekend. De
@@ -336,7 +360,7 @@ van de kans boven je QTH en het beste pad naar een DX-regio.</p>
 <p>De kaartjes tonen het oordeel, waar je op moet letten en de volgende bandwissel.</p>
 <p>Met de dockknoppen <b>Nu</b> en <b>24 uur</b> wissel je de rechterkant: <i>24 uur</i> is het bandschema voor de komende uren. De kaarten van het propagatie-overzicht open je met <b>Overzicht</b> in het dock, op elk scherm.</p>
 """),
-    ("🖥 De zes schermen", "Console", """
+    ("🖥 De zeven schermen", "Console", """
 <h3>Console</h3>
 <p>De radio en wat je er nu mee kunt werken.</p>
 <ul>
@@ -357,7 +381,7 @@ van de kans boven je QTH en het beste pad naar een DX-regio.</p>
 <p>CAT leest de frequentie terug van de radio; de mode die je kiest wordt onthouden maar niet
 teruggelezen.</p>
 """),
-    ("🖥 De zes schermen", "Sats", """
+    ("🖥 De zeven schermen", "Sats", """
 <h3>Sats</h3>
 <p>Satellieten op de echte kaart: posities, banen en footprints. Links de passen van je gevolgde
 satellieten voor de komende 24 uur (melding 5 minuten voor een pas); rechts Doppler met de
@@ -370,7 +394,7 @@ opent daarvoor de SSTV-decoder (grijs als hij voorbij is). Een komende uitzendin
 waarschuwt een dag vooraf, bij het begin en 10 minuten voor elke overkomst. Tijden kunnen wijzigen: de link opent
 de aankondiging.</p>
 """),
-    ("🖥 De zes schermen", "Luisteren", """
+    ("🖥 De zeven schermen", "Luisteren", """
 <h3>Luisteren</h3>
 <p>Frequentielijsten om naar te luisteren, als tabbladen: <b>Omroep (EiBi)</b>, <b>Nummerstations</b>
 en <b>Digitale modes</b> — elk met zoeken en filters. EiBi heeft <b>Nu in de lucht</b> en per uitzending een
@@ -397,7 +421,7 @@ verkeerd, dan zet <b>⟳ Klok gelijkzetten</b> hem via het systeem gelijk (vraag
 vaste draaggolven en brom worden gedempt, zodat zwakke signalen opvallen. Het is alleen voor het beeld; de decoder
 krijgt altijd het onbewerkte geluid. Met een Yaesu-radio op CAT toont de waterfall ook het ontvangstfilter van de radio, om de paar seconden bijgewerkt: buiten de doorlaat is hij gedimd, met de breedte en IF-shift onderaan (de breedte in Hz is bekend voor de FT-950); de handmatige notch is een rode lijn en de contour een violette band. Luistert de decoder naar de SDR, dan staat het er niet.</p>
 """),
-    ("🖥 De zes schermen", "Ruimte", """
+    ("🖥 De zeven schermen", "Ruimte", """
 <h3>Ruimte</h3>
 <p>Ruimteweer en de ionosfeer: zon- en ionosfeerwaarden, de NOAA-stormverwachting met het
 27-dagen-vooruitzicht, grafieken (Kp 48 u, Bz 24 u, X-ray 24 u, zon- en bandgeschiedenis, <i>Modelcheck</i>),
@@ -422,6 +446,30 @@ waar een meteoorspoor het signaal weerkaatste; nieuwe paden pulseren. <b>Lagen �
 de vuurbollen (bolides) van de laatste twee jaar van NASA CNEOS, met de grootte naar inslagenergie; bij de
 grootste kunnen meteorieten zijn gevallen. NASA meldt ze pas na enkele weken. Klik op een pad of vuurbol voor
 de details.</p>
+"""),
+    ("🖥 De zeven schermen", "Antennes", """
+<h3>HAM Antenna Designer</h3>
+<p>Het scherm <b>Antennes</b> (Ctrl 7, of <b>HAM Antenna Designer</b> in het tandwielmenu) ontwerpt een antenne voor je tuin en je
+station en berekent wat die doet. Tot en met versie 6.11 was dit een los programma; nu zit het in HAMIOS zelf en is het helemaal
+opnieuw gebouwd. Het staat op zichzelf: het bedient je radio of rotor niet.</p>
+<ul>
+<li><b>Links</b>: antenne, band, frequentie en hoogte, je tuin, je station en kabel. <b>m / ft / inch</b> rekent alle maten om.</li>
+<li><b>Kiezen</b>: 21 antennes voor de gekozen band, van 160 m tot 70 cm en CB (27 MHz), ook luisterantennes zoals de loop op de grond en
+de Beverage. De wolk is de berekende straling; antennes die niet in de tuin passen zijn gemarkeerd.</li>
+<li><b>Ontwerp</b>: de antenne in 3D met lengtes, radialen of tegengewicht, stroom en straling, en de zaaglijst. Sleep om te draaien,
+scroll om te zoomen. <b>PDF</b> maakt een bouwblad, <b>Kopie</b> zet de lijst op het klembord.</li>
+<li><b>Grafieken</b>: richting, hoogte tegen opstraling, SWR, impedantie, Smithkaart en waar het vermogen blijft.</li>
+<li><b>Kabels</b>: demping en velocity factor van 42 kabels, met een teken dat zegt of de datasheet van de fabrikant ze bevestigt.</li>
+<li><b>Kaart</b>: waar de antenne heen straalt, gezien vanaf je QTH.</li>
+<li><b>Aansluiten</b>: welke balun of unun elke antenne nodig heeft, of er een choke bij moet, en waar.</li>
+<li><b>Veiligheid</b>: de veilige afstand bij jouw vermogen en mode, en hoge spanning op de antenne.</li>
+</ul>
+<h4>Hoe goed zijn de getallen?</h4>
+<p>HAMIOS berekent de stroom op elk stukje draad (momentenmethode) en de weerkaatsing van echte grond. Het verlies in de grond onder
+verticals, de wikkelrecepten van baluns en de plek van de choke achter een eindgevoede antenne zijn vuistregels. Huizen, bomen en
+masten zitten niet in de berekening: knip iets langer, meet en kort in.</p>
+<p><b>De veilige afstand is een schatting</b>, uit d = √(30 · P · G) / E, met een voorzichtige limiet van 28 V/m naast de officiële limiet
+van ICNIRP 2020. Heel dicht bij de antenne en op de lage banden is de formule minder zeker: houd daar extra afstand.</p>
 """),
     ("⚙ Instellingen", "Instellingen", """
 <h3>Instellingen</h3>
@@ -568,10 +616,6 @@ _FIX_EN = {
          "<p>The lightning card on the Map view shows the QRN level"),
         ("<p>The panel shows the <b>total discharges</b>", "<p>The card shows the <b>total discharges</b>"),
     ]),
-    "HAM Antenna Designer": (None, [
-        ("The <b>📡 Antenna</b> button in the header opens",
-         "<b>HAM Antenna Designer</b> in the gear menu (top right) opens"),
-    ]),
     "CAT radio interface": (None, [
         ("<h4>Frequency in the header</h4>", "<h4>CAT bar</h4>"),
         ("the current radio frequency appears in the header (polled every 2 seconds).",
@@ -657,10 +701,6 @@ _FIX_NL = {
         ("<li><b>Header-melding (rood)</b> — ⚡ ONWEER X km verschijnt gecentreerd in de header.</li>",
          "<li><b>Melding (rood)</b> — ⚡ ONWEER X km verschijnt onder de <b>bel</b> in de bovenbalk.</li>"),
     ]),
-    "HAM Antenna Designer": (None, [
-        ("Via de knop <b>📡 Antenna</b> in de header opent u",
-         "Via <b>HAM Antenna Designer</b> in het tandwielmenu (rechtsboven) opent u"),
-    ]),
     "CAT radio-interface": (None, [
         ("<h4>Frequentie in header</h4>", "<h4>CAT-balk</h4>"),
         ("verschijnt de actuele frequentie van uw radio in de header",
@@ -698,7 +738,7 @@ FIGURES = [
         ("gear", "Settings, HAM Antenna Designer and more.", "Instellingen, HAM Antenna Designer en meer."),
         ("full", "Full screen (F11).", "Volledig scherm (F11)."),
         ("exit", "Exit HAMIOS 6 (asks first).", "HAMIOS 6 afsluiten (vraagt eerst)."),
-        ("dock", "Dock: the six views (Ctrl 1 … 6).", "Dock: de zes schermen (Ctrl 1 … 6)."),
+        ("dock", "Dock: the seven views (Ctrl 1 … 7).", "Dock: de zeven schermen (Ctrl 1 … 7)."),
         ("overview", "Overview: the propagation overview as a pop-up, on every view.",
                      "Overzicht: het propagatie-overzicht als pop-up, op elk scherm."),
         ("viewbtns", "Buttons of the current view (here: Layers, Briefing, Side panel).",
@@ -755,6 +795,16 @@ FIGURES = [
                   "Omroep (EiBi), nummerstations en digitale modes, met zoeken en filters."),
         ("selected", "Selected: details, Tune, favourite and your notes for that frequency.",
                      "Gekozen: details, Afstemmen, favoriet en je notities bij die frequentie."),
+    ]),
+    ("antennas", "Antennas", "Antennes", [
+        ("left", "Your antenna, garden and station; m / ft / inch converts every size.",
+                 "Je antenne, tuin en station; m / ft / inch rekent alle maten om."),
+        ("scene", "The antenna in 3D: lengths, current or radiation. Drag to turn, scroll to zoom.",
+                  "De antenne in 3D: lengtes, stroom of straling. Sleep om te draaien, scroll om te zoomen."),
+        ("result", "Result, radiation from the side, first hop and the cutting list.",
+                   "Resultaat, straling van opzij, eerste sprong en de zaaglijst."),
+        ("viewbtns", "Choose, Design, Graphs, Cables, Map, Connect and Safety.",
+                     "Kiezen, Ontwerp, Grafieken, Kabels, Kaart, Aansluiten en Veiligheid."),
     ]),
     ("space", "Space", "Ruimte", [
         ("solar", "Solar and ionosphere values.", "Zon- en ionosfeerwaarden."),

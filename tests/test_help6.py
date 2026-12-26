@@ -17,13 +17,13 @@ _app = QApplication.instance() or QApplication([])
 class Help6Tests(unittest.TestCase):
 
     def test_v6_chapters_first_in_both_languages(self):
-        for lang, first, views in (("en", "Welcome to HAMIOS 6", "🖥 The six views"),
-                                   ("nl", "Welkom bij HAMIOS 6", "🖥 De zes schermen"),
-                                   ("de", "Willkommen bei HAMIOS 6", "🖥 Die sechs Ansichten"),
-                                   ("fr", "Bienvenue dans HAMIOS 6", "🖥 Les six vues")):
+        for lang, first, views in (("en", "Welcome to HAMIOS 6", "🖥 The seven views"),
+                                   ("nl", "Welkom bij HAMIOS 6", "🖥 De zeven schermen"),
+                                   ("de", "Willkommen bei HAMIOS 6", "🖥 Die sieben Ansichten"),
+                                   ("fr", "Bienvenue dans HAMIOS 6", "🖥 Les sept vues")):
             tps = help6.topics(lang)
             self.assertEqual(tps[0][1], first)
-            self.assertEqual(sum(1 for c, *_ in tps if c == views), 6, lang)
+            self.assertEqual(sum(1 for c, *_ in tps if c == views), 7, lang)
 
     def test_same_number_of_topics_en_nl(self):
         self.assertEqual(len(help6.topics("en")), len(help6.topics("nl")))

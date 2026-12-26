@@ -29,7 +29,6 @@ a = Analysis(
         ('config/hamios_resources.json',          'config'),
         ('modules',                      'modules'),
         ('hud',                          'hud'),
-        ('tools',                        'tools'),
     # h3 (via timezonefinder < 9) leest bij import zijn eigen pakketversie;
     # timezonefinder 9+ (Python 3.14) heeft h3 niet meer nodig
     ] + (copy_metadata('h3') if importlib.util.find_spec('h3') else []) + copy_metadata('timezonefinder')

@@ -191,7 +191,6 @@ S = {
     "storm.tip.moderate": "<b>G2 Mäßiger Sturm (Kp 6)</b><br>Spürbare KW-Fadeouts auf Polar- und Hochbreitenpfaden.<br>160m/80m/40m stark gedämpft; MUF sinkt.<br>Mehr QRN, Bandrauschen steigt.<br>DX auf den unteren Bändern schwierig; höhere Bänder können öffnen.<br>Polarlicht bis ~55°N.",
     "storm.tip.severe": "<b>G3+ Starker Sturm (Kp ≥7)</b><br><i>NOAA gibt G3–G5 als eine Wahrscheinlichkeit an.</i><br>Zeitweise KW-Fadeouts auf vielen Pfaden.<br>160m bis 20m stark gestört oder zu.<br>Starkes QRN auf allen unteren Bändern; QSOs schwierig.<br>Mögliche GPS-Navigationsfehler.<br>Polarlicht bis ~50°N.",
     "storm.tip.extreme": "<b>G4–G5 Schwerer/Extremer Sturm (Kp ≥8)</b><br><i>NOAA gibt keine eigene Wahrscheinlichkeit an; siehe Zeile G3.</i><br>Großflächige KW-Fadeouts, vollständige Bandschließungen möglich.<br>Alle unteren Bänder (160m–20m) praktisch zu.<br>Hohe Bänder (10m–6m) können über Aurora-E öffnen.<br>Schweres QRN; Satellitensignale gestört.<br>Polarlicht sichtbar bis in mittlere Breiten (~45°N).",
-    "ant.start_failed": "Antenna Designer kann nicht gestartet werden:\n{exe}\n\n{e}",
     "sat.none_selected": "Keine Satelliten ausgewählt — über 'Alle' wählen",
     "prof.save_failed": "✗  Profil '{name}' konnte nicht gespeichert werden",
     "prof.delete_q": "Profil '{name}' löschen?",

@@ -63,6 +63,8 @@ def _targets(w):
             "map": (w.map, "map-sats"), "passes": (v["sats"].passes, "tr"), "doppler": (v["sats"].doppler, "tr"),
             "viewbtns": (panel_btns(), "above"),
         },
+        "antennas": {"left": (v["antennas"].left, "tr"), "scene": (v["antennas"].scene, "tr"),
+                     "result": (v["antennas"].result, "tr"), "viewbtns": (panel_btns(), "above")},
         "listen": {"lists": (v["listen"].panel, "tr"), "selected": (v["listen"].side, "tr")},
         "space": {
             "solar": (v["space"].solar, "tr"), "now": (v["space"].now, "tr"),
@@ -74,7 +76,7 @@ def _targets(w):
 
 
 VIEW_OF = {"window": "map", "map": "map", "layers": "map", "bands": "bands", "console": "console",
-           "sats": "sats", "listen": "listen", "space": "space"}
+           "sats": "sats", "listen": "listen", "space": "space", "antennas": "antennas"}
 
 
 def _marker_pos(w, widget, where):
@@ -174,6 +176,11 @@ def run_language(lang: str) -> int:
                 if cp.work.rows and cp.work.rows[0].w:
                     cp._pick(cp.work.rows[0].w)
                     wait(1)
+            if name == "antennas":
+                ap = w.views["antennas"]
+                ap.model.set(kind="inverted_v", band="40m")
+                ap.show_tool("design")
+                wait(5)
             if name == "listen":
                 lp = w.views["listen"]
                 ev = lp.eibi
