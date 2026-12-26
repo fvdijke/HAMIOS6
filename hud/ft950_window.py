@@ -17,7 +17,7 @@ import math
 import re
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QSpinBox,
                                QToolTip, QVBoxLayout, QWidget)
 
@@ -54,10 +54,11 @@ class Ft950Panel(QWidget):
         self.setMinimumSize(720, 270)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.art = {k.name: D.KnobArt(k) for k in D.KNOBS}
+        self.art = D.Art()
         self.angle = {"DIAL": 0.0, "SELECT": 0.0, "SUB": 0.0}
-        self._static: QPixmap | None = None
-        self._static_key = None
+        self._fine = QTimer(self)                # while the window is being resized: quick, then sharp
+        self._fine.setSingleShot(True)
+        self._fine.timeout.connect(self._sharp)
         self._disp = None
         self._disp_key = None
         self._down: D.Part | None = None
@@ -74,7 +75,8 @@ class Ft950Panel(QWidget):
         m = 10
         k = min((self.width() - 2 * m) / D.W, (self.height() - 2 * m) / D.TOTAL_H)
         k = max(k, .05)
-        return k, (self.width() - D.W * k) / 2, (self.height() - D.TOTAL_H * k) / 2
+        d = self.devicePixelRatioF()             # whole pixels: the pictures stay sharp
+        return k, round((self.width() - D.W * k) / 2 * d) / d, round((self.height() - D.TOTAL_H * k) / 2 * d) / d
 
     def _units(self, pos) -> tuple[float, float]:
         k, x, y = self._place()
@@ -92,8 +94,8 @@ class Ft950Panel(QWidget):
 
     # state → picture ---------------------------------------------------------------
     def lamps(self) -> set:
-        """Lit keys: the function is on (AGC and R.FLT: something else than automatic). Keys that only
-        do something once (METER, CLEAR, GRP) light while pressed, see paintEvent."""
+        """Lit keys: the function is on (AGC and R.FLT: something else than automatic). METER and both
+        CLEAR keys only do something once and have no lamp."""
         st = self.c.st
         if not st["on"]:
             return set()
@@ -112,7 +114,7 @@ class Ft950Panel(QWidget):
 
     def knob_angle(self, name: str) -> float:
         if name in F.LEVELS:
-            return -140 + 280 * self.c.level(name)
+            return F.SWEEP * (self.c.level(name) - .5)
         return self.angle[name]
 
     def _look(self) -> dict:
@@ -129,7 +131,7 @@ class Ft950Panel(QWidget):
         now = self._look()
         for name, v in now.items():
             if v != self._seen.get(name):
-                self.update(self._area(D.BY_NAME[name].bounds().adjusted(-12, -12, 12, 12)))
+                self.update(self._area(D.BY_NAME[name].bounds()))
         self._seen = now
         if self._disp_key is None or self._disp_key[0] != self._display_key():
             self.update(self._area(D.GLASS))
@@ -137,20 +139,13 @@ class Ft950Panel(QWidget):
     def paintEvent(self, ev):
         k, x, y = self._place()
         dpr = self.devicePixelRatioF()
+        if self.art.k and self.art.k[0] != k * dpr:
+            self._fine.start(160)
+            self.art.fit(k * dpr, True, dpr)
+        elif not self.art.k:
+            self.art.fit(k * dpr, False, dpr)
         p = QPainter(self)
-        key = (self.width(), self.height(), dpr)
-        if self._static is None or self._static_key != key:
-            self._static_key = key
-            self._static = QPixmap(round(self.width() * dpr), round(self.height() * dpr))
-            self._static.setDevicePixelRatio(dpr)
-            self._static.fill(Qt.GlobalColor.transparent)
-            w = QPainter(self._static)
-            w.setRenderHint(QPainter.RenderHint.Antialiasing)
-            w.translate(x, y)
-            w.scale(k, k)
-            D.paint_static(w)
-            w.end()
-        p.drawPixmap(0, 0, self._static)
+        self.art.full(p, "front", x, y)
         dk = (self._display_key(), k * dpr)
         if ev.region().intersects(self._area(D.GLASS)):
             if self._disp_key != dk:
@@ -158,18 +153,23 @@ class Ft950Panel(QWidget):
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             g = D.GLASS
             p.drawImage(QRectF(x + g.x() * k, y + g.y() * k, g.width() * k, g.height() * k), self._disp)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(x, y)
-        p.scale(k, k)
         lit, reg = self.lamps(), ev.region()
         for q in D.KEYS:
             down = q is self._down
             if (down or q.name in lit) and reg.intersects(self._area(q.bounds())):
-                D.paint_key(p, q, down, q.name in lit or (down and q.kind == "slot" and self.c.st["on"]))
+                self.art.key(p, q, down, q.name in lit, x, y)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        p.translate(x, y)
+        p.scale(k, k)
         for q in D.KNOBS:
             if reg.intersects(self._area(q.bounds())):
-                self.art[q.name].paint(p, self.knob_angle(q.name), k * dpr)
+                self.art.knob(p, q, self.knob_angle(q.name))
         p.end()
+
+    def _sharp(self):
+        d = self.devicePixelRatioF()
+        self.art.fit(self._place()[0] * d, False, d)
+        self.update()
 
     # mouse ------------------------------------------------------------------------
     def _touch(self, q: D.Part):
@@ -297,7 +297,7 @@ class MenuDialog(QDialog):
         g.addWidget(intro, 0, 0, 1, 3)
         g.addWidget(label(t("ft950.menu.nr"), S.ui_font(13), S.TEXT), 1, 0)
         self.nr = QSpinBox()
-        self.nr.setRange(1, 199)
+        self.nr.setRange(1, F.MENU_LAST)
         self.nr.setValue(nr)
         g.addWidget(self.nr, 1, 1)
         self.read_btn = QPushButton(t("ft950.menu.read"))

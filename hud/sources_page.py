@@ -101,6 +101,24 @@ class SourcesPanel(QWidget):
             line.setStyleSheet("background: rgba(255,255,255,0.06);")
             grid.addWidget(line, row + 1, 0, 1, 4)
             row += 2
+        from modules.antenna.refs import REFS                  # built in: nothing to fetch, but named here
+        head = _lbl(t("src.ant_head"), S.ui_font(12, QFont.Weight.DemiBold), S.ACCENT, wrap=True)
+        head.setContentsMargins(12, 12, 0, 2)
+        grid.addWidget(head, row, 0, 1, 4)
+        row += 1
+        self.refs = []
+        for key, name, site in REFS:
+            info = QVBoxLayout()
+            info.setSpacing(1)
+            info.addWidget(_lbl(name, S.ui_font(13, QFont.Weight.DemiBold), S.TEXT, wrap=True))
+            info.addWidget(_lbl(f"{t('src.ant_' + key)}  ·  {site}", S.ui_font(11), S.MUTED, wrap=True))
+            box = QWidget()
+            box.setLayout(info)
+            box.setStyleSheet("background: transparent;")
+            grid.addWidget(box, row, 0)
+            grid.addWidget(_lbl(t("src.kind.ref"), S.ui_font(12), S.TEXT_2), row, 1)
+            self.refs.append(key)
+            row += 1
         grid.setColumnStretch(0, 1)
         v.addLayout(grid)
 

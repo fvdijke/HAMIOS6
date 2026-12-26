@@ -24,6 +24,7 @@ PLAN = {
     "console": (2, "blur",  ["Full radio panel: VFO A/B, meters, band buttons", "Workable now", "Beam view with rotator",
                              "Selected station, CAT log"]),
     "sats":    (3, "sharp", ["Passes next 24 h with alerts", "Doppler: Tune / Follow", "Sky plot", "Manage satellites (TLE)"]),
+    "antennas": (3, "blur", ["Antenna", "3D", "Result"]),
     "listen":  (3, "blur",  ["EiBi broadcast schedule", "Numbers stations", "Digital modes", "Favourites"]),
     "space":   (3, "blur",  ["Solar / ionosphere", "Storm forecast + 27-day outlook", "Charts", "Ionosondes",
                              "Model vs reality"]),

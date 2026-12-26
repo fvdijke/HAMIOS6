@@ -4,7 +4,7 @@
 # Naast HAMIOS6.spec (Windows), die ongewijzigd blijft. Verschillen:
 #   - geen Tk-bootsplash (PyInstaller ondersteunt die niet op macOS; een .app
 #     hoeft ook niet uit te pakken, dus het eigen opstartscherm staat er meteen)
-#   - geen tools/*.exe; wel tools/HAM_Antenna_Designer als build_antenna_designer.sh die maakte
+#   - geen tools/
 #   - geen UPX; icoon .icns; Info.plist met versie uit modules/version.py
 #
 # Bouwen: packaging/macos/build_macos.sh (maakt een schone export, het icoon en de DMG).
@@ -32,17 +32,14 @@ def R(*p):
     return os.path.join(ROOT, *p)
 
 
-# HAM Antenna Designer (gebouwd door packaging/build_antenna_designer.sh) meenemen als hij er is
-ANTENNA = R('tools', 'HAM_Antenna_Designer')
-antenna_bins = [(ANTENNA, 'tools')] if os.path.isfile(ANTENNA) else []
-
 a = Analysis(
     [R('HAMIOS6.py')],
     pathex=[ROOT],
-    binaries=antenna_bins,
+    binaries=[],
     datas=[
         (R('worldmap_eq.jpg'),        '.'),
         (R('worldmap_eq_hires.jpg'),  '.'),
+        (R('hud/ft950/*.webp'),       'hud/ft950'),    # the FT-950 window
         (R('HAMIOS_LOGO.png'),        '.'),
         (R('hamios.ico'),             '.'),
         (R('config', 'hamios_resources_defaults.json'), 'config'),

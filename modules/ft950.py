@@ -38,8 +38,10 @@ BAND_START = (1_840_000, 3_700_000, 7_100_000, 10_120_000, 14_200_000, 18_130_00
               24_950_000, 28_500_000, 50_150_000)             # VFO-B with [BAND] on
 GROUP_START = (1, 20, 40, 60, 80, 100)                        # memory groups; 100 = P1L
 METERS = {0: "COMP", 1: "ALC", 3: "SWR", 4: "ID", 5: "VDD"}   # MS code → name
+MENU_LAST = 118                                               # highest menu number (EX)
 METER_ORDER = (1, 3, 0, 4, 5)
 METER_READ = {0: "RM3;", 1: "RM4;", 3: "RM6;", 4: "RM7;", 5: "RM8;"}
+SWEEP = 300                                                   # degrees from 0 to 10 on a level knob
 TX_KEYS = ("MOX", "VOX")                                      # can put the transmitter on the air
 HOLD_KEYS = ("POWER", "TUNE", "AGC", "NB", "A>M")             # do something else (or only) when held
 MOMENTARY = ("TXW",)                                          # on while pressed
@@ -78,8 +80,8 @@ def _parse_if(v: str) -> dict:
 
 
 def _parse_cont_f(v: str) -> int:
-    """Contour frequency: some firmware counts in Hz (4 figures), the book in steps of 100 Hz (2)."""
-    return int(v) * (100 if len(v) <= 2 else 1)
+    """Contour frequency: some firmware counts in Hz (4 figures), the book in steps of 100 Hz (01-30)."""
+    return int(v) * (100 if len(v) <= 3 else 1)
 
 
 # read command → (key, conversion), or a function that gives several keys
@@ -433,7 +435,8 @@ class Ft950Control:
             self._set(f"BP01{v // 10:03d};", "BP01", notch_f=v)
         elif self.sel == "cont":
             v = max(100, min(3000, (st["cont_f"] // 100 + n) * 100))
-            txt = f"{v:04d}" if self._cont_n['cont_n1'] > 2 else f"{v // 100:02d}"
+            w = self._cont_n["cont_n1"]
+            txt = f"{v if w > 3 else v // 100:0{w}d}"
             self._set(f"CO01{txt};", "CO01", cont_f=v)
 
     def _turn_sub(self, deg: float):
@@ -468,14 +471,14 @@ class Ft950Control:
         return max(0.0, min(1.0, (self.st[key] - lo) / (hi - lo)))
 
 
-#        key, command, lowest, highest, degrees a step (the scale runs over 280°)
+#        key, command, lowest, highest, degrees a step (the scale runs over SWEEP)
 LEVELS = {
-    "MIC GAIN": ("mic", "MG{:03d};", 0, 255, 280 / 255),
-    "SPEED": ("speed", "KS{:03d};", 4, 60, 280 / 56),
-    "MONI LEVEL": ("monl", "ML1{:03d};", 1, 255, 280 / 254),
-    "SQL": ("sql", "SQ0{:03d};", 0, 255, 280 / 255),
-    "AF GAIN": ("af", "AG0{:03d};", 0, 255, 280 / 255),
-    "RF GAIN": ("rf", "RG0{:03d};", 0, 255, 280 / 255),
+    "MIC GAIN": ("mic", "MG{:03d};", 0, 255, SWEEP / 255),
+    "SPEED": ("speed", "KS{:03d};", 4, 60, SWEEP / 56),
+    "MONI LEVEL": ("monl", "ML1{:03d};", 1, 255, SWEEP / 254),
+    "SQL": ("sql", "SQ0{:03d};", 0, 255, SWEEP / 255),
+    "AF GAIN": ("af", "AG0{:03d};", 0, 255, SWEEP / 255),
+    "RF GAIN": ("rf", "RG0{:03d};", 0, 255, SWEEP / 255),
 }
 
 

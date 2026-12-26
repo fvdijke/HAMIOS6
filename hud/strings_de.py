@@ -720,3 +720,6 @@ from .strings_sdr import SDR as _SDR  # noqa: E402
 T.update(_SDR["de"])
 from .strings_ft950 import FT950 as _FT950  # noqa: E402
 T.update(_FT950["de"])
+# Antenna Designer (hud/strings_antenna.py), the same way
+from .strings_antenna import ANT as _ANT  # noqa: E402
+T.update(_ANT["de"])

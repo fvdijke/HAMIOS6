@@ -1,7 +1,7 @@
 """
-HAMIOS 6 — dock onderaan: wisselen tussen de zes schermen.
+HAMIOS 6 — dock onderaan: wisselen tussen de zeven schermen.
 
-Links de schermknoppen (Map · Bands · Console · Sats · Listen · Space), rechts
+Links de schermknoppen (Map · Bands · Console · Sats · Listen · Space · Antennas), rechts
 een vak voor de paneelknoppen die bij het actieve scherm horen.
 """
 
@@ -15,7 +15,7 @@ from . import style as S
 from .glass import GlassPanel, icon
 from .strings import t
 
-VIEWS = ["map", "bands", "sats", "space", "console", "listen"]
+VIEWS = ["map", "bands", "sats", "space", "console", "listen", "antennas"]
 
 
 class ViewButton(QPushButton):
@@ -30,11 +30,28 @@ class ViewButton(QPushButton):
         self.setAccessibleName(self.text())
         self.setFixedHeight(48)
         self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+        self._fit = 0
+        self._pad, self._gap = self.FITS[0][1:]
         self.setMinimumWidth(self.sizeHint().width())     # nooit afgeknipte namen
 
+    # letter, ruimte links/rechts, ruimte tussen icoon en naam; de laatste: alleen het icoon
+    FITS = ((13, 12, 7), (12, 7, 5), (12, 10, 0))
+
+    def set_fit(self, level: int):
+        """0 = ruim, 1 = krap (kleinere letter), 2 = alleen het icoon (naam als tooltip)."""
+        if level == self._fit:
+            return
+        self._fit = level
+        size, self._pad, self._gap = self.FITS[level]
+        self.setFont(S.ui_font(size, QFont.Weight.DemiBold))
+        self.setToolTip(self.text() if level == 2 else "")
+        self.setMinimumWidth(self.sizeHint().width())
+        self.updateGeometry()
+        self.update()
+
     def sizeHint(self) -> QSize:
-        w = self.fontMetrics().horizontalAdvance(self.text())
-        return QSize(12 + 18 + 7 + w + 12, 48)
+        w = 0 if self._fit == 2 else self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(self._pad + 18 + self._gap + w + self._pad, 48)
 
     def paintEvent(self, _ev):
         p = QPainter(self)
@@ -47,7 +64,7 @@ class ViewButton(QPushButton):
         fg = QColor(S.ACCENT_INK if on else S.TEXT_2)
         # icoon 18×18
         p.save()
-        p.translate(12, (self.height() - 18) / 2)
+        p.translate(self._pad, (self.height() - 18) / 2)
         p.scale(18 / 24, 18 / 24)
         pen = QPen(fg, 1.8 * 24 / 18)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -55,9 +72,11 @@ class ViewButton(QPushButton):
         p.setPen(pen)
         p.drawPath(self._icon)
         p.restore()
+        if self._fit == 2:
+            return
         p.setPen(fg)
         p.setFont(self.font())
-        p.drawText(QRectF(12 + 18 + 7, 0, self.width(), self.height()),
+        p.drawText(QRectF(self._pad + 18 + self._gap, 0, self.width(), self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
 
 
@@ -145,6 +164,7 @@ class Dock(GlassPanel):
         seg = GlassPanel(radius=14, fill=QColor(255, 255, 255, 10), stroke=QColor(0, 0, 0, 0))
         sl = QHBoxLayout(seg)
         sl.setContentsMargins(4, 4, 4, 4)
+        self._seg_lay = sl
         sl.setSpacing(2)
         self.buttons: dict[str, ViewButton] = {}
         for key in VIEWS:
@@ -194,13 +214,22 @@ class Dock(GlassPanel):
         self.layout().activate()
 
     def fit_width(self, available: int) -> int:
-        """Breedte voor het venster: met namen als dat past, anders compact."""
-        if self._compact:
-            self.set_compact(False)
-        w = self.preferred_width()
-        if w > available:
-            self.set_compact(True)
+        """Breedte voor het venster: alle namen als dat past; anders rechts alleen iconen,
+        dan de schermknoppen krapper en als laatste ook die alleen als icoon."""
+        for compact, level in ((False, 0), (True, 0), (True, 1), (True, 2)):
+            for b in self.buttons.values():
+                b.set_fit(level)
+            if self._compact != compact:
+                self.set_compact(compact)
             w = self.preferred_width()
+            if w <= available:
+                break
+        for lay in (self._seg_lay, self._panel_lay):       # Qt remembers old sizes until told
+            lay.invalidate()
+            lay.activate()
+            lay.parentWidget().updateGeometry()
+        self.layout().invalidate()
+        self.layout().activate()
         return w
 
     def preferred_width(self) -> int:

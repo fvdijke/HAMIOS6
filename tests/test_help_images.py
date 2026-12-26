@@ -62,7 +62,7 @@ class HelpFigureTests(unittest.TestCase):
             w.resize(1600, 1000)
             w.show()
             try:
-                for v in ("bands", "console", "sats", "listen", "space", "map"):
+                for v in ("bands", "console", "sats", "listen", "space", "antennas", "map"):
                     w.dock.select(v)                         # alle schermen opgebouwd
                 app.processEvents()
                 targets = M._targets(w)

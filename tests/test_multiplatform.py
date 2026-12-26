@@ -95,15 +95,6 @@ class OsInfoTests(unittest.TestCase):
         self.assertEqual(osinfo.serial_example(3, "linux"), "/dev/ttyUSB0")
         self.assertTrue(osinfo.serial_example(3, "darwin").startswith("/dev/cu."))
 
-    def test_antenna_designer(self):
-        with tempfile.TemporaryDirectory() as base:
-            self.assertTrue(osinfo.antenna_designer_path(base, "win32").endswith(".exe"))
-            self.assertIsNone(osinfo.antenna_designer_path(base, "darwin"))
-            os.makedirs(os.path.join(base, "tools"))
-            exe = os.path.join(base, "tools", "HAM_Antenna_Designer")
-            open(exe, "w").close()
-            self.assertEqual(osinfo.antenna_designer_path(base, "linux"), exe)
-
 
 class BootSplashTests(unittest.TestCase):
     """pyi_splash alleen gebruiken als de Windows-EXE het plaatje echt toont (M16)."""

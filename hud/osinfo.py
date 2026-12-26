@@ -7,7 +7,6 @@ de Windows-versie niet verandert.
 
 from __future__ import annotations
 
-import os
 import sys
 
 
@@ -25,16 +24,6 @@ def serial_example(n: int = 3, platform: str | None = None) -> str:
     if plat.startswith("linux"):
         return "/dev/ttyUSB0"
     return f"COM{n}"
-
-
-def antenna_designer_path(base: str, platform: str | None = None) -> str | None:
-    """Pad naar de HAM Antenna Designer voor dit systeem, of None als die er (nog) niet is."""
-    plat = platform or sys.platform
-    name = "HAM_Antenna_Designer.exe" if plat == "win32" else "HAM_Antenna_Designer"
-    path = os.path.join(base, "tools", name)
-    if plat == "win32":
-        return path                      # Windows: zoals altijd (foutmelding als hij ontbreekt)
-    return path if os.path.isfile(path) else None
 
 
 def fix_mac_check_layout(app, platform: str | None = None) -> bool:

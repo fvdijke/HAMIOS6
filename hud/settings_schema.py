@@ -263,7 +263,7 @@ def build() -> list[Tab]:
             ], extra="theme_actions"),
             Section("6:set6.start", [
                 F("start_view", "choice", "6:set6.start_view",
-                  options=[(k, f"6:view.{k}") for k in ("map", "bands", "console", "sats", "listen", "space")]),
+                  options=[(k, f"6:view.{k}") for k in ("map", "bands", "console", "sats", "listen", "space", "antennas")]),
                 F("show_splash", "check", "about.splash"),
             ]),
             Section("sec.profiles", [], extra="profiles", wide=True),

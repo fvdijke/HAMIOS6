@@ -214,6 +214,11 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self._press("CONT"), ["CO0001;"])
         self.c.turn("SELECT", 9)
         self.assertEqual(self.sent[-1].cmds, ["CO0116;"])
+        self.c.apply(F.parse("CO00;", "001"))                  # three figures, still steps of 100 Hz
+        self.c.apply(F.parse("CO01;", "020"), self.sent[-1])
+        self.assertEqual(self.c.st["cont_f"], 2000)
+        self.c.turn("SELECT", 9)
+        self.assertEqual(self.sent[-1].cmds, ["CO01021;"])
 
     def test_sub_knob(self):
         self.c.turn("SUB", 9)
@@ -342,7 +347,8 @@ class WindowTests(unittest.TestCase):
             st.update(on)
             self.assertIn(name, panel.lamps())
             self.assertIn(name, panel._look())                    # so a change repaints the key
-        self.assertTrue(all(k.lamp for k in KEYS if k.kind == "slot"))
+        self.assertEqual({k.name for k in KEYS if k.kind == "slot" and not k.lamp},
+                         {"METER", "CLEAR", "CLAR CLEAR"})        # these only do something once
 
     def test_fast_turning_sends_the_last_value(self):
         st = self.w.control.st

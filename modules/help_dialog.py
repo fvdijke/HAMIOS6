@@ -463,21 +463,6 @@ op alle banden (2200m t/m 23cm).</p>
 <p>Standaard ingeschakeld: de modus wordt automatisch op USB gezet bij klikken.</p>
 """),
 
-    ("📐 Antenne", "HAM Antenna Designer", """
-<h3>HAM Antenna Designer</h3>
-<p>Via de knop <b>📡 Antenna</b> in de header opent u de meegeleverde <b>HAM Antenna Designer</b>
-(apart venster, volgt de taal van HAMIOS).</p>
-<ul>
-<li><b>20+ gedocumenteerde ontwerpen</b>: verticals, dipolen, EFHW, loops, Yagi, Moxon, quad,
-  J-pole en SWL-ontvangstantennes — met onderbouwde formules en bouwadvies.</li>
-<li><b>Draadlengtes</b> met de juiste correctie voor geïsoleerde draad; bandplan van IARU-regio 1 of 2.</li>
-<li><b>SWR</b> (uit de complexe impedantie, achter de balun/unun), <b>SWR-sweep</b>, Smith-diagram en
-  <b>stralingspatronen</b> boven echte bodem.</li>
-<li><b>Aanpasnetwerken</b> met E12-waarden en <b>kabelverlies</b> voor 44 kabeltypes (inclusief extra
-  verlies door SWR).</li>
-<li>Antennetekeningen in 2D/3D, dag/nacht-thema, printbare SVG-export.</li>
-</ul>
-"""),
 
     # ── CAT ───────────────────────────────────────────────────────────────────
     ("📟 CAT", "CAT radio-interface", """
@@ -616,6 +601,17 @@ endpoints (bijv. spiegelservers, backup-API's).</p>
 <p>Alle externe verbindingen verlopen via standaard HTTPS/WebSocket. Het programma verstuurt geen
 persoonlijke gegevens; alleen voor <i>Mijn signaal</i> wordt uw roepnaam als zoekterm naar
 PSKReporter en wspr.live gestuurd.</p>
+<h4>Antenna Designer</h4>
+<p>Ingebouwde gegevens, er wordt niets opgehaald:</p>
+<ul>
+<li><b>Belden · Times Microwave · SSB-Electronic · Messi & Paoloni · CommScope · DX Engineering</b> (belden.com · timesmicrowave.com · ssb-electronic.de · messi.it · commscope.com · dxengineering.com) — datasheets voor kabeldemping en velocity factor</li>
+<li><b>ICNIRP 2020 · Antennebureau</b> (icnirp.org · antennebureau.nl) — limieten voor de veilige afstand</li>
+<li><b>L. B. Cebik W4RNL · ARRL Antenna Book</b> (antenna2.github.io/cebik · arrl.org) — lengtes, maten van Moxon en quad, SWR-verlies, polaire schaal</li>
+<li><b>KK5JY (loop on ground)</b> (kk5jy.net/LoG) — ontvangst met een loop op de grond</li>
+<li><b>K9YC · K6JCA (common-mode chokes)</b> (k9yc.com · k6jca.blogspot.com) — chokes en hun plek</li>
+<li><b>ITU-R P.372 (radio noise)</b> (itu.int) — ruis van apparaten op de banden</li>
+<li><b>CEPT (CB band, 26.965–27.405 MHz)</b> (docdb.cept.org) — frequenties van de CB-band</li>
+</ul>
 """),
 ]
 
@@ -1044,21 +1040,6 @@ on all bands (2200m through 23cm).</p>
 <p>Enabled by default: mode is automatically set to USB when clicking.</p>
 """),
 
-    ("📐 Antenna", "HAM Antenna Designer", """
-<h3>HAM Antenna Designer</h3>
-<p>The <b>📡 Antenna</b> button in the header opens the bundled <b>HAM Antenna Designer</b>
-(separate window, follows the HAMIOS language).</p>
-<ul>
-<li><b>20+ documented designs</b>: verticals, dipoles, EFHW, loops, Yagi, Moxon, quad, J-pole and SWL
-  receiving antennas — with sound formulas and building advice.</li>
-<li><b>Wire lengths</b> with the correct correction for insulated wire; band plan of IARU region 1 or 2.</li>
-<li><b>SWR</b> (from the complex impedance, behind the balun/unun), <b>SWR sweep</b>, Smith chart and
-  <b>radiation patterns</b> over real ground.</li>
-<li><b>Matching networks</b> with E12 values and <b>cable loss</b> for 44 cable types (including the
-  extra loss due to SWR).</li>
-<li>Antenna drawings in 2D/3D, day/night theme, printable SVG export.</li>
-</ul>
-"""),
     ("📟 CAT", "CAT radio interface", """
 <h3>CAT radio interface</h3>
 <p>CAT (Computer Aided Transceiver) lets HAMIOS tune your radio and read its frequency.
@@ -1173,6 +1154,17 @@ satellite tracking, weather information and more.</p>
 </ul>
 <p>All external connections use standard HTTPS/WebSocket. The program sends no personal data; only
 for <i>My signal</i> is your callsign sent as a search term to PSKReporter and wspr.live.</p>
+<h4>Antenna Designer</h4>
+<p>Built-in data, nothing is downloaded:</p>
+<ul>
+<li><b>Belden · Times Microwave · SSB-Electronic · Messi & Paoloni · CommScope · DX Engineering</b> (belden.com · timesmicrowave.com · ssb-electronic.de · messi.it · commscope.com · dxengineering.com) — datasheets for cable loss and velocity factor</li>
+<li><b>ICNIRP 2020 · Antennebureau</b> (icnirp.org · antennebureau.nl) — limits for the safe distance</li>
+<li><b>L. B. Cebik W4RNL · ARRL Antenna Book</b> (antenna2.github.io/cebik · arrl.org) — lengths, Moxon and quad sizes, SWR loss, polar scale</li>
+<li><b>KK5JY (loop on ground)</b> (kk5jy.net/LoG) — receiving with a loop on the ground</li>
+<li><b>K9YC · K6JCA (common-mode chokes)</b> (k9yc.com · k6jca.blogspot.com) — chokes and where they belong</li>
+<li><b>ITU-R P.372 (radio noise)</b> (itu.int) — man-made noise on the bands</li>
+<li><b>CEPT (CB band, 26.965–27.405 MHz)</b> (docdb.cept.org) — frequencies of the CB band</li>
+</ul>
 """),
 ]
 

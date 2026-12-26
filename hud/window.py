@@ -173,7 +173,6 @@ class HudWindow(QMainWindow):
         from .help_page import HelpScreen
         self.help = HelpScreen(root)
         self.help.closed.connect(self._settings_closed)
-        self._antenna_proc = None
         if core is not None:
             from .alerts_popup import AlertsPopup
             from .settings_page import SettingsScreen
@@ -233,6 +232,9 @@ class HudWindow(QMainWindow):
             if key == "space":
                 from .space_page import SpacePage
                 return SpacePage(self.core, par)
+            if key == "antennas":
+                from .antenna_page import AntennaPage
+                return AntennaPage(self.core, par)
         return create_view(key, par)
 
     # ── schermen ──────────────────────────────────────────────────────────────
@@ -465,8 +467,7 @@ class HudWindow(QMainWindow):
         m.setFont(S.ui_font(13))
         m.addAction(t("menu.settings"), self.open_settings)
         m.addAction(t("menu.help"), self.open_help)
-        if self._antenna_exe() is not None:          # macOS/Linux: pas als die geport is
-            m.addAction(t("menu.antenna"), self.open_antenna_designer)
+        m.addAction(t("menu.antenna"), self.open_antenna_designer)
         m.addSeparator()
         m.addAction(t("menu.fullscreen"),
                     lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen())
@@ -505,30 +506,9 @@ class HudWindow(QMainWindow):
     def open_help(self, topic: str | None = None):
         self._open_sheet(self.help, topic)
 
-    @staticmethod
-    def _antenna_exe():
-        """Pad naar de Antenna Designer voor dit systeem (None: nog niet voor macOS/Linux)."""
-        import sys
-        from modules._appdir import APP_DIR
-        from .osinfo import antenna_designer_path
-        return antenna_designer_path(getattr(sys, "_MEIPASS", APP_DIR))
-
     def open_antenna_designer(self):
-        """De HAM Antenna Designer (eigen programma, eigen venster), zoals in v5."""
-        import os
-        import subprocess
-        from modules.i18n import get_language
-        if self._antenna_proc is not None and self._antenna_proc.poll() is None:
-            return
-        exe = self._antenna_exe()
-        if exe is None:
-            return
-        try:
-            self._antenna_proc = subprocess.Popen([exe, "--lang", get_language()],
-                                                  cwd=os.path.dirname(exe))
-        except OSError as e:
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "HAM Antenna Designer", tr("ant.start_failed", exe=exe, e=e))
+        """The Antenna Designer is one of the views (until 6.11 it was a program of its own)."""
+        self.dock.select("antennas")
 
     def _on_language(self, _lang: str):
         """Taal gewijzigd: na het sluiten van Instellingen één keer vragen of
@@ -721,6 +701,8 @@ class HudWindow(QMainWindow):
             self.digi_window.rx.stop()                   # geluidskaart vrijgeven
         if getattr(self, "sdr_window", None) is not None:
             self.sdr_window.stop()                       # ontvanger en geluid vrijgeven
+        if hasattr(self.views.get("antennas"), "model"):
+            self.views["antennas"].model.stop()
         self.hide()
         QApplication.processEvents()
         # CAT: COM-poort netjes sluiten, maar hooguit 1 s wachten (lopende vraag aan de radio)

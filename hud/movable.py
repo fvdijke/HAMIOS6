@@ -20,7 +20,7 @@ from typing import Callable
 
 from PySide6.QtCore import Qt, QObject, QEvent, QPoint, QRect, QRectF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QWidget, QHBoxLayout
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QWidget
 
 from . import style as S
 from .strings import t
@@ -359,13 +359,34 @@ class Mover(QObject):
         return False
 
 
+def widen_list(box: QWidget):
+    """The opened list of a dropdown (box = its frame): never cut off names in a narrow dropdown."""
+    combo = box.parentWidget()
+    view = combo.view()
+    need = view.sizeHintForColumn(combo.modelColumn()) + 4
+    if combo.count() > combo.maxVisibleItems():
+        need += view.verticalScrollBar().sizeHint().width()
+    scr = combo.screen()
+    if need > box.width():
+        x = box.x()
+        if scr is not None:
+            area = scr.availableGeometry()
+            need = min(need, area.width())
+            x = max(area.left(), min(x, area.right() + 1 - need))
+        box.setGeometry(x, box.y(), need, box.height())
+
+
 class _FrontFilter(QObject):
     """Application-wide: a mouse press anywhere in a movable panel brings that panel to the
     front. The panel's parent remembers it (_front_panel), so a relayout that raises the
-    panels in their fixed order puts it back on top (see HudWindow._layout)."""
+    panels in their fixed order puts it back on top (see HudWindow._layout).
+    Also: the opened list of a dropdown is made wide enough for its texts."""
 
     def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
+        et = ev.type()
+        if et == QEvent.Type.Show and isinstance(obj, QFrame) and isinstance(obj.parentWidget(), QComboBox):
+            widen_list(obj)
+        elif et == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
             w = obj
             while w is not None:
                 if getattr(w, "_mover", None) is not None:

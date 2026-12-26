@@ -1,33 +1,35 @@
 """
-HAMIOS 6 — draws the FT-950 front panel with QPainter (no images, no web engine).
+HAMIOS 6 — the picture of the FT-950 front panel.
 
-Everything is in panel units: the front is 1840 × 580 (about 5 a millimetre), (0, 0) top left;
+The case, keys and knobs are pictures in hud/ft950, made by tools/render_ft950.py from a model of the radio. The
+display is drawn live. Everything is in panel units: the front is 1840 × 580 (about 5 a millimetre), (0, 0) top left;
 the feet reach down to TOTAL_H. The caller scales the painter.
 
-    paint_static(p)              what never changes: front, lettering, keys at rest, knob seats
-    paint_key(p, part, …)        one key again, pressed and/or lit
-    KnobArt(part)                a knob: turning grip and fixed light
-    paint_display(p, control)    the display
-    PARTS                        every key and knob with its place (also for the mouse)
+    PARTS                every key and knob with its place (for the mouse, and for the renderer)
+    Art                  the pictures at the size of the window: front, a key pressed or lit, a knob at an angle
+    display_image(c, k)  the display
 """
 
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QPixmap, QRadialGradient)
+                           QPen, QPixmap)
 
 from modules import ft950 as F
+
+PICS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ft950")
 
 W, H = 1840, 580
 TOTAL_H = 672                                       # with the feet
 
-INK, GOLD = "#d6d8d4", "#d2b77e"
-BLUE, WHITE, GREEN, RED, OFF = "#7db4ff", "#e6f6f4", "#3fb23c", "#ef2f26", "#0c0e10"
+INK = "#d6d8d4"
+BLUE, WHITE, GREEN, RED, OFF = "#6fb9ea", "#dcf1f5", "#4db445", "#ea2f34", "#040606"
 SANS = ["Eurostile", "Helvetica Neue", "Arial", "Liberation Sans", "DejaVu Sans"]
 SLAB = ["Rockwell", "Clarendon", "Roboto Slab", "Georgia", "DejaVu Serif"]
 NOPEN = Qt.PenStyle.NoPen
@@ -38,47 +40,6 @@ def col(c: str, a: float = 1.0) -> QColor:
     q = QColor(c)
     q.setAlphaF(a)
     return q
-
-
-def _stops(g, stops):
-    g.setCoordinateMode(g.CoordinateMode.ObjectMode)         # 0…1 over the shape it fills
-    for s in stops:
-        g.setColorAt(s[0], col(*s[1:]))
-    return QBrush(g)
-
-
-def lin(*stops, d=(0, 0, 0, 1)) -> QBrush:
-    return _stops(QLinearGradient(*d), stops)
-
-
-def rad(*stops, f=(.5, .5)) -> QBrush:
-    return _stops(QRadialGradient(QPointF(.5, .5), .5, QPointF(*f)), stops)
-
-
-G = dict(
-    panel=lin((0, "#3a3d40"), (.1, "#2e3133"), (.55, "#26282a"), (1, "#1b1d1e")),
-    lower=lin((0, "#36393b"), (.12, "#2b2d2f"), (.7, "#232527"), (1, "#191a1c")),
-    strip=lin((0, "#8d9195"), (.08, "#55595c"), (.2, "#3b3e41"), (.85, "#2f3234"), (1, "#17181a")),
-    metal=lin((0, "#c3c7ca"), (.5, "#777b7f"), (1, "#393c3f")),
-    edge=lin((0, "#8a8e92"), (.5, "#5c6063"), (1, "#2a2c2e")),
-    key=lin((0, "#5e6266"), (.14, "#44474a"), (.55, "#303335"), (1, "#1e2022")),
-    dark=lin((0, "#3d4043"), (.15, "#2a2c2e"), (.8, "#1a1b1d"), (1, "#111213")),
-    blue=lin((0, "#b9cdfa"), (.3, "#7f9ff0"), (1, "#4a69c8")),
-    recess=lin((0, "#050505"), (.3, "#151617"), (1, "#2a2c2e")),
-    bevel_l=lin((0, "#17181a"), (1, "#4a4e51"), d=(0, 0, 1, 0)),
-    bevel_r=lin((0, "#5a5e61"), (1, "#1c1d1f"), d=(0, 0, 1, 0)),
-    foot=lin((0, "#0a0a0b"), (.18, "#3e4144"), (.32, "#232527"), (.75, "#131415"), (1, "#050505"), d=(0, 0, 1, 0)),
-    foot_v=lin((0, "#000000", .85), (.35, "#000000", 0), (.9, "#000000", 0), (1, "#000000", .6)),
-    light=lin((0, "#ffffff", .34), (.35, "#ffffff", .05), (.6, "#000000", .1), (1, "#000000", .6), d=(.2, 0, .8, 1)),
-    light_inv=lin((0, "#000000", .7), (.5, "#000000", .15), (1, "#ffffff", .28), d=(.2, 0, .8, 1)),
-    face=rad((0, "#34373a"), (.7, "#292b2d"), (.95, "#1d1f20"), (1, "#101112"), f=(.4, .3)),
-    cap=rad((0, "#3f4245"), (.65, "#2b2d30"), (1, "#141516"), f=(.36, .26)),
-    skirt=rad((0, "#1a1b1c"), (.75, "#1f2123"), (.92, "#34373a"), (1, "#0a0a0b")),
-    dimple=rad((0, "#050506"), (.55, "#141516"), (.85, "#2f3235"), (1, "#4b4f52"), f=(.42, .3)),
-    hole=rad((0, "#000000"), (.7, "#080808"), (1, "#2a2a2a")),
-    shadow=rad((0, "#000000", .62), (.7, "#000000", .3), (1, "#000000", 0)),
-    shine=lin((0, "#ffffff", .085), (.45, "#ffffff", .02), (.46, "#ffffff", 0), (1, "#ffffff", 0), d=(0, 0, .35, 1)),
-)
 
 
 def _fill(b) -> QBrush:
@@ -159,27 +120,7 @@ def text(p, x, y, s, size=13.5, c=INK, width=0.0, align="c", fit=0.0, slab=False
     p.restore()
 
 
-def glow(p, x, y, rx, ry, c, a=.55):
-    g = QRadialGradient(QPointF(.5, .5), .5)
-    circle(p, x, y, rx, _stops(g, ((0, c, a), (.45, c, a * .55), (1, c, 0))), ry=ry)
-
-
-def brushed(p, r, strength):
-    """Light on a turned surface: thin sectors whose brightness follows the angle."""
-    n = 96
-    for i in range(n):
-        a = i * 360 / n
-        t = math.radians(a + 180 / n)
-        v = (abs(math.cos(t + .62)) ** 9 + .35 * abs(math.sin(t + .45)) ** 14) * strength
-        if v < .006:
-            continue
-        q = QPainterPath(QPointF(0, 0))
-        q.arcTo(QRectF(-r, -r, 2 * r, 2 * r), 90 - a, -(360 / n + .5))
-        q.closeSubpath()
-        shape(p, q, col("#ffffff", min(1, v)))
-
-
-# ── the parts and their places ───────────────────────────────────────────────
+# ── the parts and their places (measured on a photo of the radio) ─────────────
 @dataclass(frozen=True)
 class Part:
     name: str
@@ -190,18 +131,17 @@ class Part:
     h: float
     label: tuple = ()
     lamp: str = ""                  # colour when lit
-    skew: int = 0
     fill: str = "dark"
-    size: float = 13.5
-    r: float = 0                    # knobs
-    teeth: int = 0
+    size: float = 15
+    r: float = 0                    # knobs: what the mouse can grab
     r_in: float = 0                 # knob ring: only outside this radius
+    cut: tuple = (0, 0, 0, 0)       # slanted sides: left top, right top, right bottom, left bottom moved in
 
     def bounds(self) -> QRectF:
-        m = self.r if self.kind == "knob" else 0
-        if m:
-            return QRectF(self.x - m - 2, self.y - m - 2, 2 * m + 4, 2 * m + 4)
-        g = 16 if self.lamp else 6 + abs(self.skew)
+        if self.kind == "knob":
+            m = self.r + 14
+            return QRectF(self.x - m, self.y - m, 2 * m, 2 * m)
+        g = 11
         return QRectF(self.x - self.w / 2 - g, self.y - self.h / 2 - g, self.w + 2 * g, self.h + 2 * g)
 
     def hit(self, x: float, y: float) -> bool:
@@ -210,68 +150,77 @@ class Part:
         return abs(x - self.x) <= self.w / 2 + 3 and abs(y - self.y) <= self.h / 2 + 3
 
 
-ORANGE, LIME, TXRED = "#ff6a1c", "#8fe32c", "#ff3126"
+ORANGE, LIME, TXRED = "#ff6a1c", "#a8e82c", "#ff3126"
 PARTS: list[Part] = []
 
 
 def _build():
     add = PARTS.append
 
-    def slot(name, x, y, w=52, h=28, lamp=ORANGE):
+    def slot(name, x, y, w=45, h=24, lamp=ORANGE):
         add(Part(name, "slot", x, y, w, h, lamp=lamp))
 
-    add(Part("POWER", "power", 80, 139, 84, 118))
-    for n, x, y, lamp in (("ANT 1-2", 201, 95, ""), ("MOX", 280, 95, TXRED), ("TUNE", 201, 181, ""),
-                          ("VOX", 280, 181, TXRED)):
-        add(Part(n, "round", x, y, 54, 54, lamp=lamp))
-    for i, n in enumerate(F.BANDS):
-        add(Part(n, "band", 1431 + i % 3 * 91, 71 + i // 3 * 41, 82, 32, (n, F.ENTRY_KEY.get(n, ""))))
-    for n, x, y, lab, sz in (("SSB", 1702, 91, ("SSB",), 15), ("AM/FM", 1766, 91, ("AM", "/FM"), 14),
-                             ("CW", 1702, 174, ("CW",), 15), ("RTTY/PKT", 1766, 174, ("RTTY", "/PKT"), 13)):
-        add(Part(n, "text", x, y, 50, 70, lab, size=sz))
-    for i, n in enumerate(("MONI", "PROC", "SPOT", "BK-IN", "KEYER", "AGC")):
-        slot(n, 68 + i * 81, 290)
-    slot("METER", 195, 394)
-    for i, n in enumerate(("SHIFT", "WIDTH", "CONT")):
-        slot(n, 584 + i * 70, 284, 46)
-    for i, n in enumerate(("NOTCH", "\u00b5-TUNE", "CLEAR")):
-        slot(n, 584 + i * 70, 353, 46)
-    add(Part("A RX", "bar", 884, 253, 62, 15, lamp=LIME))
-    add(Part("A TX", "bar", 1238, 253, 62, 15, lamp=TXRED))
-    add(Part("B RX", "bar", 1600, 338, 42, 13, lamp=LIME))
-    add(Part("B TX", "bar", 1804, 338, 42, 13, lamp=TXRED))
-    for n, x, fill in (("STO", 812, "blue"), ("RCL", 873, "blue"), ("FAST", 1241, "dark"), ("LOCK", 1302, "dark")):
-        add(Part(n, "text", x, 299, 52, 36, (n,), fill=fill, size=14.5 if fill == "blue" else 13))
-    for i, (left, right) in enumerate((("NAR", "A>B"), ("SPLIT", "A<>B"), ("TXW", "V/M"), ("C.S", "M>A"),
-                                       ("MENU", "A>M"))):
-        w, y, sk = (62, 56, 56, 62, 78)[i], 349 + 48 * i, (0, 0, 0, 8, 14)[i]
-        add(Part(left, "text", 786 + w / 2, y, w, 33, (left,), skew=sk, size=14))
-        add(Part(right, "text", 1328 - w / 2, y, w, 33, (right,), skew=-sk, size=14))
-    for n, x, y in (("ATT", 1398, 285), ("IPO", 1500, 285), ("R.FLT", 1398, 352), ("NB", 1500, 352)):
-        slot(n, x, y, 70)
-    for n, x in (("RX CLAR", 1614), ("TX CLAR", 1702), ("CLAR CLEAR", 1788)):
-        slot(n, x, 288, 60)
-    for n, x, y in (("BAND", 1589, 394), ("GRP", 1813, 394), ("MHz", 1589, 543), ("MCH", 1813, 543)):
-        slot(n, x, y, 30)
+    def text_key(n, x0, x1, y0, y1, fill="dark", size=14.5, cut=(0, 0, 0, 0)):
+        add(Part(n, "text", (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, (n,), fill=fill, size=size, cut=cut))
 
-    def knob(name, x, y, r, teeth, r_in=0.0):
-        add(Part(name, "knob", x, y, 2 * r, 2 * r, r=r, teeth=teeth, r_in=r_in))
-    knob("DIAL", 1057, 402, 157, 132)
-    knob("SELECT", 654, 487, 76, 84)
-    knob("SUB", 1701, 460, 103, 104)
-    knob("MIC GAIN", 326, 390, 43, 44)
-    knob("SPEED", 462, 390, 43, 44)
-    knob("MONI LEVEL", 326, 524, 43, 44)
-    knob("SQL", 462, 524, 43, 44)
-    knob("RF GAIN", 1449, 490, 77, 90, 56)
-    knob("AF GAIN", 1449, 490, 55, 64)
+    add(Part("POWER", "power", 78, 134.5, 55, 101))
+    for n, x, y, lamp in (("ANT 1-2", 199, 91, ""), ("MOX", 271, 91, TXRED), ("TUNE", 199, 175, ""),
+                          ("VOX", 271, 175, TXRED)):
+        add(Part(n, "round", x, y, 38, 38, lamp=lamp))
+    for i, n in enumerate(F.BANDS):
+        add(Part(n, "band", 1416.5 + i % 3 * 94.5, 64.5 + i // 3 * 41.5, 73, 22, (n, F.ENTRY_KEY.get(n, ""))))
+    for n, x, y, lab, sz in (("SSB", 1692.5, 87, ("SSB",), 17), ("AM/FM", 1757, 87, ("AM", "/FM"), 16),
+                             ("CW", 1692.5, 169, ("CW",), 17), ("RTTY/PKT", 1757, 169, ("RTTY", "/PKT"), 15)):
+        add(Part(n, "text", x, y, 42, 60, lab, size=sz))
+    for i, n in enumerate(("MONI", "PROC", "SPOT", "BK-IN", "KEYER", "AGC")):
+        slot(n, 65 + i * 79.4, 286)
+    slot("METER", 185, 388.5, lamp="")
+    for i, n in enumerate(("SHIFT", "WIDTH", "CONT")):
+        slot(n, 565 + i * 70, 286)
+    for i, n in enumerate(("NOTCH", "\u00b5-TUNE", "CLEAR")):
+        slot(n, 565 + i * 70, 352, lamp="" if n == "CLEAR" else ORANGE)
+    add(Part("A RX", "bar", 844, 257, 63, 17, lamp=LIME))
+    add(Part("A TX", "bar", 1229, 257, 61, 17, lamp=TXRED))
+    add(Part("B RX", "bar", 1603, 338.5, 47, 16, lamp=LIME))
+    add(Part("B TX", "bar", 1778, 338.5, 49, 16, lamp=TXRED))
+    text_key("STO", 770, 818, 283, 313, "blue", 15.5)
+    text_key("RCL", 833, 889, 283, 313, "blue", 15.5, (0, 0, 17, 0))
+    text_key("FAST", 1187, 1239, 283, 313, cut=(0, 0, 0, 14))
+    text_key("LOCK", 1255, 1302, 283, 313)
+    for n, x0, x1, y0, y1, c in (("NAR", 792, 860, 334, 365, (0, 0, 9, 0)), ("SPLIT", 792, 846, 380, 411, (0, 0, 0, 0)),
+                                 ("TXW", 792, 852, 427, 458, (0, 5, 0, 0)), ("C.S", 792, 870, 482, 507, (0, 10, 0, 0)),
+                                 ("MENU", 792, 898, 531, 556, (0, 12, 0, 0))):
+        text_key(n, x0, x1, y0, y1, cut=c)
+    for n, x0, x1, y0, y1, c in (("A>B", 1213, 1281, 334, 365, (0, 0, 0, 7)), ("A<>B", 1227, 1281, 380, 411, (0, 0, 0, 0)),
+                                 ("V/M", 1221, 1281, 427, 458, (5, 0, 0, 0)), ("M>A", 1202, 1281, 475, 506, (12, 0, 0, 0)),
+                                 ("A>M", 1176, 1281, 525, 556, (14, 0, 0, 0))):
+        text_key(n, x0, x1, y0, y1, cut=c)
+    for n, x, y in (("ATT", 1379, 286), ("IPO", 1487, 286), ("R.FLT", 1379, 352), ("NB", 1487, 352)):
+        slot(n, x, y, 68)
+    for n, x in (("RX CLAR", 1600), ("TX CLAR", 1692), ("CLAR CLEAR", 1785)):
+        slot(n, x, 286, 53, lamp="" if n == "CLAR CLEAR" else ORANGE)
+    for n, x, y in (("BAND", 1579, 388), ("GRP", 1804, 388), ("MHz", 1579, 540), ("MCH", 1804, 540)):
+        slot(n, x, y, 28, 27)
+
+    def knob(name, x, y, r, r_in=0.0):
+        add(Part(name, "knob", x, y, 2 * r, 2 * r, r=r, r_in=r_in))
+    knob("DIAL", 1040, 400, 152)
+    knob("SELECT", 636, 487, 68)
+    knob("SUB", 1693, 464, 97)
+    knob("MIC GAIN", 314, 384, 47)
+    knob("SPEED", 458, 384, 47)
+    knob("MONI LEVEL", 314, 518, 47)
+    knob("SQL", 458, 518, 47)
+    knob("RF GAIN", 1433, 488, 74, 55)
+    knob("AF GAIN", 1433, 488, 55)
 
 
 _build()
 BY_NAME = {q.name: q for q in PARTS}
 KNOBS = [q for q in PARTS if q.kind == "knob"]
 KEYS = [q for q in PARTS if q.kind != "knob"]
-GLASS = QRectF(360, 54, 970, 154)
+GLASS = QRectF(355, 44, 960, 163)
+SMALL = ("MIC GAIN", "SPEED", "MONI LEVEL", "SQL")
 
 
 def part_at(x: float, y: float) -> Part | None:
@@ -281,411 +230,110 @@ def part_at(x: float, y: float) -> Part | None:
     return None
 
 
-# ── keys ─────────────────────────────────────────────────────────────────────
-def _arrow_label(p, name, size, c):
-    """A ▸ B and A ⇄ B: the arrows drawn, not every font has them."""
-    a, b = name[0], name[-1]
-    both = "<" in name
-    d = 16 if both else 12
-    text(p, -d, size * .36, a, size, c)
-    text(p, d, size * .36, b, size, c)
-    if both:
-        for y, s in ((-3, 1), (3, -1)):
-            line(p, -5, y, 5, y, c, 1.2)
-            shape(p, poly((5 * s, y), (1.5 * s, y - 2.6), (1.5 * s, y + 2.6)), c)
-    else:
-        shape(p, poly((-3, -4.5), (3.5, 0), (-3, 4.5)), c)
+# ── the pictures (made by tools/render_ft950.py) ─────────────────────────────
+TILT = .13                                          # the camera looks a little from above: z high = TILT·z lower
+SWEEP = F.SWEEP
+#            repeats in a turn, pictures within one repeat
+TURNS = {"DIAL": (36, 4), "SUB": (28, 4), "SELECT": (24, 4), "RF GAIN": (24, 4), "AF GAIN": (72, 2), "SMALL": (48, 2)}
+#          pointer: radius and height at the foot and at the front
+MARKS = {"SMALL": (42.5, 20, 30.5, 57), "AF GAIN": (52.5, 42, 43.5, 88), "RF GAIN": (66, 21, 58, 25)}
+CUP_AT, CUP_Z, CUP_R = 61, 130, 38                  # finger hollow of the dial
 
 
-def _skewed(w, h, skew, inset):
-    a, b, s = w / 2 - inset, h / 2 - inset, skew
-    return poly((-a, -b), (a, -b), (a + max(s, 0), b), (-a + min(s, 0), b))
+def area(q: Part) -> QRectF:
+    """Square round a knob, as it is in the pictures."""
+    m = q.r + 14
+    return QRectF(q.x - m, q.y - m + 5, 2 * m, 2 * m)
 
 
-def paint_key(p: QPainter, q: Part, down=False, lit=False):
-    p.save()
-    p.translate(q.x, q.y)
-    w, h = q.w, q.h
-    dy = 1.6 if down else 0.0
-    if q.kind == "slot":
-        rect(p, -w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 5, G["recess"], col("#4b4e51", .7), .8)
-        p.translate(0, dy)
-        rect(p, -w / 2, -h / 2, w, h, 3, G["edge"])
-        rect(p, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 2, G["key"])
-        line(p, -w / 2 + 3, -h / 2 + 1.4, w / 2 - 3, -h / 2 + 1.4, col("#e4e7e9", .75), 1.2)
-        s = min(26, w - 12)
-        if lit:
-            glow(p, 0, 0, s * .72, 9, q.lamp, .3)
-        rect(p, -s / 2, -4.5, s, 9, 1.5, "#0d0e0f")
-        rect(p, -s / 2 + 1.2, -3.3, s - 2.4, 6.6, 1, q.lamp if lit else "#565a5d")
-        line(p, -s / 2 + 2, -2.2, s / 2 - 2, -2.2, col("#ffffff", .3), .8)
-    elif q.kind == "text":
-        shape(p, _skewed(w, h, q.skew, -3), "#070708", "#45484b", .8)
-        p.translate(0, dy)
-        shape(p, _skewed(w, h, q.skew, 0), G["edge"])
-        shape(p, _skewed(w, h, q.skew, 1.6), G[q.fill])
-        line(p, -w / 2 + 3, -h / 2 + 1, w / 2 - 3, -h / 2 + 1, col("#ffffff", .45), 1)
-        c = "#f6f9ff" if q.fill == "blue" else INK
-        if ">" in q.name:
-            _arrow_label(p, q.name, q.size, c)
-        else:
-            n = len(q.label)
-            for i, s in enumerate(q.label):
-                text(p, 0, (i - (n - 1) / 2) * (q.size + 1.5) + q.size * .36, s, q.size, c, fit=w - 7)
-    elif q.kind == "round":
-        circle(p, 0, 0, 27, G["recess"], "#54575a", .9)
-        p.translate(0, dy)
-        circle(p, 0, 1, 22.5, "#000000")
-        circle(p, 0, 0, 22, G["cap"], col("#85898c", .55), .9)
-        circle(p, 0, 0, 17, None, col("#000000", .5), .8)
-        circle(p, -5, -9, 10, col("#ffffff", .1), ry=5)
-        if q.lamp:
-            if lit:
-                glow(p, 0, 0, 10, 10, q.lamp, .35)
-            rect(p, -5, -5, 10, 10, 2, "#0a0a0a")
-            rect(p, -3.6, -3.6, 7.2, 7.2, 1.2, "#ff4030" if lit else "#4e4142")
-    elif q.kind == "bar":
-        rect(p, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 4, G["recess"], "#4a4d50", .7)
-        if lit:
-            glow(p, 0, 0, w * .58, h * .85, q.lamp, .3)
-        p.translate(0, dy)
-        rect(p, -w / 2, -h / 2, w, h, 2.5, q.lamp if lit else "#8d92a3")
-        rect(p, -w / 2 + 2, -h / 2 + 1.5, w - 4, h * .32, 1.5, col("#ffffff", .38))
-        rect(p, -w / 2, h / 2 - 3.5, w, 3.5, 2, col("#000000", .25))
-    elif q.kind == "band":
-        rect(p, -41, -16, 82, 32, 5, "#040405", "#75797c", 1)
-        p.translate(0, dy)
-        rect(p, -38, -13, 76, 26, 3.5, G["edge"])
-        rect(p, -36.6, -11.6, 73.2, 23.2, 2.6, G["dark"])
-        line(p, -34, -12, 34, -12, col("#ffffff", .5), 1)
-        name, fig = q.label
-        text(p, -9 if fig else 0, 5, name, 14, fit=46, spacing=0)
-        if fig == ".":
-            circle(p, 27, 0, 2, "#e8483a")
-        elif fig:
-            text(p, 27, 5, fig, 13.5, "#e8483a")
-    elif q.kind == "power":
-        p.translate(-42, -59)
-        rect(p, 0, 0, 84, 118, 8, G["recess"], "#64686b", 1)
-        rect(p, 7, 7, 70, 104, 5, "#020202")
-        p.translate(0, dy)
-        rect(p, 11, 10, 62, 97, 4, G["dark"])
-        k = QPainterPath(QPointF(11, 14))
-        k.quadTo(11, 10, 15, 10)
-        k.lineTo(69, 10)
-        k.quadTo(73, 10, 73, 14)
-        k.lineTo(73, 22)
-        k.quadTo(42, 29, 11, 22)
-        shape(p, k, col("#ffffff", .13))
-        rect(p, 13, 86, 58, 19, 2, col("#54585b", .5))
-        for i in range(4):
-            line(p, 20, 89 + i * 4, 64, 89 + i * 4, col("#000000", .55), 1.1)
-        c = "#f0412f" if lit else "#7a3a33"
-        if lit:
-            glow(p, 42, 56, 18, 18, "#ff3a2a", .2)
-        ring = QPainterPath()
-        ring.arcMoveTo(QRectF(30.5, 45.8, 23, 23), 47)
-        ring.arcTo(QRectF(30.5, 45.8, 23, 23), 47, -274)
-        shape(p, ring, None, c, 3)
-        shape(p, poly((42, 41), (42, 54), close=False), None, c, 3)
-    p.restore()
+def picture(name: str) -> QImage:
+    im = QImage(os.path.join(PICS, name + ".webp"))
+    if im.isNull():
+        raise FileNotFoundError(name)
+    return im.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
 
 
-# ── knobs ────────────────────────────────────────────────────────────────────
-def _knurl(r0, r1, n) -> tuple[QPainterPath, QPainterPath]:
-    hi, lo = QPainterPath(), QPainterPath()
-    s = 360 / n
-    for i in range(n):
-        for q, b, c in ((hi, i * s, (i + .34) * s), (lo, (i + .56) * s, (i + 1) * s)):
-            q.addPath(poly(polar(r0, b), polar(r1, b), polar(r1, c), polar(r0, c)))
-    return hi, lo
+class Art:
+    """The pictures at the size of the window. Front and keys are scaled as a whole: every pixel fits."""
 
+    def __init__(self):
+        self.k = None
+        self.dpr = 1.0
+        self._full = {n: picture(n) for n in ("front", "lit", "down", "downlit")}
+        self._knob = {n: picture("knob_" + n.split()[0].lower()) for n in TURNS}
+        self._cup = picture("cup")
+        self.pix: dict = {}
 
-class KnobArt:
-    """The grip turns, the light on it stays. The fixed part is kept as a picture per scale."""
+    def fit(self, k: float, fast=False, dpr=1.0):
+        """k: pixels of the screen in one panel unit; dpr: pixels in one unit of the window."""
+        if (k, fast) == self.k:
+            return
+        self.k, self.dpr = (k, fast), dpr
+        how = Qt.TransformationMode.FastTransformation if fast else Qt.TransformationMode.SmoothTransformation
+        keep = Qt.AspectRatioMode.IgnoreAspectRatio
 
-    def __init__(self, q: Part):
-        self.q = q
-        r = q.r
-        self.r1 = {"DIAL": r, "RF GAIN": 73, "AF GAIN": 55}.get(q.name, r * .93 if q.name in ("SELECT", "SUB") else 37)
-        self.r0 = {"DIAL": 136, "RF GAIN": 61, "AF GAIN": 44}.get(q.name, r * .74 if q.name in ("SELECT", "SUB")
-                                                                  else 28.5)
-        self.hi, self.lo = _knurl(self.r0, self.r1, q.teeth)
-        self.pointer = {"RF GAIN": (57, 73), "AF GAIN": (24, 53)}.get(
-            q.name, None if q.name in ("DIAL", "SELECT", "SUB") else (11, 36))
-        self._pix: QPixmap | None = None
-        self._k = 0.0
+        def scaled(im, w, h):
+            return QPixmap.fromImage(im.scaled(max(2, round(w * k)), max(2, round(h * k)), keep, how))
+        self.pix = {n: scaled(im, W, TOTAL_H) for n, im in self._full.items()}
+        for n, im in self._knob.items():
+            m, a = TURNS[n][1], area(BY_NAME["SQL" if n == "SMALL" else n]).width()
+            self.pix[n] = [scaled(im.copy(i * im.height(), 0, im.height(), im.height()), a, a) for i in range(m)]
+        self.pix["cup"] = scaled(self._cup, 2 * CUP_R + 4, 2 * CUP_R + 4)
 
-    def _top(self, p):
-        """Light, cap and rings: everything that does not turn."""
-        n, r0, r1 = self.q.name, self.r0, self.r1
-        circle(p, 0, 0, r1, G["light"])
-        if n == "DIAL":
-            circle(p, 0, 0, 157, None, col("#5b5f62", .6), .9)
-            circle(p, 0, 0, 137, "#020202")
-            circle(p, 0, 0, 135, G["metal"])
-            circle(p, 0, 0, 135, col("#000000", .4))
-            circle(p, 0, 0, 132.5, G["face"])
-            r, i = 127.0, 0
-            while r > 6:
-                circle(p, 0, 0, r, None, col("#ffffff" if i % 2 else "#000000", .06), .5)
-                r, i = r - 3.1, i + 1
-            brushed(p, 131, .12)
-            circle(p, 0, 0, 124, None, col("#000000", .6), 1.6)
-            circle(p, 0, 0, 122.4, None, col("#93979a", .35), .8)
-        elif n in ("SELECT", "SUB"):
-            circle(p, 0, 0, r0 + 1.5, "#040405")
-            circle(p, 0, 0, r0, G["metal"])
-            circle(p, 0, 0, r0, col("#000000", .45))
-            circle(p, 0, 0, r0 - 2, G["face"])
-            brushed(p, r0 - 2, .13)
-            circle(p, 0, 0, r0 - 7, None, col("#000000", .55), 1.2)
-            circle(p, 0, 0, r0 - 8.2, None, col("#8b8f92", .4), .7)
-        elif n == "RF GAIN":
-            circle(p, 0, 0, 61, "#1d1f21", "#73777a", .9)
-        else:
-            circle(p, 0, 0, r0 + .5, "#050505")
-            circle(p, 0, 0, r0 - .5, G["cap"])
-            brushed(p, r0 - 1, .15)
-            circle(p, 0, 0, r0 - 1.4, None, col("#a0a4a7", .5), .8)
+    def full(self, p: QPainter, name: str, x: float, y: float, r: QRectF | None = None):
+        """The front, or one key of another state (r: its place), pixel for pixel; x, y: corner of the panel
+        in the window. p is not scaled."""
+        im, k, d = self.pix[name], self.k[0], self.dpr
+        q = im.rect() if r is None else QRectF(r.x() * k, r.y() * k, r.width() * k, r.height() * k)\
+            .toAlignedRect().intersected(im.rect())
+        p.drawPixmap(QRectF(x + q.x() / d, y + q.y() / d, q.width() / d, q.height() / d), im, QRectF(q))
 
-    def paint(self, p: QPainter, angle: float, scale: float):
-        r = self.q.r
-        if self._pix is None or self._k != scale:
-            n = max(8, math.ceil((2 * r + 4) * scale))
-            self._pix, self._k = QPixmap(n, n), scale
-            self._pix.fill(Qt.GlobalColor.transparent)
-            w = QPainter(self._pix)
-            w.setRenderHint(QPainter.RenderHint.Antialiasing)
-            w.translate(n / 2, n / 2)
-            w.scale(scale, scale)
-            self._top(w)
-            w.end()
+    def key(self, p: QPainter, q: Part, down: bool, lit: bool, x: float, y: float):
+        self.full(p, "downlit" if down and lit else "down" if down else "lit", x, y, q.bounds())
+
+    def knob(self, p: QPainter, q: Part, angle: float):
+        """The picture with the ribs nearest to this angle, turned the last bit. The light stays."""
+        kind = "SMALL" if q.name in SMALL else q.name
+        n, m = TURNS[kind]
+        step = 360 / n / m
+        i = round(angle / step)
+        a = area(q)
+        z = {"DIAL": 60, "SUB": 55, "SELECT": 50, "AF GAIN": 70, "RF GAIN": 22, "SMALL": 35}[kind] * TILT
         p.save()
-        p.translate(self.q.x, self.q.y)
-        if self.q.name == "AF GAIN":
-            circle(p, 3, 5, 57, col("#000000", .45))
-        circle(p, 0, 0, self.r1, "#1b1d1e")
-        p.save()
-        p.rotate(angle)
-        shape(p, self.hi, col("#7d8185", .62))
-        shape(p, self.lo, col("#000000", .85))
+        p.translate(q.x, q.y + z)
+        p.rotate(angle - i * step)
+        p.translate(-q.x, -q.y - z)
+        im = self.pix[kind][i % m]
+        p.drawPixmap(a, im, QRectF(im.rect()))
         p.restore()
-        half = self._pix.width() / scale / 2
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        p.drawPixmap(QRectF(-half, -half, 2 * half, 2 * half), self._pix, QRectF(self._pix.rect()))
-        if self.pointer:
-            a, b = self.pointer
-            p.rotate(angle)
-            rect(p, -2.3, -b - .8, 4.6, b - a + 1.6, 1, col("#000000", .6))
-            rect(p, -1.5, -b, 3, b - a, .8, "#f0efe9")
-            rect(p, -1.5, -b, 3, (b - a) * .45, .8, "#e5402f")
-        elif self.q.name == "DIAL":                         # finger dimple: moves, but its light stays
-            p.translate(*polar(84, angle + 161))
-            circle(p, 0, 0, 34, G["light_inv"])
-            circle(p, 0, 0, 32, "#060607")
-            circle(p, 0, 0, 30.5, G["dimple"])
-            circle(p, 0, 0, 20, None, col("#000000", .5), 1)
-            glow(p, 6, 15, 16, 8, "#ffffff", .2)
-            circle(p, 0, 0, 32.6, None, col("#9a9ea1", .55), .9)
-        p.restore()
+        if q.name == "DIAL":
+            x, y = polar(CUP_AT, angle + 180)
+            im, b = self.pix["cup"], CUP_R + 2
+            p.drawPixmap(QRectF(q.x + x - b, q.y + y + CUP_Z * TILT - b, 2 * b, 2 * b), im, QRectF(im.rect()))
+        elif kind in MARKS:
+            self._mark(p, q, kind, angle)
 
+    @staticmethod
+    def _mark(p, q, kind, angle):
+        """The red and white line on the side of a knob; at the bottom it is in the shade."""
+        r0, z0, r1, z1 = MARKS[kind]
+        up = .5 + .5 * math.cos(math.radians(angle))
+        light = .42 + .58 * up
+        (x0, y0), (x1, y1) = polar(r0, angle), polar(r1, angle)
+        a = QPointF(q.x + x0, q.y + y0 + z0 * TILT)
+        b = QPointF(q.x + x1, q.y + y1 + z1 * TILT)
+        cut = a + (b - a) * (0 if kind == "RF GAIN" else .72)
 
-# ── what never changes ───────────────────────────────────────────────────────
-def _scale_marks(p, x, y, r0, r1):
-    for i in range(11):
-        a = -140 + 28 * i
-        (x0, y0), (x1, y1) = polar(r0, a), polar(r1 if i % 5 else r1 + 2, a)
-        line(p, x + x0, y + y0, x + x1, y + y1, col(INK, .85), 1.2 if i % 5 else 1.9)
-
-
-def _jack(p, x, y, r):
-    p.save()
-    p.translate(x, y)
-    circle(p, 2, 5, r * 1.25, G["shadow"])
-    circle(p, 0, 0, r, G["dark"], "#686c6f", 1)
-    circle(p, 0, 0, r * .8, G["metal"], col("#e8ebec", .7), .8)
-    circle(p, 0, 0, r * .66, "#3a3d40")
-    circle(p, 0, 0, r * .58, G["hole"])
-    q = QPainterPath()
-    b = QRectF(-r * .46, -r * .46, r * .92, r * .92)
-    q.arcMoveTo(b, 215)
-    q.arcTo(b, 215, 110)
-    shape(p, q, None, col("#c9a75c", .75), 2)
-    shape(p, poly((-r * .2, -r * .34), (0, -r * .16), (r * .2, -r * .34), close=False), None, col("#8d9093", .7), 1.5)
-    p.restore()
-
-
-def _mic(p, x, y):
-    p.save()
-    p.translate(x, y)
-    circle(p, 3, 8, 56, G["shadow"], ry=53)
-    circle(p, 0, 0, 46, "#0b0b0c", "#5b5e61", 1)
-    circle(p, 0, 0, 43, G["metal"])
-    for i in range(4):
-        circle(p, 0, 0, 42 - 1.6 * i, None, col("#1b1c1d", .7), .6)
-    brushed(p, 43, .55)
-    for r, c in ((35.5, "#d5d9db"), (34, "#4a4d50"), (32.5, "#0d0e0f")):
-        circle(p, 0, 0, r, c)
-    circle(p, 0, 0, 29, G["face"])
-    rect(p, -5, -34, 10, 9, 1.5, "#c8cccf", "#2a2c2e", .8)
-    for px, py in [polar(19, 25.7 + i * 360 / 7) for i in range(7)] + [(0, 0)]:
-        circle(p, px, py, 4.6, "#000000")
-        circle(p, px, py, 3.5, G["metal"])
-        circle(p, px - .8, py - 1, 1.2, "#ffffff")
-    p.restore()
-
-
-def _feet(p):
-    for x in (96, 1516):
-        p.save()
-        p.translate(x, 566)
-        q = QPainterPath()
-        q.addRoundedRect(QRectF(0, -20, 228, 116), 13, 13)
-        shape(p, q, G["foot"])
-        shape(p, q, G["foot_v"])
-        line(p, 4, 76, 224, 76, col("#000000", .7), 1.6)
-        line(p, 4, 77.6, 224, 77.6, col("#6e7275", .5), .8)
-        p.restore()
-
-
-def _grain(p):
-    """Fine texture of the paint."""
-    import random
-    rnd = random.Random(7)
-    img = QImage(128, 128, QImage.Format.Format_ARGB32_Premultiplied)
-    img.fill(Qt.GlobalColor.transparent)
-    for y in range(128):
-        for x in range(128):
-            v = rnd.random()
-            if v > .5:
-                img.setPixelColor(x, y, QColor(255, 255, 255, int((v - .5) * 34)))
-    p.fillRect(QRectF(0, 0, W, H), QBrush(QPixmap.fromImage(img)))
-
-
-def paint_static(p: QPainter):
-    _feet(p)
-    rect(p, -2, -2, W + 4, H + 5, 17, "#060607")
-    clip = QPainterPath()
-    clip.addRoundedRect(QRectF(0, 0, W, H), 15, 15)
-    p.save()
-    p.setClipPath(clip)
-    rect(p, 0, 0, W, H, 0, G["panel"])
-    rect(p, 0, 0, W, 43, 0, G["strip"])
-    for y, c, a in ((3, "#eff2f3", .75), (6, "#0a0a0b", .8), (7.4, "#a3a8ab", .7), (10.4, "#0a0a0b", .8),
-                    (11.8, "#83888b", .6)):
-        line(p, 0, y, W, y, col(c, a), 1.2)
-    line(p, 0, 42, W, 42, "#000000", 2)
-    line(p, 0, 44, W, 44, col("#6b6f72", .6), .9)
-    rect(p, 0, 224, W, H - 224, 0, G["lower"])
-    rect(p, 0, 219, W, 5, 0, "#0a0b0b")
-    line(p, 0, 225, W, 225, col("#aeb3b6", .8), 1.6)
-    line(p, 0, 228, W, 228, col("#5c6063", .6), 1)
-    for x in (540, 768, 1338, 1560):
-        line(p, x, 226, x, H, "#040404", 2.6)
-        line(p, x + 2, 228, x + 2, H, col("#74787b", .55), .9)
-    rect(p, 0, H - 9, W, 9, 0, col("#000000", .4))
-    line(p, 10, H - 2, W - 10, H - 2, col("#5b5f62", .5), 1.2)
-    _grain(p)
-    rect(p, .8, .8, W - 1.6, H - 1.6, 14.5, None, col("#7d8184", .55), 1.2)
-
-    text(p, 472, 36, "YAESU", 23, GOLD, width=114, align="l", slab=True)
-    text(p, 957, 34, "HF/50MHz  TRANSCEIVER", 14.5, GOLD, width=226, align="l")
-    text(p, 1210, 35, "FT-950", 21, GOLD, width=92, align="l")
-    text(p, 1731, 35, "MODE", 14)
-
-    # top left
-    text(p, 80, 68, "ON/OFF")
-    rect(p, 152, 50, 178, 163, 9, col("#000000", .22), "#5a5e61", .9)
-    for s, x, y in (("ANT 1-2", 201, 64), ("MOX", 280, 64), ("TUNE", 201, 143), ("VOX", 280, 143)):
-        text(p, x, y, s)
-    # window
-    rect(p, 338, 48, 1028, 168, 0, "#0c0d0e")
-    shape(p, poly((338, 48), (360, 54), (360, 208), (338, 216)), G["bevel_l"])
-    shape(p, poly((1366, 48), (1330, 54), (1330, 208), (1366, 216)), G["bevel_r"])
-    shape(p, poly((338, 48), (1366, 48), (1330, 54), (360, 54)), "#050506")
-    shape(p, poly((338, 216), (1366, 216), (1330, 208), (360, 208)), "#7d8285")
-    line(p, 338, 216, 1366, 216, col("#c4c9cc", .7), 1.4)
-    rect(p, 1382, 50, 280, 164, 7, col("#000000", .3), "#54585b", .9)
-
-    # lower left
-    rect(p, 16, 238, 508, 76, 7, col("#000000", .17), "#6a6e71", 1)
-    for i, s in enumerate(("MONI", "PROC", "SPOT", "BK-IN", "KEYER", "AGC")):
-        text(p, 68 + i * 81, 262, s)
-    q = QPainterPath(QPointF(17, 350))
-    q.lineTo(17, 345)
-    q.arcTo(QRectF(17, 338, 14, 14), 180, -180)
-    q.lineTo(31, 350)
-    shape(p, q, None, INK, 1.8)
-    rect(p, 15, 347, 4, 8, 1, INK)
-    rect(p, 29, 347, 4, 8, 1, INK)
-    text(p, 75, 351, "PHONES")
-    _jack(p, 69, 392, 29)
-    q = QPainterPath(QPointF(30, 446))
-    q.lineTo(30, 461)
-    q.lineTo(33, 461)
-    q.arcTo(QRectF(25.5, 446, 15, 15), -90, 180)
-    q.closeSubpath()
-    shape(p, q, None, INK, 1.8)
-    text(p, 66, 459, "MIC", 14)
-    _mic(p, 67, 519)
-    rect(p, 150, 340, 90, 84, 6, col("#000000", .25), "#75797c", 1)
-    text(p, 195, 366, "METER")
-    shape(p, poly((166, 484), (182, 484), close=False), None, INK, 1.8)
-    shape(p, poly((169, 484), (182, 475), close=False), None, INK, 1.8)
-    text(p, 206, 485, "KEY", 14)
-    _jack(p, 197, 524, 25)
-    for s, x, y in (("MIC GAIN", 326, 332), ("SPEED", 462, 332), ("MONI", 326, 465), ("SQL", 462, 465)):
-        text(p, x, y, s)
-    # select
-    for i, s in enumerate(("SHIFT", "WIDTH", "CONT")):
-        text(p, 584 + i * 70, 257, s)
-    for i, s in enumerate(("NOTCH", "\u00b5-TUNE", "CLEAR")):
-        text(p, 584 + i * 70, 326, s)
-    text(p, 654, 396, "SELECT", 14)
-    # VFO-A
-    for s, x, sz in (("VFO-A", 802, 10.5), ("RX", 840, 11), ("TX", 1191, 11), ("VFO-A", 1298, 10.5)):
-        text(p, x, 257, s, sz)
-    # gain
-    for s, x, y in (("ATT", 1398, 257), ("IPO", 1500, 257), ("R.FLT", 1398, 324), ("NB", 1500, 324)):
-        text(p, x, y, s)
-    text(p, 1396, 396, "AF GAIN", 13)
-    text(p, 1503, 396, "RF GAIN", 13)
-    circle(p, 1449, 391.5, 6.5, None, INK, 1.5)
-    circle(p, 1449, 391.5, 2.4, INK)
-    line(p, 1434, 391.5, 1439, 391.5, INK, 1.4)
-    line(p, 1459, 391.5, 1464, 391.5, INK, 1.4)
-    # VFO-B
-    shape(p, poly((1572, 266), (1572, 318), (1826, 318), (1826, 266), close=False), None, "#6f7376", 1.1)
-    for s, x in (("RX CLAR", 1614), ("TX CLAR", 1702), ("CLEAR", 1788)):
-        text(p, x, 260, s, 12.5)
-    text(p, 1637, 335, "RX", 11)
-    text(p, 1767, 335, "TX", 11)
-    text(p, 1702, 347, "CLAR/VFO-B", 12.5, fit=92)
-    for s, x, y in (("BAND", 1589, 370), ("GRP", 1813, 370), ("MHz", 1589, 519), ("MCH", 1813, 519)):
-        text(p, x, y, s, 12)
-
-    # seats of the knobs
-    circle(p, 1063, 422, 186, G["shadow"], ry=180)
-    circle(p, 1057, 402, 170, G["edge"])
-    circle(p, 1057, 402, 168, "#17181a")
-    p.setOpacity(.55)
-    circle(p, 1057, 402, 168, G["light_inv"])
-    p.setOpacity(1)
-    circle(p, 1057, 402, 160, "#030303")
-    for k in KNOBS:
-        if k.name in ("DIAL", "AF GAIN"):
-            continue
-        circle(p, k.x + k.r * .1, k.y + k.r * .22, k.r * 1.2, G["shadow"], ry=k.r * 1.18)
-        if k.r == 43:
-            _scale_marks(p, k.x, k.y, 48, 54)
-        elif k.name == "RF GAIN":
-            _scale_marks(p, k.x, k.y, 80, 86)
-        circle(p, k.x, k.y, k.r, G["skirt"], "#000000", 1)
-        circle(p, k.x, k.y, k.r - 1.6, None, col("#6b6f72", .6), .8)
-    for k in KEYS:
-        paint_key(p, k)
-    p.restore()
+        def bar(u, v, c, w):
+            c = QColor(c)
+            pen = QPen(QColor(round(c.red() * light), round(c.green() * light), round(c.blue() * light)), w)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            p.setPen(pen)
+            p.drawLine(u, v)
+        bar(a, b, "#0a0a0b", 5.6)
+        if kind != "RF GAIN":
+            bar(a, cut, "#e23a3c", 3.8)
+        bar(cut, b, "#d9d9d4", 3.8)
 
 
 # ── display (own units 940 × 170, as on the glass) ───────────────────────────
@@ -719,7 +367,7 @@ def _digit(p, x, y, w, h, t, ch, c):
 def _tag(p, x, y, s, c, on=True, w=0.0, h=12.5):
     w = w or len(s) * 7.2 + 8
     rect(p, x - w / 2, y - h / 2, w, h, 1.2, c if on else OFF)
-    text(p, x, y + 3.6, s, 10, "#050607" if on else "#15181b", fit=w - 5, spacing=0)
+    text(p, x, y + 3.6, s, 10, "#050607" if on else "#0a0c0d", fit=w - 5, spacing=0)
 
 
 def _box(p, x, y, s, w, h=12.5):
@@ -885,32 +533,43 @@ def paint_display(p: QPainter, c: F.Ft950Control):
 
 
 def display_image(c: F.Ft950Control, scale: float) -> QImage:
-    """The glass with its display, with a soft glow round the lit parts."""
+    """The glass with its display: phosphor behind smoked glass, with a very soft glow."""
     w, h = max(8, round(GLASS.width() * scale)), max(8, round(GLASS.height() * scale))
     lit = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
     lit.fill(Qt.GlobalColor.transparent)
     p = QPainter(lit)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(scale, scale)
-    p.translate(0, -9)
-    p.scale(1.032, .955)
+    p.translate(8, -13)
+    p.scale(1.012, 1.0)
     paint_display(p, c)
     p.end()
+    p = QPainter(lit)                                       # the fine grid in front of the phosphor
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
+    n = GLASS.width() / 1.6
+    if scale > 1.2:
+        pen = QPen(QColor(0, 0, 0, 34), .55 * scale)
+        p.setPen(pen)
+        for i in range(int(n)):
+            p.drawLine(QPointF(i * 1.6 * scale, 0), QPointF(i * 1.6 * scale, h))
+    p.end()
     out = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
-    out.fill(QColor("#020304"))
+    out.fill(QColor("#020303"))
     p = QPainter(out)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    n = max(2, round(5 * scale))
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+    n = max(2, round(4 * scale))
     smooth = Qt.TransformationMode.SmoothTransformation
     small = lit.scaled(max(1, w // n), max(1, h // n), Qt.AspectRatioMode.IgnoreAspectRatio, smooth)
-    p.setOpacity(.5)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+    p.setOpacity(.28)
     p.drawImage(QRectF(0, 0, w, h), small)
     p.setOpacity(1)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
     p.drawImage(0, 0, lit)
-    p.fillRect(QRectF(0, 0, w, h), G["shine"])
-    p.setPen(QPen(QColor("#000000"), 2 * scale))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawRect(QRectF(0, 0, w, h))
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+    g = QLinearGradient(0, 0, 0, h)                          # the lamp above, faint in the glass
+    for t, a in ((0, 15), (.22, 6), (.5, 1), (1, 0)):
+        g.setColorAt(t, QColor(a, a, round(a * 1.1)))
+    p.fillRect(QRectF(0, 0, w, h), g)
     p.end()
     return out

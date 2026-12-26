@@ -191,7 +191,6 @@ S = {
     "storm.tip.moderate": "<b>G2 Tempête modérée (Kp 6)</b><br>Évanouissements HF notables sur les trajets polaires et de haute latitude.<br>160m/80m/40m fortement atténuées ; la MUF baisse.<br>Plus de QRN, le bruit de bande augmente.<br>DX difficile sur les bandes basses ; les bandes hautes peuvent s'ouvrir.<br>Aurores jusqu'à ~55°N.",
     "storm.tip.severe": "<b>G3+ Tempête forte (Kp ≥7)</b><br><i>La NOAA donne G3–G5 en une seule probabilité.</i><br>Évanouissements HF intermittents sur de nombreux trajets.<br>160m à 20m fortement perturbées ou fermées.<br>Fort QRN sur toutes les bandes basses ; QSO difficiles.<br>Erreurs de navigation GPS possibles.<br>Aurores jusqu'à ~50°N.",
     "storm.tip.extreme": "<b>G4–G5 Tempête sévère/extrême (Kp ≥8)</b><br><i>La NOAA ne donne pas de probabilité séparée ; voir la ligne G3.</i><br>Évanouissements HF étendus, fermetures complètes possibles.<br>Toutes les bandes basses (160m–20m) pratiquement fermées.<br>Les bandes hautes (10m–6m) peuvent s'ouvrir par E auroral.<br>QRN sévère ; signaux satellites perturbés.<br>Aurores visibles jusqu'aux latitudes moyennes (~45°N).",
-    "ant.start_failed": "Impossible de démarrer Antenna Designer :\n{exe}\n\n{e}",
     "sat.none_selected": "Aucun satellite sélectionné — choisissez via « Tous »",
     "prof.save_failed": "✗  Le profil '{name}' n'a pas pu être enregistré",
     "prof.delete_q": "Supprimer le profil '{name}' ?",

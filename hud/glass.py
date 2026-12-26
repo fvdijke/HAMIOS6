@@ -304,7 +304,42 @@ def _icon_antenna():
     return _poly(p, (8, 6), (16, 6))
 
 
+def _icon_antennas():
+    """A beam from above: boom with three elements on a mast."""
+    p = _p()
+    for a, b in (((12, 22), (12, 9)), ((3, 9), (21, 9)), ((5, 5), (5, 13)), ((12, 4), (12, 14)), ((19, 6), (19, 12))):
+        _poly(p, a, b)
+    return p
+
+
+def _icon_cable():
+    p = _p()
+    p.moveTo(2, 19)
+    p.cubicTo(10, 19, 5, 10, 12, 10)
+    p.addRect(QRectF(12, 6, 6, 8))
+    return _poly(p, (18, 10), (22, 10))
+
+
+def _icon_connect():
+    """A ring core with its windings."""
+    p = _circle(_circle(_p(), 12, 12, 8), 12, 12, 3.5)
+    for a, b in (((12, 2.5), (12, 9)), ((12, 15), (12, 21.5)), ((5.3, 5.3), (9.6, 9.6)), ((14.4, 14.4), (18.7, 18.7))):
+        _poly(p, a, b)
+    return p
+
+
+def _icon_shield():
+    p = _poly(_p(), (12, 2.5), (20, 5.5), (20, 11))
+    p.quadTo(20, 18, 12, 21.5)
+    p.quadTo(4, 18, 4, 11)
+    p.lineTo(4, 5.5)
+    p.closeSubpath()
+    _poly(p, (12, 8), (12, 13))
+    return _poly(p, (12, 16), (12, 16.3))
+
+
 ICONS = {
+    "antennas": _icon_antennas, "cable": _icon_cable, "connect": _icon_connect, "shield": _icon_shield,
     "close": _icon_close, "help": _icon_help, "power": _icon_power, "grid": _icon_grid, "star": _icon_star, "antenna": _icon_antenna,
     "layers": _icon_layers, "panel": _icon_panel, "brief": _icon_brief,
     "bolt": _icon_bolt, "search": _icon_search, "bell": _icon_bell, "gear": _icon_gear,

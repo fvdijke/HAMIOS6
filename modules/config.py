@@ -121,6 +121,7 @@ class AppConfig:
     hud_side_tab:       str   = "spots"     # tab in het zijpaneel van de Map view
     last_session:       str   = ""          # "22 Nov 15:30" — voor de begroeting
     listen_favorites:   list  = field(default_factory=list)  # [{"khz", "name", "mode"}] — Listen view
+    antenna_designer:   dict  = field(default_factory=dict)   # Antenna Designer: chosen antenna, station and saved antennas (hud/antenna_model.py)
     listen_on_air:      bool  = True        # Listen/EiBi: alleen wat nu uitzendt
     listen_col_widths:  dict  = field(default_factory=dict)   # Listen: kolombreedtes per lijst
     listen_source:      dict  = field(default_factory=dict)   # per frequency (Hz/100) that listens through the SDR: 'sdr' (else CAT)
