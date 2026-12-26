@@ -9,5 +9,6 @@ REFS = [
     ("listen", "KK5JY (loop on ground)", "kk5jy.net/LoG"),
     ("chokes", "K9YC · K6JCA (common-mode chokes)", "k9yc.com · k6jca.blogspot.com"),
     ("noise", "ITU-R P.372 (radio noise)", "itu.int"),
+    ("hf", "Lucas & Haydon (D-layer absorption) · ITU-R P.1239 (F2 layer)", "itu.int"),
     ("cb", "CEPT (CB band, 26.965–27.405 MHz)", "docdb.cept.org"),
 ]

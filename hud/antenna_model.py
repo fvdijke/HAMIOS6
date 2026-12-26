@@ -12,9 +12,9 @@ from modules.i18n import get_language
 from modules.qthreads import keep_thread_alive
 
 DEFAULTS = {"kind": "dipole", "band": "20m", "f": 14.175, "h": 10.0, "soil": "average", "wire": "bare", "radials": 16, "rlen": 5.0,
-            "multiband": False, "side": 5.0, "power": 100, "duty": "ssb", "cable": "RG-213/U", "run": 25, "unit": "m",
-            "heading": 0, "region": 1, "garden_l": 15, "garden_w": 10, "saved": [], "view": "pick", "mode": "current"}
-DESIGN = ("kind", "band", "f", "h", "soil", "wire", "radials", "rlen", "multiband", "side")     # what a saved antenna holds
+            "multiband": False, "side": 5.0, "elements": 3, "power": 100, "duty": "ssb", "cable": "RG-213/U", "run": 25, "unit": "m",
+            "heading": 0, "region": 1, "garden_l": 15, "garden_w": 10, "saved": [], "view": "pick", "mode": "current", "sky": "night"}
+DESIGN = ("kind", "band", "f", "h", "soil", "wire", "radials", "rlen", "multiband", "side", "elements")     # what a saved antenna holds
 
 
 def num(v: float, n: int = 1) -> str:
@@ -72,7 +72,7 @@ class Out:
         self.heights = np.linspace(lo, max(lo + 8, min(30., 1.6 * A.C / d.f + 6)), 13)
         cols = []
         for h in self.heights:
-            q = D.make(d.kind, d.f, float(h), d.scale, st["wire"], None, st["multiband"], st["side"])
+            q = D.make(d.kind, d.f, float(h), d.scale, st["wire"], None, st["multiband"], st["side"], st["elements"])
             cols.append(A.Result(q, st["soil"], quick=True).dbi(np.maximum(np.arange(61), .5), self.res.az))
         self.maps = np.stack(cols, 1)
         return self
@@ -82,7 +82,12 @@ def analyse(st: dict):
     ground = st["kind"] in ("vertical", "vertical58") and st["h"] < .3
     return A.analyse(st["kind"], round(st["f"], 4), 0. if ground else round(st["h"], 2), st["soil"], st["wire"],
                      (int(st["radials"]), round(st["rlen"], 2)) if ground else None, bool(st["multiband"]) and st["kind"] == "ocf",
-                     round(st["side"], 2) if st["kind"] == "log" else 5.0)
+                     round(st["side"], 2) if st["kind"] == "log" else 5.0, int(st["elements"]) if st["kind"] == "yagi" else 3)
+
+
+def kind_name(kind: str, elements: int = 3) -> str:
+    from .strings import t
+    return t(f"ant.k.{kind}", n=elements) if kind == "yagi" else t(f"ant.k.{kind}")
 
 
 class _Job(QThread):
@@ -156,6 +161,7 @@ class AntennaModel(QObject):
         lo, hi = D.bands(s["region"])[s["band"]]
         if not lo <= s["f"] <= hi:
             s["f"] = round((lo + hi) / 2, 3)
+        s["elements"] = min(max(int(s["elements"]), 2), D.yagi_max(s["band"]))
         lo, hi = self.height_range()
         s["h"] = min(max(s["h"], lo), hi)
 
@@ -187,8 +193,7 @@ class AntennaModel(QObject):
             self._save(self._cfg)
 
     def saved_name(self, it: dict) -> str:
-        from .strings import t
-        return f"{t('ant.k.' + it['kind'])} · {it['band']} · {far(it['h'], self.st['unit'])}"
+        return f"{kind_name(it['kind'], it.get('elements', 3))} · {it['band']} · {far(it['h'], self.st['unit'])}"
 
     def save_design(self):
         it = {k: self.st[k] for k in DESIGN}
@@ -205,7 +210,7 @@ class AntennaModel(QObject):
     def open_design(self, i: int):
         it = self.st["saved"][i]
         if it.get("kind") in D.BY_KEY:
-            self.set(**{k: it[k] for k in DESIGN if k in it})
+            self.set(**{k: it.get(k, DEFAULTS[k]) for k in DESIGN if k in it or k == "elements"})
 
     # ── calculations ──────────────────────────────────────────────────────────
     def current(self) -> bool:
@@ -248,7 +253,7 @@ class AntennaModel(QObject):
     def load_picks(self):
         """Every antenna on this band, one after the other, at its usual height."""
         s = self.st
-        sig = (s["band"], s["soil"], s["region"], s["wire"])
+        sig = (s["band"], s["soil"], s["region"], s["wire"], s["elements"])
         if sig == self._pick_sig:
             return
         if self._pick_job is not None:
@@ -260,7 +265,7 @@ class AntennaModel(QObject):
 
         def work():
             for k in kinds:
-                yield sig, k, A.analyse(k, f, D.default_height(k, f), sig[1], sig[3])
+                yield sig, k, A.analyse(k, f, D.default_height(k, f), sig[1], sig[3], elements=sig[4] if k == "yagi" else 3)
         j = self._pick_job = keep_thread_alive(_Job(work))
         j.out.connect(self._got_pick)
         j.start()

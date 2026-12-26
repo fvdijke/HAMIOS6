@@ -20,7 +20,7 @@ from modules.theme import CHECK_IMG
 
 from . import antenna_views as V
 from . import style as S
-from .antenna_model import AntennaModel, far, length, num
+from .antenna_model import AntennaModel, far, kind_name, length, num
 from .antenna_scene import scene
 from .checks import CHECK_QSS
 from .dock import PanelButton
@@ -133,7 +133,7 @@ class Controls(GlassPanel):
             if last not in (None, k.group):
                 self.kind.insertSeparator(self.kind.count())
             last = k.group
-            self.kind.addItem(t(f"ant.k.{k.key}"), k.key)
+            self.kind.addItem(kind_name(k.key, self.m["elements"]), k.key)
         self.kind.activated.connect(lambda _i: self.m.set(kind=self.kind.currentData()))
         v.addWidget(self.kind)
         row = QHBoxLayout()
@@ -159,7 +159,9 @@ class Controls(GlassPanel):
         self.radials = Dial(t("ant.nradials"), lambda x: f"{x:.0f}", lambda x: self.m.set(radials=int(x)))
         self.rlen = Dial(t("ant.lradials"), lambda x: length(x, unit(), 1), lambda x: self.m.set(rlen=x))
         self.side = Dial(t("ant.part.side"), lambda x: length(x, unit(), 1), lambda x: self.m.set(side=x))
-        for q in (self.h_dial, self.radials, self.rlen, self.side):
+        self.elements = Dial(t("ant.elements"), lambda x: f"{x:.0f}", lambda x: self.m.set(elements=int(x)))
+        self.elements.setToolTip(t("ant.elements_tip"))
+        for q in (self.elements, self.h_dial, self.radials, self.rlen, self.side):
             v.addWidget(q)
         self.multi = QCheckBox(t("ant.multiband"))
         self.multi.toggled.connect(lambda x: self._busy or self.m.set(multiband=x))
@@ -225,8 +227,8 @@ class Controls(GlassPanel):
         if d is None:
             return
         if d < 0:
-            cur = {k: self.m[k] for k in ("kind", "band", "f", "h")}
-            hit = [j for j, it in enumerate(self.m["saved"]) if all(it.get(k) == v for k, v in cur.items())]
+            cur = {k: self.m[k] for k in ("kind", "band", "f", "h", "elements")}
+            hit = [j for j, it in enumerate(self.m["saved"]) if all(it.get(k, 3) == v for k, v in cur.items())]
             if hit:
                 self.m.drop_design(hit[-1])
             self.sync()
@@ -259,6 +261,9 @@ class Controls(GlassPanel):
         self.rlen.setVisible(ground)
         self.side.put(s["side"], 2, 15, .1)
         self.side.setVisible(s["kind"] == "log")
+        self.elements.put(s["elements"], 2, D.yagi_max(s["band"]), 1)
+        self.elements.setVisible(s["kind"] == "yagi")
+        self.kind.setItemText(self.kind.findData("yagi"), kind_name("yagi", s["elements"]))
         self.multi.setChecked(bool(s["multiband"]))
         self.multi.setVisible(s["kind"] == "ocf")
         for c, k in ((self.wire, "wire"), (self.soil, "soil"), (self.region, "region"), (self.duty, "duty"), (self.cable, "cable")):
@@ -271,7 +276,7 @@ class Controls(GlassPanel):
         self.saved.addItem(t("ant.kept") + f" ({len(s['saved'])})", None)
         for i, it in enumerate(s["saved"]):
             self.saved.addItem(self.m.saved_name(it), i)
-        if any(all(it.get(k) == s[k] for k in ("kind", "band", "f", "h")) for it in s["saved"]):
+        if any(all(it.get(k, 3) == s[k] for k in ("kind", "band", "f", "h", "elements")) for it in s["saved"]):
             self.saved.insertSeparator(self.saved.count())
             self.saved.addItem(t("ant.drop"), -1)
         self._busy = False
@@ -292,6 +297,7 @@ class AntennaPage(QWidget):
         self.stack.setStyleSheet("QStackedWidget { background: transparent; }")
         self.scene = V.SceneView(m)
         self.result = V.ResultView(m)
+        self.result.setToolTip(t("ant.hop_tip"))
         self.grid = V.PickGrid(m)
         self.grid.chosen.connect(lambda _k: self.show_tool("design"))
         self.pages: dict = {}
@@ -428,7 +434,7 @@ class AntennaPage(QWidget):
         if self.model.out is None:
             return
         o, u = self.model.out, self.model["unit"]
-        rows = [f"{t('ant.k.' + o.d.kind)} · {self.model['band']}"] + [f"{a}: {b}{' (' + n + ')' if n else ''}" for a, b, n, _c in V.cut_list(o, u)]
+        rows = [f"{kind_name(o.d.kind, self.model['elements'])} · {self.model['band']}"] + [f"{a}: {b}{' (' + n + ')' if n else ''}" for a, b, n, _c in V.cut_list(o, u)]
         rows += [f"{a}: {b}" for a, b in self.sheet_lines()]
         QGuiApplication.clipboard().setText("\n".join(rows))
 
@@ -436,7 +442,7 @@ class AntennaPage(QWidget):
         if self.model.out is None:
             return None
         if not path:
-            name = f"{t('ant.k.' + self.model['kind'])} {self.model['band']}.pdf".replace("/", "-")
+            name = f"{kind_name(self.model['kind'], self.model['elements'])} {self.model['band']}.pdf".replace("/", "-")
             path, _f = QFileDialog.getSaveFileName(self, t("ant.sheet"), name, "PDF (*.pdf)")
             if not path:
                 return None
@@ -448,7 +454,7 @@ class AntennaPage(QWidget):
         w.setPageOrientation(QPageLayout.Orientation.Portrait)
         w.setPageMargins(QMarginsF(14, 14, 14, 14), QPageLayout.Unit.Millimeter)
         w.setResolution(150)
-        w.setTitle(t("ant.k." + self.model["kind"]))
+        w.setTitle(kind_name(self.model["kind"], self.model["elements"]))
         p = QPainter(w)
         k = w.width() / 760
         p.scale(k, k)
@@ -464,12 +470,12 @@ class AntennaPage(QWidget):
         o, u = m.out, m["unit"]
         ink, grey = "#14202b", "#5b6b78"
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        G.text(p, 0, 16, f"{t('ant.k.' + o.d.kind)} · {m['band']}", G.disp(26), ink)
+        G.text(p, 0, 16, f"{kind_name(o.d.kind, self.model['elements'])} · {m['band']}", G.disp(26), ink)
         G.text(p, W, 16, "HAMIOS 6 · Antenna Designer", G.ui(12), grey, "r")
         im = QImage(int(W * 2), 760, QImage.Format.Format_RGB32)         # the scene as a picture: small file, looks as on screen
         q = QPainter(im)
         q.scale(2, 2)
-        scene(q, QRectF(0, 0, W, 380), o.res, self.scene.az, self.scene.el, self.scene.zoom, "current", u)
+        scene(q, QRectF(0, 0, W, 380), o.res, self.scene.az, self.scene.el, self.scene.zoom, "current", u, day=m["sky"] == "day")
         q.end()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawImage(QRectF(0, 40, W, 380), im)
@@ -489,7 +495,7 @@ class AntennaPage(QWidget):
             return y + 14
         y = table(t("ant.cutlist"), V.cut_list(o, u), y)
         y = table(t("ant.result"), self.sheet_lines(), y)
-        for k in ("cut.note", "dg.touch", "dg.line", "dg.storm"):
+        for k in ("cut.place",) * (o.d.kind == "yagi") + ("cut.note", "dg.touch", "dg.line", "dg.storm"):
             s = t("ant." + k) + (f": {t('ant.' + k + '2')}" if k.startswith("dg") else "")
             y += G.wrap(p, 0, y, W, "• " + s, G.ui(11), grey) + 4
         p.setPen(QPen(QColor(grey), .6))

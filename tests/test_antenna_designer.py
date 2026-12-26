@@ -38,6 +38,41 @@ class PhysicsTests(unittest.TestCase):
         self.assertGreater(r.gain, 11)
         self.assertGreater(r.front_back(), 15)
 
+    def test_yagi_of_every_size(self):
+        """More elements: more gain and a longer boom; it stays quiet behind, and a hairpin can match it."""
+        last = boom = 0
+        for n in range(2, 13):
+            r = self._res("yagi", "10m", f=28.4, h=10.6, elements=n)
+            parts = [q for q in r.d.parts if q.role != "boom"]
+            self.assertEqual((len(r.d.wires), len(parts)), (n, n))
+            self.assertEqual([q.at for q in parts], sorted(q.at for q in parts))      # listed as they sit on the boom
+            self.assertGreater(r.gain, last + .1, n)
+            self.assertGreater(r.d.parts[-1].m, boom)
+            self.assertGreater(r.front_back(), 7 if n == 2 else 14, n)
+            self.assertTrue(15 < r.z.real < 60, (n, r.z))
+            self.assertLess(abs(r.z.imag), 3)
+            last, boom = r.gain, r.d.parts[-1].m
+
+    def test_yagi_is_as_good_on_every_band(self):
+        """The thickness of the elements in wavelengths differs per band; the lengths follow it."""
+        for n in (4, 5):
+            g = []
+            for b in ("30m", "20m", "15m", "6m", "2m", "70cm"):
+                lam = D.C / sum(D.BANDS[b]) * 2
+                r = self._res("yagi", b, h=round(lam, 2), elements=min(n, D.yagi_max(b)))
+                g.append(r.gain)
+                self.assertGreater(r.front_back(), 12, (n, b))
+            self.assertLess(max(g) - min(g), .8, (n, g))
+
+    def test_day_and_night(self):
+        """By day the low bands are swallowed, at night the high ones are not sent back."""
+        self.assertGreater(float(A.d_loss(3.65, 30, "day")), 12)
+        self.assertLess(float(A.d_loss(14.1, 30, "day")), 6)
+        self.assertEqual(float(A.d_loss(3.65, 30, "night")), 0)
+        st = {(b, w): A.band_state(sum(D.BANDS[b]) / 2, w) for b in D.BANDS for w in ("day", "night")}
+        self.assertEqual([st[b, "day"] for b in ("160m", "80m", "20m", "15m")], ["damped", "damped", "open", "open"])
+        self.assertEqual([st[b, "night"] for b in ("80m", "40m", "20m", "15m", "10m")], ["open", "open", "fair", "closed", "closed"])
+
     def test_safe_distance_formula(self):
         self.assertAlmostEqual(A.safe_distance(100, 0, 28), (30 * 100) ** .5 / 28, places=2)
         self.assertAlmostEqual(A.e_limit(14.175), 300 / 14.175 ** .7, delta=.5)   # ICNIRP 2020, general public
@@ -70,6 +105,7 @@ class ScreenTests(unittest.TestCase):
         want = [f"ant.{p}.{k.key}" for k in D.KINDS for p in "kw"] + [f"ant.rx.{k.key}" for k in D.KINDS if k.group == "rx"]
         want += [f"ant.{p}.{m}" for m in D.MATCH for p in "mp"] + [f"src.ant_{k}" for k, _n, _s in REFS]
         want += [f"ant.wire.{k}" for k in D.WIRES] + [f"ant.soil.{k}" for k in D.SOILS] + [f"ant.duty.{k}" for k in A.DUTY]
+        want += [f"ant.st.{k}" for k in ("open", "fair", "damped", "closed")] + ["ant.sky.day", "ant.sky.night"]
         for lang, T in ANT.items():
             for k in want:
                 self.assertTrue(T.get(k), f"{lang}: {k}")
@@ -84,15 +120,16 @@ class ScreenTests(unittest.TestCase):
         from modules.i18n import set_language
         langs = ("en", "nl", "de", "fr")
         im = QImage(1300, 760, QImage.Format.Format_ARGB32_Premultiplied)
-        for i, k in enumerate(D.KINDS):
+        for i, (k, n) in enumerate([(k, 3) for k in D.KINDS] + [(D.BY_KEY["yagi"], n) for n in (2, 12)]):
             set_language(langs[i % 4])
             m = AntennaModel(NS(antenna_designer={}), None)
-            m.set(kind=k.key, unit=("m", "ft", "in")[i % 3])
+            m.set(kind=k.key, band="10m" if n != 3 else m["band"], elements=n, unit=("m", "ft", "in")[i % 3])
             m._out = m.out = Out(dict(m.st))
             if i % 4 == 0:
                 m.out.more()
             for part in m.out.d.parts:
                 self.assertIn(f"ant.part.{part.key}", ANT["en"])
+            m.set(sky="day" if i % 2 else "night")
             for view in (V.SceneView(m), V.ResultView(m), V.GraphView(m), V.CableInfo(m), V.MapView(m, lambda: (52., 5.)), V.ConnectView(m), V.SafetyView(m)):
                 p = QPainter(im)
                 try:
@@ -112,6 +149,13 @@ class ScreenTests(unittest.TestCase):
         m.open_design(0)
         self.assertEqual((m["kind"], m["band"]), ("efhw", "40m"))
         self.assertEqual(AntennaModel(cfg, None)["kind"], "efhw")                 # kept in the config
+        m.set(kind="yagi", band="10m", elements=12)
+        m.set(band="40m")
+        self.assertEqual(m["elements"], D.yagi_max("40m"))                        # no boom of a hundred metres
+        old = {k: v for k, v in m.st["saved"][0].items() if k != "elements"}
+        m.st["saved"] = [dict(old, kind="yagi", band="20m", f=14.175)]              # saved by 6.12: three elements
+        m.open_design(0)
+        self.assertEqual((m["kind"], m["elements"]), ("yagi", 3))
         m.stop()
 
     def test_building_sheet(self):

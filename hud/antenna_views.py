@@ -7,7 +7,7 @@ import math
 import os
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QScrollArea, QWidget
 
@@ -18,7 +18,8 @@ from modules.antenna import designs as D
 
 from . import antenna_paint as G
 from . import style as S
-from .antenna_model import far, length, num
+from .antenna_model import far, kind_name, length, num
+from .antenna_garden import Flat, house
 from .antenna_scene import scene
 from .strings import t
 
@@ -141,7 +142,7 @@ class PickGrid(Canvas):
         self.fit()
 
     def thumb(self, k, res, w, h):
-        sig = (self.m._pick_sig, int(w), int(h))
+        sig = (self.m._pick_sig, int(w), int(h), self.m["sky"])
         if sig != self._sig:
             self._sig, self._thumbs = sig, {}
         if k not in self._thumbs:
@@ -153,7 +154,7 @@ class PickGrid(Canvas):
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             r = QRectF(0, 0, w, h)
             G.clip(p, r, 10)
-            scene(p, r, res, thumb=True, labels=False)
+            scene(p, r, res, thumb=True, labels=False, day=self.m["sky"] == "day")
             p.end()
             self._thumbs[k] = pm
             return pm, True
@@ -183,7 +184,7 @@ class PickGrid(Canvas):
                 G.box(p, q, 10, None, G.qc("#ffffff", .1))
             y = r.bottom() - 38
             nw = QFontMetricsF(G.mono(13, G.BOLD)).horizontalAdvance("−10,0 dBi")
-            G.text(p, r.left() + 12, y, t(f"ant.k.{k.key}"), G.disp(15), S.ACCENT if on else S.TEXT, fit=cw - nw - 30)
+            G.text(p, r.left() + 12, y, kind_name(k.key, self.m["elements"]), G.disp(15), S.ACCENT if on else S.TEXT, fit=cw - nw - 30)
             G.text(p, r.left() + 12, y + 20, t(f"ant.w.{k.key}"), G.ui(11), S.MUTED, fit=cw - 24 - (92 if res else 0))
             if res:
                 sx, sy, sz = res.d.size()
@@ -204,6 +205,43 @@ class PickGrid(Canvas):
 
 
 # ── design ─────────────────────────────────────────────────────────────────────
+def sky_switch(view, p, x, y):
+    """Two buttons, moon and sun: the light in the pictures. Returns where they end."""
+    for m in ("night", "day"):
+        s, on = t(f"ant.sky.{m}"), view.m["sky"] == m
+        n = QFontMetricsF(G.ui(12, G.MED)).horizontalAdvance(s) + 42
+        c = QRectF(x, y, n, 26)
+        G.box(p, c, 8, G.qc("#3a2408" if on else "#090d13", .85 if on else .6), G.qc(S.ACCENT, .8) if on else S.FIELD_STROKE)
+        col, A = G.qc(S.ACCENT if on else S.TEXT_2), QPointF(x + 17, y + 13)
+        if m == "day":
+            p.setPen(G.NOPEN)
+            p.setBrush(col)
+            p.drawEllipse(A, 3.4, 3.4)
+            p.setPen(QPen(col, 1.4))
+            for i in range(8):
+                u = QPointF(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4))
+                p.drawLine(A + u * 5.2, A + u * 7.2)
+        else:
+            a, b = QPainterPath(), QPainterPath()
+            a.addEllipse(A, 6, 6)
+            b.addEllipse(A + QPointF(3.2, -2.2), 5.4, 5.4)
+            p.fillPath(a.subtracted(b), col)
+        G.text(p, x + 30, c.center().y(), s, G.ui(12, G.MED), S.ACCENT if on else S.TEXT_2)
+        view.hot.append((c, m))
+        x += n + 6
+    return x
+
+
+def band_pill(p, x, y, m, al="l", when="", back=False):
+    """How this band usually is at this time of the day."""
+    st = A.band_state(m["f"], m["sky"])
+    c = {"open": S.GREEN, "fair": S.AMBER, "damped": S.AMBER, "closed": S.RED}[st]
+    s = f"{m['band']} · {when + ': ' if when else ''}{t('ant.st.' + st)}"
+    if back:                                                        # on a picture: dark behind it, readable by day too
+        G.box(p, QRectF(x, y - 10, QFontMetricsF(G.ui(11, G.DEMI)).horizontalAdvance(s) + 18, 20), 10, G.qc("#090d13", .85))
+    G.pill(p, x, y, s, c, al, G.ui(11, G.DEMI), .3)
+
+
 class SceneView(Canvas):
     """The antenna in 3D: drag to turn, scroll to come closer, double-click to start again."""
     MIN = (460, 360)
@@ -218,11 +256,20 @@ class SceneView(Canvas):
         self.setToolTip("")
         model.changed.connect(self._kind)
         self._last = model["kind"]
+        self._settle = QTimer(self)                                 # all details once you stop turning or moving a slider
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(180)
+        self._settle.timeout.connect(self._finish)
+        self._rough = False
 
     def _kind(self):
         if self.m["kind"] != self._last:
             self._last = self.m["kind"]
             self.reset()
+
+    def _finish(self):
+        self._rough = False
+        self.update()
 
     def reset(self):
         self.az = self.el = None
@@ -234,8 +281,13 @@ class SceneView(Canvas):
         r = QRectF(0, 0, w, h)
         if o is None:
             return self.waiting(p, w, h)
+        now = (id(o), w, h, self.az, self.el, self.zoom, self.m["mode"], self.m["unit"], self.m["sky"])
         fast = self._drag is not None
-        key = (id(o), w, h, self.az, self.el, self.zoom, self.m["mode"], self.m["unit"], fast)
+        if not fast and self._key is not None and now != self._key[:-1] and self.isVisible():
+            self._rough = True
+            self._settle.start()
+        fast = fast or self._rough
+        key = (*now, fast)
         if key != self._key:
             dpr = self.devicePixelRatioF() * self.scale()
             pm = QPixmap(int(w * dpr), int(h * dpr))
@@ -244,7 +296,7 @@ class SceneView(Canvas):
             q = QPainter(pm)
             q.setRenderHint(QPainter.RenderHint.Antialiasing)
             G.clip(q, r, S.RADIUS)
-            scene(q, r, o.res, self.az, self.el, self.zoom, self.m["mode"], self.m["unit"], fast=fast)
+            scene(q, r, o.res, self.az, self.el, self.zoom, self.m["mode"], self.m["unit"], fast=fast, day=self.m["sky"] == "day")
             q.end()
             self._pm, self._key = pm, key
         p.drawPixmap(QPointF(0, 0), self._pm)
@@ -254,24 +306,28 @@ class SceneView(Canvas):
             s, on = t(f"ant.mode.{m}"), self.m["mode"] == m
             n = QFontMetricsF(G.ui(12, G.MED)).horizontalAdvance(s) + 22
             c = QRectF(x, 12, n, 26)
-            G.box(p, c, 8, G.qc(S.ACCENT, .2) if on else G.qc("#090d13", .6), G.qc(S.ACCENT, .8) if on else S.FIELD_STROKE)
+            G.box(p, c, 8, G.qc("#3a2408" if on else "#090d13", .85 if on else .6), G.qc(S.ACCENT, .8) if on else S.FIELD_STROKE)
             G.text(p, c.center().x(), c.center().y(), s, G.ui(12, G.MED), S.ACCENT if on else S.TEXT_2, "c")
             self.hot.append((c, m))
             x += n + 6
-        G.text(p, w - 16, 25, t(f"ant.hint.{self.m['mode']}"), G.ui(11), S.TEXT_2, "r", fit=max(60, w - x - 30))
+        x = sky_switch(self, p, x + 8, 12)
+        if o.d.f < 45:
+            band_pill(p, 14, 54, self.m, when=t(f"ant.sky.{self.m['sky']}"), back=True)
+        soft = "#ffffff" if self.m["sky"] == "day" else S.TEXT_2
+        G.text(p, w - 16, 25, t(f"ant.hint.{self.m['mode']}"), G.ui(11), soft, "r", fit=max(60, w - x - 30))
         if self.m.busy or not self.m.current():
             G.pill(p, w - 16, 52, t("ant.busy"), S.CYAN_LIGHT, "r", G.ui(11, G.DEMI))
-        G.text(p, 16, h - 18, t("ant.hint.view"), G.ui(11), S.MUTED, fit=w - 32)
+        G.text(p, 16, h - 18, t("ant.hint.view"), G.ui(11), soft if self.m["sky"] == "day" else S.MUTED, fit=w - 32)
 
     def hit(self, what):
-        self.m.set(mode=what)
+        self.m.set(**({"sky": what} if what in ("day", "night") else {"mode": what}))
 
     def mousePressEvent(self, ev):
         if self.at(ev) is not None:
             return super().mousePressEvent(ev)
         if ev.button() == Qt.MouseButton.LeftButton and self.m.out:
-            from .antenna_scene import VIEW
-            self._drag = (ev.position(), VIEW.get(self.m.out.d.kind, 203) if self.az is None else self.az, 9 if self.el is None else self.el)
+            from .antenna_scene import TILT, VIEW
+            self._drag = (ev.position(), VIEW.get(self.m.out.d.kind, 203) if self.az is None else self.az, TILT.get(self.m.out.d.kind, 9) if self.el is None else self.el)
 
     def mouseMoveEvent(self, ev):
         if self._drag is None:
@@ -300,6 +356,7 @@ def cut_list(o, unit):
     """(name, amount and length, remark, colour) of everything to cut."""
     d = o.d
     out = []
+    many, k = sum(q.key == "director" for q in d.parts) > 1, 0
     for q in d.parts:
         c = {"radial": G.COPPER, "counterpoise": G.COPPER, "reflector": S.CYAN, "director": S.GREEN, "radiator": S.ACCENT}.get(q.role, "#a9b6c1")
         note = ""
@@ -307,7 +364,13 @@ def cut_list(o, unit):
             note = t("ant.cut.trim")
         elif q.role == "radial":
             note = t("ant.cut.ground" if d.on_ground else "ant.cut.exact")
-        out.append((t(f"ant.part.{q.key}"), (f"{q.n} × " if q.n > 1 else "") + length(q.m, unit), note, c))
+        if q.at is not None:
+            note = " · ".join(([t("ant.cut.at", m=length(q.at, unit))] if q.at else []) + ([note] if note else []))
+        name = t(f"ant.part.{q.key}")
+        if many and q.key == "director":
+            k += 1
+            name += f" {k}"
+        out.append((name, (f"{q.n} × " if q.n > 1 else "") + length(q.m, unit), note, c))
     return out
 
 
@@ -321,8 +384,9 @@ class ResultView(Canvas):
             return self.waiting(p, w, h)
         res, d, u, g = o.res, o.d, self.m["unit"], 12
         parts = cut_list(o, u)
-        h1, h4 = 98, 50 + 23 * len(parts) + 22
-        hf = 2 < d.f < 45
+        row = 23. if len(parts) < 8 else max(15.5, min(23., (h - 440) / len(parts)))
+        h1, h4 = 98, 50 + row * len(parts) + 22
+        hf = 2 < d.f < 45 and h - h1 - h4 > 280
         rest = h - h1 - h4 - (3 if hf else 2) * g
         h2 = rest * .53 if hf else rest
         r = G.panel(p, 0, 0, w, h1, t("ant.result"))
@@ -348,43 +412,71 @@ class ResultView(Canvas):
             y += h3 + g
         G.panel(p, 0, y, w, h4, t("ant.cutlist"))
         for i, (a, b, n, c) in enumerate(parts):
-            Y = y + 48 + i * 23
+            Y = y + 48 + i * row
             if i % 2 == 0:
-                G.box(p, QRectF(10, Y - 12, w - 20, 24), 6, G.qc("#ffffff", .035))
+                G.box(p, QRectF(10, Y - row / 2 - .5, w - 20, row + 1), 6, G.qc("#ffffff", .035))
             p.setPen(QPen(G.qc(c), 3))
             p.drawLine(QPointF(20, Y), QPointF(34, Y))
             nw = G.text(p, w * .66, Y, b, G.mono(12, G.BOLD), S.TEXT, "r")
             G.text(p, 44, Y, a, G.ui(12, G.MED), fit=w * .66 - nw - 52)
             G.text(p, w * .66 + 10, Y, n, G.ui(11), S.MUTED, fit=w * .34 - 26)
-        G.text(p, 16, y + h4 - 15, t("ant.cut.note") if d.tuned else t("ant.cut.total", m=far(sum(q.n * q.m for q in d.parts if q.role != "boom"), u)), G.ui(11), S.MUTED, fit=w - 32)
+        G.text(p, 16, y + h4 - 15, t("ant.cut.place") if d.kind == "yagi" else t("ant.cut.note") if d.tuned else t("ant.cut.total", m=far(sum(q.n * q.m for q in d.parts if q.role != "boom"), u)), G.ui(11), S.MUTED, fit=w - 32)
 
     def hop(self, p, y, w, h, res):
-        """dBi against the distance of the first hop, for the F2 layer at 300 km."""
+        """dBi against the distance of the first hop: what is left after the D layer, by day or at night."""
         G.panel(p, 0, y, w, h, t("ant.hop"), t("ant.hop_sub"))
-        gx, gy, gw, gh = 44, y + 40, w - 62, h - 66
+        f, now = res.d.f, self.m["sky"]
+        other = "night" if now == "day" else "day"
+        band_pill(p, w - 14, y + 21, self.m, "r", t(f"ant.sky.{now}"))
+        gx, gy, gw, gh = 44, y + 56, w - 62, h - 82
         e = np.linspace(1, 88, 500)
         km = np.array([A.hop_km(a) for a in e])
         X = np.linspace(80, 3400, 200)
-        v = res.dbi(np.interp(X, km[::-1], e[::-1]), res.az)
-        lo, hi = -14, max(6, math.ceil(v.max() / 5) * 5)
+        el = np.interp(X, km[::-1], e[::-1])
+        v = res.dbi(el, res.az)
+        lo, hi = -20, max(6, math.ceil(v.max() / 5) * 5)
         Y = lambda q: gy + gh - np.clip((q - lo) / (hi - lo), 0, 1) * gh
-        for q in range(-10, hi + 1, 5):
+        for q in range(-20 if gh > 70 else -10, hi + 1, 5 if gh > 110 else 10):
             p.setPen(QPen(G.qc(S.CYAN_LIGHT, .13), .8))
             p.drawLine(QPointF(gx, Y(q)), QPointF(gx + gw, Y(q)))
             G.text(p, gx - 6, Y(q), num(q, 0), G.mono(9), S.MUTED, "r")
-        g = QLinearGradient(gx, 0, gx + gw, 0)
-        for a in np.linspace(0, 1, 20):
-            g.setColorAt(a, G.qc(G.heat((np.interp(a * 3400, X, v) + 12) / (hi + 10)), 1))
-        q = G.curve(p, gx + X / 3400 * gw, Y(v), S.ACCENT, 2.2, 0, brush=QBrush(g))
-        q.lineTo(gx + gw, gy + gh)
-        q.lineTo(gx + X[0] / 3400 * gw, gy + gh)
-        q.closeSubpath()
-        p.setOpacity(.35)
-        p.fillPath(q, QBrush(g))
-        p.setOpacity(1)
+        left = {k: v - A.d_loss(f, el, k) for k in (now, other)}
+        ok = {k: A.max_freq(el, k) >= f for k in (now, other)}
+        px = gx + X / 3400 * gw
+        if ok[other].sum() > 1:
+            G.curve(p, px[ok[other]], Y(left[other][ok[other]]), S.CYAN_LIGHT, 1.3, 0, dash=[4, 3])
+        i = np.nonzero(ok[now])[0]
+        skip = X[i[0]] if len(i) else 3400.
+        if skip > 90:                                                # too steep: goes through the layer into space
+            z = QRectF(gx, gy, skip / 3400 * gw, gh)
+            p.fillRect(z, G.qc("#0b1016", .55))
+            p.save()
+            p.setClipRect(z)
+            p.setPen(QPen(G.qc(S.RED, .28), 1))
+            for x in np.arange(gx - gh, z.right(), 9):
+                p.drawLine(QPointF(x, gy + gh), QPointF(x + gh, gy))
+            p.restore()
+        if len(i) > 1:
+            c = left[now]
+            g = QLinearGradient(gx, 0, gx + gw, 0)
+            for a in np.linspace(0, 1, 20):
+                g.setColorAt(a, G.qc(G.heat((np.interp(a * 3400, X, c) + 12) / (hi + 10)), 1))
+            q = G.curve(p, px[i], Y(c[i]), S.ACCENT, 2.2, 0, brush=QBrush(g))
+            q.lineTo(px[i[-1]], gy + gh)
+            q.lineTo(px[i[0]], gy + gh)
+            q.closeSubpath()
+            p.setOpacity(.35)
+            p.fillPath(q, QBrush(g))
+            p.setOpacity(1)
+        dist = lambda k: f"{k:.0f} km" if self.m["unit"] == "m" else f"{k / 1.609:.0f} mi"
+        note = [t("ant.hop_other", when=t(f"ant.sky.{other}").lower())]
+        if skip > 90 and len(i):
+            note.insert(0, t("ant.hop_skip", km=dist(round(skip, -2))))
+        if now == "day":
+            note.insert(0, t("ant.hop_loss", db=num(float(A.d_loss(f, max(res.el, 5), now)), 0 if f < 10 else 1)))
+        G.text(p, 16, y + 42, " · ".join(note), G.ui(11), S.TEXT_2, fit=w - 32)
         for k in (500, 1000, 2000, 3000):
-            s = f"{k} km" if self.m["unit"] == "m" else f"{k / 1.609:.0f} mi"
-            G.text(p, gx + k / 3400 * gw, gy + gh + 11, s, G.mono(9), S.MUTED, "c")
+            G.text(p, gx + k / 3400 * gw, gy + gh + 11, dist(k), G.mono(9), S.MUTED, "c")
 
 
 # ── graphs ─────────────────────────────────────────────────────────────────────
@@ -433,7 +525,7 @@ class GraphView(Canvas):
             G.text(p, x1, r.y() + 46, f"{res.front_back():.0f} dB", G.mono(16, G.BOLD), S.TEXT, "r")
             G.text(p, x1, r.y() + 62, t("ant.fb"), G.ui(10), S.MUTED, "r")
         x, y = r.x() + 16, r.bottom() - 16
-        for s, c in ((f"{t('ant.k.' + o.d.kind)} {num(res.gain)} dBi", S.ACCENT),) + (((f"{t('ant.k.dipole')} {num(o.ref.gain)} dBi", S.CYAN_LIGHT),) if o.ref else ()):
+        for s, c in ((f"{kind_name(o.d.kind, self.m['elements'])} {num(res.gain)} dBi", S.ACCENT),) + (((f"{t('ant.k.dipole')} {num(o.ref.gain)} dBi", S.CYAN_LIGHT),) if o.ref else ()):
             p.setPen(QPen(G.qc(c), 3))
             p.drawLine(QPointF(x, y), QPointF(x + 12, y))
             x += 18 + G.text(p, x + 18, y, s, G.ui(11, G.MED), c, fit=r.width() * .56) + 14
@@ -692,7 +784,7 @@ class GraphView(Canvas):
         G.text(p, r.x() + 16, r.bottom() - 18, t("ant.noise_note"), G.ui(11), S.MUTED, fit=r.width() - 32)
 
     def listen(self, p, r, o):
-        rr = G.panel(p, r.x(), r.y(), r.width(), r.height(), t("ant.listen"), t(f"ant.k.{o.d.kind}"))
+        rr = G.panel(p, r.x(), r.y(), r.width(), r.height(), t("ant.listen"), kind_name(o.d.kind, self.m["elements"]))
         G.wrap(p, rr.x(), rr.y() + 6, rr.width(), t(f"ant.rx.{o.d.kind}"), G.ui(14), S.TEXT_2)
 
 
@@ -1020,7 +1112,7 @@ class ConnectView(Canvas):
             elif i % 2 == 0:
                 G.box(p, r, 7, G.qc("#ffffff", .03))
             self.hot.append((r, key))
-            G.text(p, xs[0], Y, t(f"ant.k.{key}"), G.ui(12, G.DEMI if on else G.MED), S.ACCENT if on else S.TEXT, fit=xs[1] - xs[0] - 62)
+            G.text(p, xs[0], Y, kind_name(key, self.m["elements"]), G.ui(12, G.DEMI if on else G.MED), S.ACCENT if on else S.TEXT, fit=xs[1] - xs[0] - 62)
             d = res.d if res else D.make(key, self._f(key), D.default_height(key, self._f(key)))
             G.text(p, xs[1], Y, z_text(res.z) if res else "–", G.mono(11), S.TEXT_2, "r")
             none = d.match in ("direct", "none")
@@ -1041,7 +1133,7 @@ class ConnectView(Canvas):
     def picture(self, p, x, w, h, o):
         d, u = o.d, self.m["unit"]
         h1 = h - 196
-        G.panel(p, x, 0, w, h1, t(f"ant.k.{d.kind}"), t("ant.what_where"))
+        G.panel(p, x, 0, w, h1, kind_name(d.kind, self.m["elements"]), t("ant.what_where"))
         r = QRectF(x + 12, 40, w - 24, h1 - 52)
         p.save()
         G.clip(p, r, 12)
@@ -1193,8 +1285,10 @@ class SafetyView(Canvas):
         p.save()
         G.clip(p, r)
         gy = h - 92
+        day = self.m["sky"] == "day"
+        G.light(day)
         g = QLinearGradient(0, 0, 0, gy)
-        for s, c in ((0, "#07101c"), (.6, "#10283f"), (1, "#1f4a66")):
+        for s, c in ((0, "#1f5f99"), (.6, "#5b9fd2"), (1, "#bcdaea")) if day else ((0, "#07101c"), (.6, "#10283f"), (1, "#1f4a66")):
             g.setColorAt(s, G.qc(c))
         p.fillRect(r, g)
         zc = float(np.mean([q[2] for w in d.wires if w.role == "radiator" for q in w.pts]))
@@ -1205,21 +1299,11 @@ class SafetyView(Canvas):
         ox = W * .40
         X, Z = (lambda m: ox + m * K), (lambda m: gy - m * K)
         g = QLinearGradient(0, gy, 0, h)
-        g.setColorAt(0, G.qc("#17342f"))
-        g.setColorAt(1, G.qc("#0a1518"))
+        g.setColorAt(0, G.qc("#4d8045" if day else "#17342f"))
+        g.setColorAt(1, G.qc("#1d3a1c" if day else "#0a1518"))
         p.fillRect(QRectF(0, gy, W, h - gy), g)
         hx = max(dist * 1.12 + 1.5, 9)
-        hw, hh = 7 * K, 5.5 * K
-        p.setPen(G.NOPEN)
-        p.setBrush(G.qc("#22394c"))
-        p.drawRect(QRectF(X(hx), gy - hh, hw, hh))
-        p.setBrush(G.qc("#172a3a"))
-        p.drawPolygon(QPolygonF([QPointF(X(hx) - .4 * K, gy - hh), QPointF(X(hx) + hw / 2, gy - hh - 3.2 * K), QPointF(X(hx) + hw + .4 * K, gy - hh)]))
-        for a, b in ((1, .9), (4.2, .9), (1, 3.4), (4.2, 3.4)):
-            q = QRectF(X(hx + a), Z(b + 1.3), 1.7 * K, 1.3 * K)
-            G.glow(p, q.center(), 2 * K, "#ffc46b", .25)
-            p.setBrush(G.qc("#ffd08a"))
-            p.drawRect(q)
+        house(p, Flat(X, Z, K, hx + 3.7), hx + 3.7, 0)
         O = QPointF(X(0), Z(zc))
         dd = A.safe_distance(P, res.elevation(), lim) * K
         a = np.radians(np.arange(181))
@@ -1238,7 +1322,7 @@ class SafetyView(Canvas):
         def person(m):
             x = X(m)
             p.setPen(G.NOPEN)
-            p.setBrush(G.qc("#d6e2ec"))
+            p.setBrush(G.qc("#1f2d39" if day else "#d6e2ec"))
             p.drawEllipse(QPointF(x, Z(1.62)), .15 * K, .16 * K)
             p.drawRoundedRect(QRectF(x - .2 * K, Z(1.42), .4 * K, .72 * K), 3, 3)
             for s in (-.17, .03):
@@ -1249,7 +1333,8 @@ class SafetyView(Canvas):
         if d.h >= .3 and d.kind != "loop":
             for ww, c, off in ((6, "#5d6a75", 0), (2, "#cfd9e1", -1)):
                 p.setPen(QPen(G.qc(c), ww))
-                p.drawLine(QPointF(X(0) + off, gy), QPointF(X(0) + off, Z(d.h if d.kind != "delta" else top)))
+                mx = X(d.masts[0][1] if d.boom and d.masts else 0) + off
+                p.drawLine(QPointF(mx, gy), QPointF(mx, Z(d.h if d.kind != "delta" else top)))
         del base
         for wr in d.wires:                                              # beams from the side, wires from the front
             c = {"reflector": S.CYAN, "director": S.GREEN, "radial": G.COPPER}.get(wr.role, S.ACCENT)
@@ -1269,7 +1354,7 @@ class SafetyView(Canvas):
         while X(m) < W - 20:
             p.setPen(QPen(G.qc(S.CYAN_LIGHT, .25), 1))
             p.drawLine(QPointF(X(m), gy), QPointF(X(m), gy + 7))
-            G.text(p, X(m), gy + 18, far(m, u), G.mono(10), S.MUTED, "c")
+            G.text(p, X(m), gy + 18, far(m, u), G.mono(10), "#ffffff" if day else S.MUTED, "c")
             m += step
         area = QRectF(14, 46, W - 28, gy - 56)
         q = math.radians(min(res.el, 60))
@@ -1280,10 +1365,11 @@ class SafetyView(Canvas):
         if room > .3:
             G.tag(p, X(max(4., .25 * dist)) + 40, Z(1.8) - 34, far(room, u), t("ant.above"), S.GREEN if room > dist else S.AMBER, lead=QPointF(X(max(4., .25 * dist)), Z(1.9)), area=area)
         G.volt(p, X(0) - 30, Z(top) - 20 if Z(top) > 70 else 70, 11)
-        G.text(p, X(0) - 46, (Z(top) - 20 if Z(top) > 70 else 70), t("ant.hv_ends"), G.ui(11, G.DEMI), G.VOLT, "r", fit=X(0) - 60)
+        G.text(p, X(0) - 46, (Z(top) - 20 if Z(top) > 70 else 70), t("ant.hv_ends"), G.ui(11, G.DEMI), "#2b1c00" if day else G.VOLT, "r", fit=X(0) - 60)
         p.restore()
         G.box(p, r, S.RADIUS, None, S.GLASS_STROKE)
-        G.caps(p, 16, 21, t("ant.safety"))
+        G.caps(p, 16, 21, t("ant.safety"), "#ffffff" if day else S.MUTED)
+        sky_switch(self, p, W - 190, 9)
         G.wrap(p, 16, h - 52, W - 32, t("ant.safe_legend"), G.ui(11), S.TEXT_2)
 
     def right(self, p, x, w, h, o, P, far1, far2, room, lim, e):

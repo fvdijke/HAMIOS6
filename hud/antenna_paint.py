@@ -21,6 +21,14 @@ ROUND = Qt.PenCapStyle.RoundCap
 STOPS = ((0, (24, 44, 92)), (.3, (33, 104, 168)), (.52, (63, 208, 255)), (.7, (111, 227, 161)), (.86, (255, 208, 110)), (1, (255, 140, 26)))
 
 
+DAY = False                             # the light in the pictures: set by scene() and the safety picture
+
+
+def light(day: bool):
+    global DAY
+    DAY = bool(day)
+
+
 def heat(t):
     t = np.clip(t, 0, 1)
     x = [s[0] for s in STOPS]
@@ -274,8 +282,10 @@ class Cam:
 
 
 def sky(p, cam):
-    """A quiet dusk behind the antenna, in the HAMIOS blues."""
+    """A quiet evening behind the antenna, in the HAMIOS blues, or a clear day."""
     r, h = cam.rect, cam.horizon()
+    if DAY:
+        return _day(p, cam, r, h)
     g = QLinearGradient(0, r.top(), 0, max(h, r.top() + 1))
     for s, c in ((0, "#060b14"), (.55, "#0c1c30"), (.86, "#16395a"), (1, "#2a5f80")):
         g.setColorAt(s, qc(c))
@@ -300,6 +310,42 @@ def sky(p, cam):
     p.fillRect(QRectF(r.left(), h, r.width(), max(0, r.bottom() - h) + 1), g)
 
 
+def _day(p, cam, r, h):
+    H = max(h - r.top(), 1)
+    g = QLinearGradient(0, min(r.top(), h - .4 * r.height()), 0, max(h, r.top() + 1))
+    for s, c in ((0, "#2f78b8"), (.5, "#63a5d8"), (.88, "#a9d0ea"), (1, "#d3e6ef")):
+        g.setColorAt(s, qc(c))
+    p.fillRect(QRectF(r.left(), r.top(), r.width(), H + 1), g)
+    rng = np.random.default_rng(7)
+    p.setPen(NOPEN)
+    k = r.height() / 620
+    for cx, cy, s in ((.16, .62, 1.), (.47, .30, .8), (.80, .55, 1.15), (.95, .25, .6)):         # clouds: white tops, a grey base
+        x0, y0 = r.left() + cx * r.width(), h - max(cy * H, 42 * k * s) - 8 * k
+        for _ in range(46):
+            u = rng.normal(0, .42)
+            v = rng.uniform(0, 1) * max(0, 1 - abs(u)) ** 1.2
+            R = (13 + 15 * max(0, 1 - abs(u))) * s * k * rng.uniform(.7, 1.1)
+            A = QPointF(x0 + u * 105 * s * k, y0 - v * 26 * s * k)
+            g = QRadialGradient(A, R)
+            c = np.array((206, 219, 230)) + v * np.array((49, 36, 25))
+            g.setColorAt(0, qc(c, .36))
+            g.setColorAt(.6, qc(c, .2))
+            g.setColorAt(1, qc(c, 0))
+            p.setBrush(QBrush(g))
+            p.drawEllipse(A, R, R * .8)
+    for k_, (amp, c) in enumerate(((16, "#86a9b3"), (10, "#6d9583"))):
+        path = QPainterPath(QPointF(r.left(), h + 2))
+        for i in range(121):
+            path.lineTo(r.left() + r.width() * i / 120,
+                        h - amp * k * (.45 + .3 * math.sin(i * .081 + k_ * 2) + .2 * math.sin(i * .203 + k_) + .08 * math.sin(i * .55)))
+        path.lineTo(r.right(), h + 2)
+        p.fillPath(path, qc(c))
+    g = QLinearGradient(0, h, 0, max(r.bottom(), h + 1))
+    for s, c in ((0, "#7ea67c"), (.12, "#6b9a5f"), (.5, "#568a4b"), (1, "#44763d")):
+        g.setColorAt(s, qc(c))
+    p.fillRect(QRectF(r.left(), h, r.width(), max(0, r.bottom() - h) + 1), g)
+
+
 def seg(p, cam, a, b, colour, w, alpha=1.0, dash=None):
     if not (cam.ahead(a) and cam.ahead(b)):
         return
@@ -319,8 +365,9 @@ def grid(p, cam, R=40., step=5., alpha=.2):
             t0, t1 = -R + 2 * R * j / n, -R + 2 * R * (j + 1) / n
             a = alpha * max(0, 1 - math.hypot(c, (t0 + t1) / 2) / R) ** 1.3 * (1.7 if i % 2 == 0 else 1)
             if a > .012:
-                seg(p, cam, (c, t0, 0), (c, t1, 0), S.CYAN, .8, a)
-                seg(p, cam, (t0, c, 0), (t1, c, 0), S.CYAN, .8, a)
+                col = "#e4f4d8" if DAY else S.CYAN
+                seg(p, cam, (c, t0, 0), (c, t1, 0), col, .8, a)
+                seg(p, cam, (t0, c, 0), (t1, c, 0), col, .8, a)
 
 
 def tube(p, cam, a, b, r, colour, least=1.3):
@@ -432,48 +479,6 @@ def lobe(p, cam, res, centre, size, floor=-24, opacity=.62, steps=(2, 4), lines=
             if j % da == 0:
                 p.setPen(QPen(qc("#ffffff", .17), .6))
                 p.drawLine(QPointF(*Q[i, j]), QPointF(*Q[i + 1, j]))
-
-
-def tree(p, cam, x, y, h):
-    if not cam.ahead((x, y, 0)):
-        return
-    _A, z = cam.pt((x, y, 0))
-    k = cam.k / z
-    tube(p, cam, (x, y, 0), (x, y, h * .45), .16, "#3a332b")
-    rng = np.random.default_rng(int(abs(x * 13 + y * 7)))
-    C = cam.pt((x, y, h * .66))[0]
-    p.setPen(NOPEN)
-    n = int(min(170, 20 + h * k))
-    for _ in range(n):
-        a, r = rng.uniform(0, 6.28), math.sqrt(rng.uniform(0, 1))
-        X, Y = C.x() + math.cos(a) * r * h * .3 * k, C.y() + math.sin(a) * r * h * .36 * k
-        lit = min(max(.5 - (Y - C.y()) / (h * .5 * k), 0), 1)
-        R = h * .05 * k * rng.uniform(.6, 1.2)
-        p.setBrush(qc(np.array((12 + 24 * lit, 34 + 44 * lit, 38 + 32 * lit)) * rng.uniform(.75, 1.15), .85))
-        p.drawEllipse(QPointF(X, Y), R, R * .9)
-
-
-def house(p, cam, x, y, w=7., dp=9., h=3., top=6.2):
-    if not cam.ahead((x, y - dp, 0)):
-        return
-    P = lambda a, b, c: cam.pt((x + a, y + b, c))[0]
-
-    def poly(c, *q):
-        p.setPen(QPen(qc("#04080d", .6), .6))
-        p.setBrush(qc(c))
-        p.drawPolygon(QPolygonF([P(*k) for k in q]))
-    w2, d2 = w / 2, dp / 2
-    front = -1 if cam.eye[1] < y else 1                             # the gable towards the viewer
-    side = 1 if cam.eye[0] > x else -1
-    poly("#132434", (-w2, -front * d2, 0), (w2, -front * d2, 0), (w2, -front * d2, h), (-w2, -front * d2, h))
-    poly("#1d3447", (side * w2, -d2, 0), (side * w2, d2, 0), (side * w2, d2, h), (side * w2, -d2, h))
-    f = front * d2
-    poly("#22394c", (-w2, f, 0), (w2, f, 0), (w2, f, h), (0, f, top), (-w2, f, h))
-    for s, c in ((-side, "#101f2d"), (side, "#16293a")):
-        poly(c, (s * (w2 + .4), -d2 - .3, h - .2), (s * (w2 + .4), d2 + .3, h - .2), (0, d2 + .3, top + .1), (0, -d2 - .3, top + .1))
-    for a, b, c, e in ((-2.4, -1, .9, 2.2), (.9, 2.3, .9, 2.2), (-.6, .6, 3.5, 4.5)):
-        glow(p, P((a + b) / 2, f, (c + e) / 2), 1.6 * cam.k / cam.pt((x, y + f, 1))[1], "#ffc46b", .22)
-        poly("#ffd08a", (a, f, c), (b, f, c), (b, f, e), (a, f, e))
 
 
 # ── feed point pictures ────────────────────────────────────────────────────────

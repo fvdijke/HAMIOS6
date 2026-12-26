@@ -9,6 +9,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QLinearGradient, QPainter, QPen, QPolygonF
 
+from . import antenna_garden as N
 from . import antenna_paint as G
 from . import style as S
 from .antenna_model import far, length
@@ -16,6 +17,7 @@ from .strings import t
 
 ROLE = {"radiator": S.ACCENT, "radial": G.COPPER, "counterpoise": G.COPPER, "reflector": S.CYAN, "director": S.GREEN}
 VIEW = {"yagi": 128, "moxon": 128, "quad": 132, "loop": 150, "log": 150, "beverage": 118, "smallloop": 118}
+TILT = {"yagi": 12, "moxon": 13, "quad": 11}
 
 
 def lobe_size(d):
@@ -44,7 +46,7 @@ def camera(rect, res, az=None, el=None, zoom=1.0, room=.80, body=False):
     zoom = zoom * min(max(.42 * float(np.linalg.norm(hi - lo)) / ant, 1), 12)      # a small antenna on a high mast: closer
     size = max(float(np.linalg.norm(hi - lo)), 2.)
     az = VIEW.get(d.kind, 203) if az is None else az
-    el = 9 if el is None else el
+    el = TILT.get(d.kind, 9) if el is None else el
     dist = size * 2
     for _ in range(4):
         cam = G.Cam(rect, c, az, el, dist)
@@ -53,19 +55,6 @@ def camera(rect, res, az=None, el=None, zoom=1.0, room=.80, body=False):
         dist *= k / room
     m = 1 - 1 / max(zoom, 1)
     return G.Cam(rect, c * (1 - m) + c2 * m, az, el, max(dist, 1.) / zoom), size
-
-
-def _mast(p, cam, x, y, h, size, thin=False):
-    if h < .4:
-        return
-    r = .05 if h > 3 else .03
-    G.shadow(p, cam, (x, y, 0), (x, y, h), r)
-    G.tube(p, cam, (x, y, 0), (x, y, h), r, "#93a1ad", 1.5)
-    if not thin and h > 5:
-        for a in (45, 165, 285):
-            e = (x + .42 * h * math.sin(math.radians(a)), y + .42 * h * math.cos(math.radians(a)), 0)
-            G.seg(p, cam, (x, y, h * .8), e, "#9fb4c6", .8, .45)
-            G.ball(p, cam, e, .06, "#6a7680", 1.2)
 
 
 def _wire(p, cam, X, I, w=2.2, band=0., side=None, light=1.):
@@ -90,37 +79,70 @@ def _wire(p, cam, X, I, w=2.2, band=0., side=None, light=1.):
             if ok[i] and ok[i + 1]:
                 p.setPen(QPen(G.qc(c[i], .95), 1.6))
                 p.drawLine(QPointF(*u[i]), QPointF(*u[i + 1]))
+    if G.DAY:                                                       # a dark edge, so that it stands out against the sky
+        for i in range(n):
+            if ok[i] and ok[i + 1]:
+                pen = QPen(G.qc(c[i] * .5, .9), w + 2.2)
+                pen.setCapStyle(G.ROUND)
+                p.setPen(pen)
+                p.drawLine(QPointF(*q[i]), QPointF(*q[i + 1]))
     for i in range(n):
         if ok[i] and ok[i + 1]:
             a, b = QPointF(*q[i]), QPointF(*q[i + 1])
-            for col, ww, al in ((c[i], w * (1.8 + 2.6 * I[i]), .24 * light), (c[i] * .5 + 126, w, 1)):
+            for col, ww, al in (((c[i] * .75 + 64, w, 1),) if G.DAY else
+                               ((c[i], w * (1.8 + 2.6 * I[i]), .24 * light), (c[i] * .5 + 126, w, 1))):
                 pen = QPen(G.qc(col, al), ww)
                 pen.setCapStyle(G.ROUND)
                 p.setPen(pen)
                 p.drawLine(a, b)
 
 
+def _end(p, cam, d, w, q):
+    """What is at the end of a wire: an insulator, with a rope when a mast is near; on a yagi a cap."""
+    q = np.array(q, float)
+    if d.kind == "yagi":
+        G.ball(p, cam, q, w.r * 2.2, ROLE[w.role], 2.8)
+        return
+    P = [np.array(a, float) for a in w.pts]
+    out = q - (P[1] if np.allclose(q, P[0]) else P[-2])
+    if abs(out[2]) > .9 * np.linalg.norm(out):                     # an upright rod: just its tip
+        G.ball(p, cam, q, min(.07, w.r * 2.5) if w.r > .002 else .05, "#f0f3f5", 2.6)
+        return
+    rope = None
+    for x, y, h in d.masts:
+        m = np.array((x, y, min(h, q[2] + .3)))
+        if .3 < np.linalg.norm(m - q) < .35 * max(d.size()) + 1 and (m - q) @ out > 0 and h > q[2] - .6:
+            rope = m
+    N.insulator(p, cam, q, out if rope is None else rope - q, rope=rope)
+
+
 def _coax(p, cam, d):
     """The feeder: from the feed point down to the ground."""
-    x, y, z = d.feed
+    x, y, z = d.feed if d.kind != "jpole" else (0, 0, d.h)
     if z < .4:
         return
     m = min(d.masts, key=lambda q: math.hypot(q[0] - x, q[1] - y)) if d.masts else None
-    if m and math.hypot(m[0] - x, m[1] - y) < 1.5:
-        pts = [(x, y, z), (m[0] + .1, m[1], z - min(.8, z * .2)), (m[0] + .1, m[1], .05)]
+    k = .035 if max(d.size()[:2]) < 1.2 else .1
+    if m and d.boom and abs(m[1] - y) > .05:                        # along the boom to the mast
+        pts = [(x, y, z - .1), (m[0], m[1], z - .1), (m[0] + .1, m[1], z - .5), (m[0] + .1, m[1], .05)]
+    elif m and math.hypot(m[0] - x, m[1] - y) < 1.5:
+        pts = [(x, y, z), (m[0] + k, m[1], z - min(.8, z * .2)), (m[0] + k, m[1], .05)]
     else:
         pts = [(x, y, z), (x, y, .05)]
     for a, b in zip(pts, pts[1:]):
         G.seg(p, cam, a, b, "#ffb457", 1.6, .85)
 
 
-def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", labels=True, thumb=False, fast=False, thick=1.0):
-    """mode: "current" | "radiation"."""
+def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", labels=True, thumb=False, fast=False, thick=1.0, day=False):
+    """mode: "current" | "radiation"; day: in daylight, otherwise in the evening."""
+    G.light(day)
     d = res.d
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     body = mode == "radiation" or thumb
     cam, size = camera(rect, res, az, el, zoom, .74 if body else .70, body)
     G.sky(p, cam)
+    if not fast and not thumb:
+        N.lawn(p, cam, size * 2.2 + 8)
     step = next(s for s in (1, 2.5, 5, 10, 20, 50) if size / s < 9 or s == 50)
     if not fast:
         G.grid(p, cam, step * (5 if thumb else 8), step, .17)
@@ -129,22 +151,30 @@ def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", la
         back = cam.dir[:2] / (np.linalg.norm(cam.dir[:2]) + 1e-9)
         right = cam.r[:2]
         far_ = -back * (.55 * size + 5 + 60 / size)
-        if not fast:
-            G.tree(p, cam, *(far_ + right * (side + 5)), 7.5)
-            G.tree(p, cam, *(far_ * 1.4 - right * (side * .8 + 7)), 9)
+        N.tree(p, cam, *(far_ * 1.4 - right * (side * .8 + 7)), 9, not fast)
+        N.tree(p, cam, *(far_ + right * (side + 5)), 7.5, not fast)
         if d.kind not in ("beverage",):
-            G.house(p, cam, *(far_ * 1.15 - right * (side * .35 + 6)))
+            out = side * .35 + 7.5
+            while zoom <= 1 and out > 2:                            # a narrow picture: closer to the middle, whole in view
+                c = far_ * 1.15 - right * out
+                if cam([(c[0] + i * 4.2, c[1] + j * 5.3, 3.) for i in (-1, 1) for j in (-1, 1)])[0][:, 0].min() > rect.left() + 6:
+                    break
+                out -= .5
+            N.house(p, cam, *(far_ * 1.15 - right * out), fine=not fast)
     for w in d.wires:
         X = np.array(w.pts + ([w.pts[0]] if w.closed else []), float)
         for a, b in zip(X, X[1:]):
             if max(a[2], b[2]) > .3 and not thumb:
                 G.shadow(p, cam, a, b, .02, .4)
     for x, y, h in d.masts:
-        _mast(p, cam, x, y, h, size, thumb)
+        N.mast(p, cam, x, y, h, thumb, not fast, .025 if d.kind in ("jpole", "discone", "miniwhip", "smallloop") else .055)
     if d.boom:
         a, b = (np.array(q, float) for q in d.boom)
         u = (b - a) / np.linalg.norm(b - a) * .15
-        G.tube(p, cam, a - u, b + u, .035, "#aab6c0", 2.2 * thick)
+        if thumb:
+            G.tube(p, cam, a - u, b + u, .035, "#aab6c0", 2.2 * thick)
+        else:
+            N.boom(p, cam, a - u, b + u, d, not fast)
     if d.kind in ("moxon", "quad"):                                 # the arms that carry the wire
         for w in d.wires:
             Q = np.array(w.pts, float)
@@ -152,11 +182,17 @@ def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", la
             c = np.array((0, Q[1][1] if d.kind == "quad" else 0, d.h))
             for q in (Q[1:5] if d.kind == "quad" else (Q[1], Q[-2])):
                 G.seg(p, cam, c, q, "#c9d4dc", 1.1, .6)
+    if d.kind == "jpole" and not thumb:                             # the quarter-wave stub below the radiator
+        st = d.wires[0].pts[0][2] - d.h
+        w = .02 * st + .008
+        for x in (-w, w):
+            G.tube(p, cam, (x, 0, d.h), (x, 0, d.h + st * (1 if x > 0 else .985)), .006, "#c98a5a", 2.6)
+        G.tube(p, cam, (-w, 0, d.h), (w, 0, d.h), .006, "#c98a5a", 2.6)
     if d.kind == "miniwhip":
-        G.tube(p, cam, d.wires[0].pts[0], (0, 0, d.h + .35), .06, "#dfe5ea", 6 * thick)
+        G.tube(p, cam, d.wires[0].pts[0], (0, 0, d.h + .3), .035, "#dfe5ea", 6 * thick)
     if mode == "radiation" or thumb:
         c0, L = lobe_size(d)
-        G.lobe(p, cam, res, c0, L, opacity=.55, steps=(3, 6) if thumb else (5, 10) if fast else (2, 4), lines=not fast)
+        G.lobe(p, cam, res, c0, L, opacity=.72 if day else .55, steps=(3, 6) if thumb else (5, 10) if fast else (2, 4), lines=not fast)
     band = .16 * size if mode == "current" and not thumb else 0.
     for i, w in enumerate(d.wires):
         if d.kind == "discone" and w.role == "director" or w.role in ("radial",) and d.on_ground:
@@ -173,11 +209,13 @@ def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", la
         else:
             sd = cam.r
         role = w.role in ("radiator", "reflector", "director")
-        _wire(p, cam, X, I, (2.6 if role else 2.0) * thick * (.8 if thumb else 1), band * (1 if w.role == "radiator" else .7) if role and d.kind not in ("discone", "miniwhip", "smallloop") else 0, sd)
+        if d.kind == "yagi" and not thumb:
+            N.element(p, cam, w, not fast)
+        _wire(p, cam, X, I, (1.3 if d.kind == "yagi" and not thumb else 2.6 if role else 2.0) * thick * (.8 if thumb else 1), band * (1 if w.role == "radiator" else .7) if role and d.kind not in ("discone", "miniwhip", "smallloop") else 0, sd)
         if role and not w.closed and not thumb and d.kind not in ("discone", "miniwhip"):
             for q in (w.pts[0], w.pts[-1]):
                 if np.linalg.norm(np.array(q) - d.feed) > .2:
-                    G.ball(p, cam, q, .07, "#f0f3f5" if d.kind != "yagi" else ROLE[w.role], 2.8)
+                    _end(p, cam, d, w, q)
         if w.role in ("radial", "counterpoise"):
             G.ball(p, cam, w.pts[0], .06, G.COPPER, 2.4)
     if d.kind in ("discone",):
@@ -211,14 +249,23 @@ def scene(p, rect, res, az=None, el=None, zoom=1.0, mode="current", unit="m", la
     if not thumb:
         _coax(p, cam, d)
     if d.kind != "discone":
-        F = cam.pt(d.feed)[0]
-        G.glow(p, F, 13 if thumb else 24, S.ACCENT, .7)
-        G.ball(p, cam, d.feed, .06, "#2b333b", 2.4 if thumb else 4)
+        at = (0, 0, d.h + .1 * (d.wires[0].pts[0][2] - d.h)) if d.kind == "jpole" else d.feed
+        F = cam.pt(at)[0]
+        G.glow(p, F, 13 if thumb else 24, S.ACCENT, .4 if day else .7)
+        if thumb:
+            G.ball(p, cam, at, .06, "#2b333b", 2.4)
+        else:
+            N.feed_box(p, cam, at, .075 if max(d.size()[:2]) > 1.2 else .035)
     if labels:
         g = QLinearGradient(0, rect.top(), 0, rect.top() + 78)
-        g.setColorAt(0, G.qc(S.BG, .6))
-        g.setColorAt(1, G.qc(S.BG, 0))
+        g.setColorAt(0, G.qc("#12395c" if day else S.BG, .42 if day else .6))
+        g.setColorAt(1, G.qc("#12395c" if day else S.BG, 0))
         p.fillRect(QRectF(rect.left(), rect.top(), rect.width(), 78), g)
+        if day:                                                     # the hint at the bottom stays readable on grass
+            g = QLinearGradient(0, rect.bottom() - 46, 0, rect.bottom())
+            g.setColorAt(0, G.qc("#10240f", 0))
+            g.setColorAt(1, G.qc("#10240f", .62))
+            p.fillRect(QRectF(rect.left(), rect.bottom() - 46, rect.width(), 46), g)
         _labels(p, rect, cam, d, unit)
     return cam
 
@@ -256,7 +303,7 @@ def spots(d):
     elif k == "yagi":
         add(mid(P[1], P[2], .6), "driven")
         add(mid(*W[1].pts, .85), "reflector")
-        add(mid(*W[2].pts, .15), "director")
+        add(mid(*W[-1].pts, .15), "director")
     elif k == "moxon":
         add(mid(P[1], P[3], .3), "width")
         add(P[0], "tail_driven")
@@ -295,10 +342,11 @@ def _labels(p, rect, cam, d, unit):
         s = -1 if d.kind in ("efhw", "longwire") else 1
         off = cam.r * max(.05 * max(d.size()), .5) * s
         a, b = np.array((x, y, 0)) + off, np.array((x, y, d.h)) + off
-        G.seg(p, cam, a, b, "#cfe0ec", 1.1, .7)
+        c = "#12283a" if G.DAY else "#cfe0ec"
+        G.seg(p, cam, a, b, c, 1.1, .7)
         for q in (a, b):
             Q = cam.pt(q)[0]
-            p.setPen(QPen(G.qc("#cfe0ec", .8), 1.1))
+            p.setPen(QPen(G.qc(c, .8), 1.1))
             p.drawLine(QPointF(Q.x() - 5, Q.y()), QPointF(Q.x() + 5, Q.y()))
         M = cam.pt((a + b) / 2)[0]
         G.tag(p, M.x(), M.y() + 20, far(d.h, unit), t("ant.height"), "#cfe0ec", taken=taken, area=area)

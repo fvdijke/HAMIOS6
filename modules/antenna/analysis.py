@@ -258,8 +258,8 @@ def sweep(d: D.Design, ground: str, lo: float, hi: float, n: int = 61, points: i
 
 @lru_cache(maxsize=256)
 def analyse(kind: str, f: float, h: float, ground: str = "average", wire: str = "bare", radials: tuple | None = None,
-            multiband: bool = False, side: float = 5.0) -> Result:
-    kw = dict(wire=wire, radials=radials, multiband=multiband, side=side)
+            multiband: bool = False, side: float = 5.0, elements: int = 3) -> Result:
+    kw = dict(wire=wire, radials=radials, multiband=multiband, side=side, elements=elements)
     return Result(tune(kind, f, h, ground, **kw), ground)
 
 
@@ -301,3 +301,38 @@ def hop_km(el: float, layer: float = 300., R: float = 6371.) -> float:
     """Ground distance of one hop off a layer at that height."""
     e = math.radians(el)
     return 2 * R * (math.acos(R * math.cos(e) / (R + layer)) - e)
+
+
+# Typical for middle latitudes with a fairly active sun, no forecast: critical frequency of the F2 layer in MHz.
+FOF2 = {"day": 9.0, "night": 4.5}
+SUN = {"day": 50.0, "night": None}                                # degrees from overhead
+SPOTS = 100
+
+
+def _slant(el, layer: float, R: float = 6371.):
+    """1/cos of the angle at which a ray meets a layer at that height."""
+    s = R * np.cos(np.radians(np.asarray(el, float))) / (R + layer)
+    return 1 / np.sqrt(1 - s * s)
+
+
+def max_freq(el, when: str):
+    """Highest frequency (MHz) that the F2 layer at 300 km still sends back at this elevation angle."""
+    return FOF2[when] * _slant(el, 300.)
+
+
+def d_loss(f: float, el, when: str):
+    """dB lost in the D layer in one hop (Lucas & Haydon): by day only, and most on the low bands."""
+    if SUN[when] is None:
+        return np.zeros(np.shape(el))
+    act = (1 + .0037 * SPOTS) * math.cos(math.radians(.881 * SUN[when])) ** 1.3
+    return 677.2 * act * _slant(el, 100.) / ((f + 1.2) ** 1.98 + 10.2)
+
+
+def band_state(f: float, when: str) -> str:
+    """open | fair | damped | closed, for the first hop over the F2 layer."""
+    top = float(max_freq(3., when))
+    if f > 1.12 * top:
+        return "closed"
+    if float(d_loss(f, 30., when)) > 12:
+        return "damped"
+    return "fair" if f > .85 * top else "open"

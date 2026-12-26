@@ -193,6 +193,10 @@ built anew. It works by itself: it does not control your radio or rotator.</p>
 <li><b>Left</b>: antenna, band, frequency and height, your garden, your station and cable. <b>m / ft / inch</b> converts every size.</li>
 <li><b>Choose</b>: 21 antennas for the band you picked, from 160 m to 70 cm and CB (27 MHz), including listening antennas such as the loop on
 ground and the Beverage. The cloud is the calculated radiation; antennas that do not fit the garden are marked.</li>
+<li><b>Yagi</b>: choose 2 to 12 elements (fewer on the low bands, where the boom gets too long). The cutting list gives each element's
+length and its place on the boom.</li>
+<li><b>Night / Day</b>: the light in the picture, and what it does to your range. The antenna itself stays the same; by day the D layer
+swallows the low bands, at night the F2 layer no longer returns the high ones. Typical values, no forecast.</li>
 <li><b>Design</b>: the antenna in 3D with its lengths, radials or counterpoise, current and radiation, and the cutting list. Drag to
 turn, scroll to zoom. <b>PDF</b> makes a building sheet, <b>Copy</b> puts the list on the clipboard.</li>
 <li><b>Graphs</b>: direction, height against elevation, SWR, impedance, Smith chart and where the power goes.</li>
@@ -456,6 +460,10 @@ opnieuw gebouwd. Het staat op zichzelf: het bedient je radio of rotor niet.</p>
 <li><b>Links</b>: antenne, band, frequentie en hoogte, je tuin, je station en kabel. <b>m / ft / inch</b> rekent alle maten om.</li>
 <li><b>Kiezen</b>: 21 antennes voor de gekozen band, van 160 m tot 70 cm en CB (27 MHz), ook luisterantennes zoals de loop op de grond en
 de Beverage. De wolk is de berekende straling; antennes die niet in de tuin passen zijn gemarkeerd.</li>
+<li><b>Yagi</b>: kies 2 tot 12 elementen (minder op de lage banden, daar wordt de boom te lang). De zaaglijst geeft per element de lengte
+en de plaats op de boom.</li>
+<li><b>Nacht / Dag</b>: het licht in de tekening, en wat dat doet met je bereik. De antenne zelf blijft gelijk; overdag dempt de D-laag de
+lage banden, 's nachts kaatst de F2-laag de hoge niet meer terug. Typische waarden, geen voorspelling.</li>
 <li><b>Ontwerp</b>: de antenne in 3D met lengtes, radialen of tegengewicht, stroom en straling, en de zaaglijst. Sleep om te draaien,
 scroll om te zoomen. <b>PDF</b> maakt een bouwblad, <b>Kopie</b> zet de lijst op het klembord.</li>
 <li><b>Grafieken</b>: richting, hoogte tegen opstraling, SWR, impedantie, Smithkaart en waar het vermogen blijft.</li>

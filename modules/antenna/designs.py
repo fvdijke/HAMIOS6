@@ -24,6 +24,48 @@ WIRES = {"bare": 1.0, "pvc": .97, "pe": .98}
 SOILS = {"poor": (.001, 5), "average": (.005, 13), "good": (.03, 20), "sea": (5., 81)}      # S/m, dielectric constant
 
 
+# Yagis in wavelengths: half the length of reflector, driven element and directors, and their places on the boom.
+# Worked out by tools/design_yagi.py for gain, a quiet back and a hairpin match; elements of radius YAGI_R.
+YAGI_R = .0009
+YAGI = {
+    2: ((0.2467, 0.236),
+        (-0.15, 0.0)),
+    4: ((0.2525, 0.236, 0.2314, 0.2186),
+        (-0.158, 0.0, 0.15, 0.392)),
+    5: ((0.248, 0.236, 0.2326, 0.2269, 0.2187),
+        (-0.164, 0.0, 0.114, 0.34, 0.636)),
+    6: ((0.2495, 0.236, 0.2335, 0.2282, 0.2255, 0.2225),
+        (-0.151, 0.0, 0.102, 0.313, 0.666, 0.949)),
+    7: ((0.2484, 0.236, 0.2322, 0.2283, 0.2219, 0.223, 0.2189),
+        (-0.138, 0.0, 0.074, 0.291, 0.636, 0.987, 1.282)),
+    8: ((0.2487, 0.236, 0.2346, 0.2291, 0.2257, 0.2243, 0.2228, 0.2205),
+        (-0.129, 0.0, 0.076, 0.287, 0.601, 0.944, 1.305, 1.621)),
+    9: ((0.2474, 0.236, 0.2326, 0.2238, 0.2228, 0.2063, 0.2185, 0.2176, 0.2189),
+        (-0.204, 0.0, 0.162, 0.434, 0.751, 1.033, 1.232, 1.586, 1.896)),
+    10: ((0.2478, 0.236, 0.2313, 0.227, 0.2239, 0.197, 0.2197, 0.2168, 0.2192, 0.2192),
+         (-0.174, 0.0, 0.136, 0.399, 0.728, 0.957, 1.123, 1.533, 1.905, 2.276)),
+    11: ((0.2468, 0.236, 0.2316, 0.228, 0.2242, 0.2213, 0.2209, 0.2195, 0.221, 0.2214, 0.2168),
+         (-0.193, 0.0, 0.139, 0.367, 0.636, 0.877, 1.16, 1.538, 1.909, 2.287, 2.607)),
+    12: ((0.2474, 0.236, 0.2309, 0.2317, 0.224, 0.2245, 0.2191, 0.2157, 0.2183, 0.2153, 0.2171, 0.1999),
+         (-0.151, 0.0, 0.089, 0.27, 0.58, 0.893, 1.271, 1.71, 2.086, 2.519, 2.819, 2.999)),
+}
+
+
+def yagi_max(band: str) -> int:
+    """The most elements that still give a boom somebody can put up."""
+    return {"40m": 4, "30m": 5, "20m": 6, "17m": 7, "15m": 8, "12m": 9, "CB": 10, "10m": 10}.get(band, 12)
+
+
+def same_reactance(l: float, r: float, r0: float = YAGI_R) -> float:
+    """Half length (wavelengths) of an element of radius r that behaves like l with radius r0: thick ones are shorter."""
+    x = lambda q, a: 42.5 - 120 * (math.log(q / a) - 1) / math.tan(2 * math.pi * q)
+    want, lo, hi = x(l, r0), .15, .32
+    for _ in range(40):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if x(m, r) < want else (lo, m)
+    return (lo + hi) / 2
+
+
 def bands(region: int = 1) -> dict:
     return {b: (BANDS_R2.get(b, e) if region != 1 else e) for b, e in BANDS.items()}
 
@@ -43,6 +85,7 @@ class Part:
     n: int
     m: float
     role: str = "radiator"
+    at: float | None = None         # its place on the boom, from the reflector
 
 
 @dataclass
@@ -129,7 +172,7 @@ def default_height(kind: str, f: float) -> float:
 
 
 def make(kind: str, f: float, h: float, s: float = 1.0, wire: str = "bare", radials: tuple | None = None,
-         multiband: bool = False, side: float = 5.0) -> Design:
+         multiband: bool = False, side: float = 5.0, elements: int = 3) -> Design:
     """s: stretch of the tuned wire (1 = the published rule); radials: (number, length) for a vertical on the ground."""
     lam, vf = C / f, WIRES.get(wire, 1.0)
     q = 234 / f * FT                                                # quarter wave of wire
@@ -205,9 +248,22 @@ def make(kind: str, f: float, h: float, s: float = 1.0, wire: str = "bare", radi
         ra = .0125 if f < 45 else .005
         L, r_, d_ = half / 2, q * 1.05, q * .95
         a, b = .2 * lam, .15 * lam
+        n = min(max(int(elements), 2), max(YAGI))
+        if n != 3:
+            half_, place = YAGI[n]
+            l = [same_reactance(k, ra / lam) * lam for k in half_]
+            y = [k * lam for k in place]
+            W = [Wire("radiator", [(-L, 0, h), (0, 0, h), (L, 0, h)], r=ra)]
+            W += [Wire("director" if i else "reflector", [(-l[i], y[i], h), (l[i], y[i], h)], r=ra) for i in range(n) if i != 1]
+            parts = [P("reflector", 1, 2 * l[0], "reflector", 0.), P("driven", 1, 2 * L, at=-y[0])]
+            parts += [P("director", 1, 2 * l[i], "director", y[i] - y[0]) for i in range(2, n)]
+            m = (y[0] + y[-1]) / 2                                   # the mast: between two elements, near the balance point
+            i = min(range(n - 1), key=lambda i: abs((y[i] + y[i + 1]) / 2 - m))
+            return Design(kind, f, h, W, (0, 0, h), parts + [P("boom", 1, y[-1] - y[0], "boom")], "hairpin", masts=[(0, (y[i] + y[i + 1]) / 2, h)],
+                          boom=((0, y[0], h), (0, y[-1], h)), scale=s)
         W = [Wire("radiator", [(-L, 0, h), (0, 0, h), (L, 0, h)], r=ra), Wire("reflector", [(-r_, -a, h), (r_, -a, h)], r=ra),
              Wire("director", [(-d_, b, h), (d_, b, h)], r=ra)]
-        return Design(kind, f, h, W, (0, 0, h), [P("reflector", 1, 2 * r_, "reflector"), P("driven", 1, 2 * L), P("director", 1, 2 * d_, "director"),
+        return Design(kind, f, h, W, (0, 0, h), [P("reflector", 1, 2 * r_, "reflector", 0.), P("driven", 1, 2 * L, at=a), P("director", 1, 2 * d_, "director", a + b),
                       P("boom", 1, a + b, "boom")], "hairpin", masts=[(0, 0, h)], boom=((0, -a, h), (0, b, h)), scale=s)
     if kind == "moxon":
         x = math.log10(.002 / lam)                                # Cebik (W4RNL), wire of 2 mm
